@@ -134,6 +134,7 @@ const MATRIX = {
   '/api/roster':                          [1, 1, 0, 0],
   '/api/chazan':                          [1, 1, 0, 0],
   '/api/chazan/swap-options?date=2026-10-27&tefila=Shacharis': [1, 1, 0, 0],
+  '/api/chazan/calendar?range=this&format=html': [1, 1, 0, 0],
   '/api/google-albums':                   [1, 1, 0, 0],
   '/api/google-album/abc/status':         [1, 1, 0, 0],
   '/api/rss/feeds':                       [1, 1, 0, 0],

@@ -554,6 +554,10 @@ Let an AI assistant look at and change the screen for you ("tomorrow Mincha is a
 
 **Stay in control:** every change an AI makes is in **Recent changes** marked "(by AI: ...)" with an Undo. You can switch a key to look-only, remove it, or (admins) cut off every connection at once. Signing out everywhere also cuts your keys.
 
+## Chazan: who is chazan today, and a calendar to print
+
+TachTach works out the chazan rotation itself (Screen > Chazan). **Home** shows **Chazan today** (Shacharis, Mincha, Maariv) for anyone who may run the rotation. **Calendar to print or share** on the Chazan page (or **Calendar (PDF)** on Home) makes a clean PDF: This month, Next month, Next 4 weeks or any month. It shows who leads each davening, swaps (⇄), covers for someone away (✱) and days with no chazan. Days further ahead are a plan and can still change with swaps and away dates; the footer says from which day. If the screen box cannot make the PDF itself, the same page opens with a **Print / Save as PDF** button.
+
 ## Updating the screen software (admins only)
 
 **Home -> System health -> Software update.** It shows the version running on the server and whether a newer one is waiting.

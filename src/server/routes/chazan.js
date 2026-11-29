@@ -12,12 +12,19 @@
  *   DELETE /chazan/swap               ?date=&tefila=  (or the same in a JSON body)
  *   PUT    /chazan/away               { personId, from, to|null } | { personId, back: true } | { personId, clear: true }
  *   PUT    /chazan/can                { personId, tefilos: [...] }  (all three or none = can lead everything)
+ *   GET    /chazan/calendar           ?range=this|next|next4|YYYY-MM&format=pdf|html  a printable calendar (PDF; the HTML page with a
+ *                                     Print button when this box cannot make PDFs). Names: same chazan.edit gate, blocked for AI keys.
  */
 import express, { Router } from 'express';
 import { daysFromToday, MAX_DATE_DAYS } from '../../shared/readBounds.js';
 import { readView, mutate, buildView, FORECAST_DAYS } from '../chazanStore.js';
+import { readJSON } from '../storage.js';
+import { withNonce } from '../csp.js';
+import { htmlToPdf } from '../pdfRender.js';
+import { calendarRange, chazanCalendarHtml } from '../../shared/chazanCalendar.js';
 import {
   normalizeSettings, setOrder, setSwap, clearSwap, setAway, setBack, clearAway, setCan, swapOptions, isISO, TEFILOS, addDays, LIMITS,
+  assignments, nameOf,
 } from '../../shared/chazan.js';
 
 const router = Router();
@@ -41,6 +48,33 @@ router.get('/chazan/swap-options', async (req, res) => {
     const o = swapOptions(state, date, tefila, ctx.customDays);
     res.json({ ...o, fill: o.rule }); // fill = the rule that applies to THIS slot (a published slot always uses 'furthest')
   } catch { err(res, 500, 'Failed to work out the options.'); }
+});
+
+router.get('/chazan/calendar', async (req, res) => {
+  try {
+    const spec = String(req.query.range || 'this');
+    const format = req.query.format === 'html' ? 'html' : 'pdf';
+    const { state, ctx } = await readView();
+    const range = calendarRange(spec, ctx.today);
+    if (!range) return err(res, 400, 'Pick this month, next month, the next 4 weeks, or a month like 2026-12.');
+    if (Math.abs(daysFromToday(range.from, Date.parse(`${ctx.today}T12:00:00Z`))) > MAX_DATE_DAYS) return err(res, 400, 'Pick a month within about two years.');
+    const settings = (await readJSON('settings.json').catch(() => null)) || {};
+    const byId = new Map(ctx.roster.people.map((p) => [p.id, p]));
+    const nameFor = (id) => nameOf(byId.get(id), state.settings?.names) || 'Someone who left';
+    const days = assignments(state, range.gridFrom, range.gridTo, ctx.customDays);
+    const lock = Number(state.settings?.lockDays) || 0;
+    const base = { range, days, nameFor, siteName: settings.siteName || '', todayISO: ctx.today, madeOn: new Date(), lockedUntil: lock ? addDays(ctx.today, lock) : '' };
+    res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' });
+    const asHtml = (note = '') => res.type('html').send(withNonce(chazanCalendarHtml({ ...base, printButton: true, note }), res.locals.cspNonce));
+    if (format === 'html') return asHtml();
+    try {
+      const pdf = await htmlToPdf(chazanCalendarHtml(base), { landscape: range.kind === 'month' });
+      res.type('application/pdf').set('Content-Disposition', `inline; filename="chazan-${range.slug}.pdf"`).send(pdf);
+    } catch (e) {
+      console.warn('[chazan] PDF not made, sending the print page instead:', e.message);
+      asHtml('This box could not make the PDF itself. Press the button and choose "Save as PDF".');
+    }
+  } catch { err(res, 500, 'Failed to make the calendar.'); }
 });
 
 router.put('/chazan/settings', async (req, res) => {

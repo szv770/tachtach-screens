@@ -320,6 +320,7 @@ export const READ_ROUTES = Object.freeze([
   readRule('/api/roster', ['roster.edit']),               // student names
   readRule('/api/chazan', ['chazan.edit']),               // student names
   readRule('/api/chazan/swap-options', ['chazan.edit'], 'medium'),
+  readRule('/api/chazan/calendar', ['chazan.edit'], 'heavy'),   // student names; a month of the engine + a headless-browser PDF
   readRule('/api/google-albums', ALBUM_CAPS, 'light'),    // shared album links + a status look-up per album
   readRule('/api/google-album/:id/status', ALBUM_CAPS, 'medium'),
   readRule('/api/rss/feeds', ['feeds.edit', 'slides.edit']),

@@ -15,6 +15,7 @@ import { timesFor, groupLabel, sanitizeGroups } from '../../shared/scheduleGroup
 import { RoleChip } from './AdminLayout.jsx';
 import FreezeControl from './FreezeControl.jsx';
 import ScreenRestartCard from './ScreenRestartCard.jsx';
+import ChazanTodayCard from './chazan/ChazanTodayCard.jsx';
 import useIsMobile from '../hooks/useIsMobile.js';
 import { saveLastKnown } from '../lastKnown.js';
 import { openPost } from './announcements/postOpen.js';
@@ -193,6 +194,7 @@ export default function Home({ state, me, siteName, onGo, onQuick, onNew, onComm
             </div>
           )}
           {canControl && st && <ScreenRestartCard st={st} onDone={screen.reload} />}
+          {can(caps, 'chazan.edit') && state?.chazan && <ChazanTodayCard chazan={state.chazan} onOpen={() => onGo('chazan')} />}
           {readOnly && (
             <p data-testid="home-readonly" style={{ margin: 0, fontSize: '13px', color: colors.dim, lineHeight: 1.5 }}>You can look at everything here. To change something, ask an admin for editor access.</p>
           )}

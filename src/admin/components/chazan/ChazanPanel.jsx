@@ -13,6 +13,7 @@ import { card, h3, small, chip, makeNamer, prettyDate } from './shared.js';
 import { DayCard, Forecast } from './DayCards.jsx';
 import { SwapSheet, AwaySheet, AddSheet, CanSheet } from './Sheets.jsx';
 import ChazanSettings, { settingsSummary } from './ChazanSettings.jsx';
+import CalendarPdf from './CalendarPdf.jsx';
 
 const json = (method, body) => ({ method, body: JSON.stringify(body) });
 
@@ -80,6 +81,8 @@ export default function ChazanPanel({ canEdit = true, onNavigate }) {
       )}
 
       {cards.map((d) => <DayCard key={d.date} day={d} today={today} name={name} hebrew={settings.hebrewLabels} canEdit={canEdit && !busy} isAwayOn={(id, date) => isAway(view, id, date)} inLine={(id) => inLine.has(id)} onSwap={(date, tefila) => setSwap({ date, tefila })} onUndoSwap={undoSwap} />)}
+
+      {view.order.length > 0 && <CalendarPdf />}
 
       <Collapsible title="Next 14 days" summary="Who leads what, day by day" id="chazan-forecast">
         <Forecast days={upcoming.slice(0, 14)} today={today} name={name} hebrew={settings.hebrewLabels} />

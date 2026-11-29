@@ -36,6 +36,7 @@ Privacy classes (from `docs/saas/FIT-RULES.md`): public, org, names (student nam
 | `/api/roster` | Full, Admin | roster.edit | list | none | **names** (students, birthdays) |
 | `/api/chazan` | Full, Admin | chazan.edit | forecast walk | none | **names** |
 | `/api/chazan/swap-options` | Full, Admin | chazan.edit | day loop, capped at 800 days, date must be within 800 days of today | medium | **names** |
+| `/api/chazan/calendar` | Full, Admin | chazan.edit | one month (or 4 weeks) of the engine + a headless-Chromium PDF (one browser at a time, 25 s timeout); HTML print page when no browser | heavy | **names** |
 | `/api/google-albums` | Full, Admin | feeds.edit / media.* / slides.edit | status look-up per album (polled every 5 s by the admin) | light | secret-ish (shared album links) |
 | `/api/google-album/:id/status` | same | same | one status look-up | medium | album status |
 | `/api/rss/feeds` | Full, Admin | feeds.edit / slides.edit | file read | none | secret-ish (feed URLs can carry tokens) |
@@ -61,6 +62,7 @@ Pages a role can open are unchanged. What changed is only reads those roles neve
 |---|---|---|
 | preview-state | `date` | real date, within 800 days of today |
 | chazan/swap-options | `date`, `tefila` | real date within 800 days, known davening |
+| chazan/calendar | `range`, `format` | `this`, `next`, `next4` or `YYYY-MM` within 800 days; `format` pdf or html (anything else = pdf) |
 | schedule/zmanim | `dates` | string up to 300 chars, at most 14 real dates, each within 400 days |
 | schedule/dates | `from`, `to` | real dates when present |
 | kiddush-levana/months | `count` | whole number 1-24 |
