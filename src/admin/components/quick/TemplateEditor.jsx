@@ -12,7 +12,7 @@ import { STYLE_OPTIONS } from '../announcements/helpers.js';
 const LENGTHS = [
   { kind: 'minutes', minutes: 15 }, { kind: 'minutes', minutes: 60 }, { kind: 'minutes', minutes: 120 }, { kind: 'eod' }, { kind: 'forever' },
 ];
-const DISPLAY_LABEL = { slide: 'Slide', banner: 'Banner', takeover: 'Takeover' };
+const DISPLAY_LABEL = { slide: 'Slide', banner: 'Banner', takeover: 'Full screen' };
 
 const blank = () => ({ text: '', textHe: '', blanks: [], focus: null, display: 'slide', style: null, length: { kind: 'minutes', minutes: 60 } });
 

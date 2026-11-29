@@ -167,7 +167,7 @@ test('button and toast words never contain the message; History line is at most 
   const chips = Object.fromEntries(lengthChips(THU).map((c) => [c.key, c]));
   assert.equal(postButtonLabel({ display: 'slide' }), 'Post to screen');
   assert.equal(postButtonLabel({ display: 'banner', chip: chips.eod }), 'Post as banner for today');
-  assert.equal(postButtonLabel({ display: 'takeover', chip: chips['15'] }), 'Post as takeover');
+  assert.equal(postButtonLabel({ display: 'takeover', chip: chips['15'] }), 'Post full screen');
   assert.match(postButtonLabel({ display: 'banner', startsAtIso: '2026-10-23T11:00:00Z', now: THU, tz: TZ }), /^Schedule for tomorrow 7:00 AM$/);
   assert.equal(postedSummary({ display: 'banner', expiresAt: '2026-10-22T22:00:00Z', now: THU, tz: TZ }), 'On the screen: banner until 6:00 PM');
   assert.equal(postedSummary({ display: 'slide', now: THU, tz: TZ }), 'On the screen: slide until you remove it');

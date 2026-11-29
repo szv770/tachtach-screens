@@ -8,7 +8,7 @@ export const NEW_KINDS = [
   { kind: 'quick', icon: 'bolt', title: 'Quick message', text: 'Pick a saved message, fill the blanks, post. On screen in seconds.' },
   { kind: 'slide', icon: 'message', title: 'Announcement', text: 'A slide that takes its turn with the others.' },
   { kind: 'banner', icon: 'banner', title: 'Banner', text: 'A strip along the bottom. Never pauses the slides.' },
-  { kind: 'takeover', icon: 'takeover', title: 'Takeover', text: 'Covers the whole screen and pauses everything.' },
+  { kind: 'takeover', icon: 'takeover', title: 'Full screen', text: 'Covers the whole screen and pauses everything.' },
 ];
 
 /** The "+" bottom sheet: a sideways row of the kinds of thing you can post. */

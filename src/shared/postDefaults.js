@@ -24,7 +24,7 @@ export const POST_KINDS = Object.freeze([
   { display: 'slide', label: 'Slide', effect: 'Takes its turn with the other slides.' },
   { display: 'banner', label: 'Banner', effect: 'A strip along the bottom. Never stops the slides.' },
   { display: 'note', label: 'Side note', effect: 'A small card in the side column.' },
-  { display: 'takeover', label: 'Takeover', effect: 'Covers the whole screen and pauses everything.' },
+  { display: 'takeover', label: 'Full screen', effect: 'Covers the whole screen and pauses everything.' },
 ]);
 
 /** The kinds this person may pick: Takeover only with the capability (the server enforces it too; this only hides the chip). */
@@ -265,6 +265,7 @@ export function postButtonLabel({ display = 'slide', chip = null, startsAtIso = 
   const k = POST_KINDS.find((x) => x.display === display);
   if (display === 'slide' || !k) return 'Post to screen';
   const until = chip?.key === 'eod' ? ' for today' : '';
+  if (display === 'takeover') return `Post full screen${until}`;
   return `Post as ${k.label.toLowerCase()}${until}`;
 }
 

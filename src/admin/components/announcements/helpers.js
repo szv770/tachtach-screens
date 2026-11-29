@@ -6,10 +6,10 @@ export const DISPLAY_OPTIONS = [
   { value: 'slide', label: 'Slide', explain: 'Takes its turn in the slideshow with the other slides.' },
   { value: 'banner', label: 'Banner', explain: 'A strip along the bottom, still or scrolling. Never stops the slideshow.' },
   { value: 'note', label: 'Side note', explain: 'A small note in the side column (up to 3 show at once).' },
-  { value: 'takeover', label: 'Takeover', explain: 'Covers the whole screen and pauses everything.' },
+  { value: 'takeover', label: 'Full screen', explain: 'Covers the whole screen and pauses everything.' },
 ];
 
-export const DISPLAY_LABEL = { slide: 'Slide', banner: 'Banner', note: 'Side note', takeover: 'Takeover' };
+export const DISPLAY_LABEL = { slide: 'Slide', banner: 'Banner', note: 'Side note', takeover: 'Full screen' };
 
 export const LAYOUT_OPTIONS = [
   { value: 'bigwords', label: 'Big words', explain: 'A short message, sized as big as fits.' },

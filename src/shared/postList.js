@@ -73,7 +73,7 @@ export function kindOf(item) {
   return ['banner', 'note', 'takeover'].includes(d) ? d : 'slide';
 }
 
-export const KIND_LABEL = Object.freeze({ slide: 'Message slide', hold: 'Holds the screen', banner: 'Banner', note: 'Side note', takeover: 'Takeover', letter: 'Letter / sicha' });
+export const KIND_LABEL = Object.freeze({ slide: 'Message slide', hold: 'Holds the screen', banner: 'Banner', note: 'Side note', takeover: 'Full screen', letter: 'Letter / sicha' });
 
 export const KIND_FILTERS = Object.freeze([
   { value: 'all', label: 'All kinds' },

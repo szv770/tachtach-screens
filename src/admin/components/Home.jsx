@@ -201,7 +201,7 @@ export default function Home({ state, me, siteName, onGo, onQuick, onNew, onComm
             )}
             {/* Each live post opens its own popup (on/off, when, seconds, place); 'All posts' opens the full list. */}
             {takeover && <Row icon="takeover" label="Full screen · live now" testid="home-post" text={announcementTitle(takeover)} onClick={() => openPost(takeover.id)} actions={postActions(takeover)} />}
-            {liveBy('banner').slice(0, 2).map((a) => <Row key={a.id} icon="banner" label="Bottom strip · live now" testid="home-post" text={announcementTitle(a)} onClick={() => openPost(a.id)} actions={postActions(a)} />)}
+            {liveBy('banner').slice(0, 2).map((a) => <Row key={a.id} icon="banner" label="Banner · live now" testid="home-post" text={announcementTitle(a)} onClick={() => openPost(a.id)} actions={postActions(a)} />)}
             {liveBy('slide').slice(0, 3).map((a) => <Row key={a.id} icon="message" label={a.hold ? 'Message · holds the screen' : 'Message slide · live now'} testid="home-post" text={announcementTitle(a)} onClick={() => openPost(a.id)} actions={postActions(a)} />)}
             {liveBy('note').slice(0, 2).map((a) => <Row key={a.id} icon="list" label="Side note · live now" testid="home-post" text={announcementTitle(a)} onClick={() => openPost(a.id)} actions={postActions(a)} />)}
             {info.scheduled.slice(0, 2).map((a) => <Row key={a.id} icon="clock" label={postStatus(a, now, { tz }).label} testid="home-post" text={announcementTitle(a)} onClick={() => openPost(a.id)} />)}

@@ -19,7 +19,7 @@ export const GLOSSARY = [
   { term: 'Slide', text: 'Takes its turn in the slideshow with the other slides. Best for most messages, events and lists.' },
   { term: 'Banner', text: 'Scrolls along the bottom. Does not interrupt anything. Best for a short reminder.' },
   { term: 'Side note', text: 'A small note in the side column. Up to 3 show at once. Best for a quiet standing reminder.' },
-  { term: 'Takeover', text: 'Full screen, pauses the slideshow. Best for urgent or celebratory things (a time change, a simcha, an emergency).' },
+  { term: 'Full screen (takeover)', text: 'Covers the whole screen and pauses the slideshow. Best for urgent or celebratory things (a time change, a simcha, an emergency).' },
 ];
 
 /** "Get started" checklist, in a sensible order. */

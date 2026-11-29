@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { colors, adminFonts } from '../styles/admin-tokens.js';
 import { canOpenSection, ROLE_LABEL } from '../../shared/permissions.js';
-import { navItems, AREAS, LOOK_GROUPS, areaOfSection, areaInfo, sectionInfo, sectionsOfArea, sectionsOfGroup, firstSectionOfArea, areasFor, sidebarSections, sidebarKeyOf } from '../nav.js';
+import { navItems, AREAS, LOOK_GROUPS, SCREEN_GROUPS, areaOfSection, areaInfo, sectionInfo, sectionsOfArea, sectionsOfGroup, firstSectionOfArea, areasFor, sidebarSections, sidebarKeyOf } from '../nav.js';
 import Icon from './ui/Icon.jsx';
 import SegmentedControl from './ui/SegmentedControl.jsx';
+import SectionPicker from './SectionPicker.jsx';
 import ThemeSwitch from './ThemeSwitch.jsx';
 import FreezeBanner from './FreezeBanner.jsx';
 import UpdateBanner from './ops/UpdateBanner.jsx';
@@ -120,11 +121,8 @@ function PreviewDrawer({ open, onClose, children, side }) {
 /** Title shown big at the top of a page. */
 function pageTitle(section, area, siteName) {
   if (section === 'home') return siteName;
-  const info = sectionInfo(section);
-  const a = areaInfo(area);
-  if (a && a.key === 'look') return info?.en || a.en; // Look & Settings: each page is named; the sub-nav shows where you are
-  if (a && a.key !== 'home' && a.key !== 'announce') return a.en;
-  return info?.en || '';
+  // Always the page's own name, the same words as the menu and the page picker (it used to say 'Screen' on all 12 Screen pages).
+  return sectionInfo(section)?.en || areaInfo(area)?.en || '';
 }
 
 const isAdminUser = (me) => !!me && me.role === 'admin';
@@ -172,26 +170,15 @@ export default function AdminLayout({
 
   // Look & Settings has many small pages: two rows on a phone (group, then page); the sidebar does this on desktop.
   const lookGroups = area === 'look' ? LOOK_GROUPS.map((g) => ({ ...g, items: sectionsOfGroup(g.key, role) })).filter((g) => g.items.length) : [];
-  const activeGroup = sectionInfo(activeSection)?.group;
-  const groupItems = lookGroups.find((g) => g.key === activeGroup)?.items || [];
-  const subNav = area === 'look' ? (
-    wide ? null : (
-      <div data-testid="look-subnav" style={{ display: 'grid', gap: '8px', marginBottom: '16px', minWidth: 0 }}>
-        {lookGroups.length > 1 && (
-          <SegmentedControl
-            ariaLabel="Look and settings groups" fill value={activeGroup}
-            onChange={(g) => go(lookGroups.find((x) => x.key === g)?.items[0]?.key)}
-            options={lookGroups.map((g) => ({ value: g.key, label: g.en }))}
-          />
-        )}
-        {groupItems.length > 1 && (
-          <SegmentedControl
-            ariaLabel="Pages" value={activeSection} onChange={go}
-            options={groupItems.map((s) => ({ value: s.key, label: s.en }))}
-          />
-        )}
-      </div>
-    )
+  // Phone: the big areas (Screen: 12 pages, Look & Settings: 15) get one 'where am I / other pages' button with a plain list;
+  // small areas (Schedule, Announce) keep their short row of tabs. Desktop has the sidebar for all of it.
+  const pickerGroups = area === 'look'
+    ? lookGroups.map((g) => ({ key: g.key, en: g.en, items: g.items }))
+    : area === 'screen'
+      ? SCREEN_GROUPS.map((g) => ({ key: g.key, en: g.en, items: siblings.filter((x) => x.group === g.key) })).filter((g) => g.items.length)
+      : [];
+  const subNav = wide ? null : (pickerGroups.length && siblings.length > 4) || (area === 'look' && siblings.length > 1) ? (
+    <SectionPicker title={areaInfo(area)?.en || ''} current={activeSection} groups={pickerGroups} onGo={go} />
   ) : siblings.length > 1 ? (
     <SegmentedControl
       ariaLabel={`${areaInfo(area)?.en || ''} sections`}
@@ -211,9 +198,10 @@ export default function AdminLayout({
 
   // ------------------------------------------------------------------ mobile
   if (!wide) {
+    // Only the tabs this person can use (a 'Messages only' person sees Home, +, Announce: no blank gaps).
     const tabs = [
       { area: 'home' }, { area: 'screen' }, { fab: true }, { area: 'schedule' }, { area: 'announce' },
-    ];
+    ].filter((t) => (t.fab ? canPost : areas.some((x) => x.key === t.area)));
     return (
       <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100dvh', background: colors.bg }}>
         <div ref={headerRef} style={{
@@ -249,7 +237,7 @@ export default function AdminLayout({
           position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 120,
           height: 'calc(var(--tt-tabbar-h) + env(safe-area-inset-bottom))', paddingBottom: 'env(safe-area-inset-bottom)',
           background: 'color-mix(in srgb, var(--surface) 96%, transparent)', borderTop: `1px solid ${colors.line}`,
-          display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)',
+          display: 'grid', gridTemplateColumns: `repeat(${tabs.length}, 1fr)`,
         }}>
           {tabs.map((t, i) => {
             if (t.fab) {

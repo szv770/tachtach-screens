@@ -10,7 +10,7 @@ import { endOfDay } from '../announcements/helpers.js';
 const LENGTHS = [
   { kind: 'minutes', minutes: 15 }, { kind: 'minutes', minutes: 60 }, { kind: 'eod' }, { kind: 'forever' },
 ];
-const DISPLAY_LABEL = { slide: 'Slide', banner: 'Banner', takeover: 'Takeover' };
+const DISPLAY_LABEL = { slide: 'Slide', banner: 'Banner', takeover: 'Full screen' };
 
 /** What the message will say, with ‹blanks› still showing for anything not filled in. */
 export function previewParts(tpl, values) {
