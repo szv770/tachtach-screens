@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { colors, adminFonts, buttonPrimary, buttonSecondary, buttonDanger } from '../../styles/admin-tokens.js';
 import { apiFetch, notify } from '../../hooks/useAdminState.js';
 import { Page, Field, Hint, SwitchRow, Choices, useInstant, fieldStyle } from '../look/kit.jsx';
+import SegmentedControl from '../ui/SegmentedControl.jsx';
 import { NumberField, ConfirmDialog } from '../ui.jsx';
 import Collapsible from '../ui/Collapsible.jsx';
 import { useCopy } from '../schedule/scheduleShared.jsx';
@@ -33,6 +34,23 @@ const modeText = (m) => (m === 'change' ? 'Can change things' : 'Look only');
 const card = { background: colors.card, border: `1px solid ${colors.line}`, borderRadius: 'var(--r-md)', padding: '14px 16px' };
 const h3 = { fontFamily: adminFonts.englishBody, fontSize: '16px', fontWeight: 700, color: colors.text, margin: '0 0 6px' };
 
+/** Where each AI app keeps its connectors (menu names can move between app versions; the address is what matters). */
+const AI_APPS = [
+  { key: 'claude', label: 'Claude', steps: ['In Claude (claude.ai, the phone app or Claude Desktop) open Customize > Connectors, then + Add custom connector. On a Team plan an Owner adds it under Organization settings > Connectors.', 'Name: TachTach. Address: paste the address from step 2. Leave the advanced / OAuth boxes empty. Press Add, then Connect.'] },
+  { key: 'meta', label: 'Meta AI', steps: ['In Meta AI (Muse) open the connectors / tools settings and choose to add a connector (MCP server).', 'Paste the address from step 2 and press Connect.'] },
+  { key: 'chatgpt', label: 'ChatGPT', steps: ['In ChatGPT open Settings > Connectors (on some plans: Apps), turn on developer mode if it asks, then Create / Add a connector.', 'Name: TachTach. Address: paste the address from step 2. Authentication: OAuth. Press Create, then Connect.'] },
+  { key: 'other', label: 'Other', steps: ['In the app, add a custom connector or MCP server ("remote", "HTTP").', 'Paste the address from step 2 and press Connect. If the app says it is not allowed, an admin can allow it below under Other AI apps. An app that cannot sign in can use a key (Other apps: make a key).'] },
+];
+
+/** A message to send someone (the principal, a staff member) so they can connect their own AI. No secrets in it: they sign in themselves. */
+export const setupMessage = (mcpUrl) => [
+  'Connect your AI (Claude, Meta AI / Muse, ChatGPT) to the school screen:',
+  `1. In your AI app add a custom connector (MCP) with this address: ${mcpUrl}`,
+  '2. It opens the school sign-in: sign in with your own TachTach login and tap Allow.',
+  '3. Then just ask, for example: "What is on the screen now?", "Post a banner: Mincha at 1:45 until 3 PM", "Cancel the 10:30 Seder today".',
+  'It shows you exactly what it will do and waits for your yes. It can only do what your own login can do.',
+].join('\n');
+
 const ICON = { ok: '✓', warn: '!', fail: '✕', info: 'i' };
 const TONE = { ok: () => colors.success, warn: () => colors.warn || colors.gold, fail: () => colors.danger, info: () => colors.dim };
 
@@ -53,13 +71,14 @@ function Mono({ children, testId }) {
 }
 
 function GetStarted({ access, isAdmin, onToggle, status, onRecheck, copy, hasConnections }) {
+  const [app, setApp] = useState('claude');
   const checks = status?.checks || [];
   const bad = checks.filter((c) => c.status === 'fail');
   const ready = access.enabled && !!status && bad.length === 0;
   return (
     <div style={card} data-testid="ai-get-started">
-      <h3 style={h3}>Get started with Claude</h3>
-      <p style={{ margin: '0 0 4px', fontSize: '14px', color: colors.dim, lineHeight: 1.5 }}>Four steps, about two minutes. You never type a password into Claude: it opens your normal TachTach sign-in.</p>
+      <h3 style={h3}>Get started</h3>
+      <p style={{ margin: '0 0 4px', fontSize: '14px', color: colors.dim, lineHeight: 1.5 }}>Four steps, about two minutes. Works with Claude, Meta AI (Muse), ChatGPT and others. You never type a password into the AI app: it opens your normal TachTach sign-in, and the AI can only do what your own login can do.</p>
 
       <Step n={1} title="Turn AI connections on" done={access.enabled}>
         {isAdmin
@@ -76,6 +95,7 @@ function GetStarted({ access, isAdmin, onToggle, status, onRecheck, copy, hasCon
             <Mono testId="ai-address">{status.mcpUrl}</Mono>
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', margin: '10px 0' }}>
               <button type="button" style={buttonPrimary} onClick={() => copy(status.mcpUrl, 'Address copied')} data-testid="ai-copy-address">Copy the address</button>
+              <button type="button" style={buttonSecondary} onClick={() => copy(setupMessage(status.mcpUrl), 'Setup message copied: paste it to the person (WhatsApp, email)')} data-testid="ai-share-setup">Copy setup for someone else</button>
               <button type="button" style={buttonSecondary} onClick={onRecheck} data-testid="ai-recheck">Check again</button>
             </div>
             <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: '8px' }} data-testid="ai-checks">
@@ -86,19 +106,19 @@ function GetStarted({ access, isAdmin, onToggle, status, onRecheck, copy, hasCon
                 </li>
               ))}
             </ul>
-            {ready && <p style={{ margin: '10px 0 0', fontSize: '14px', color: colors.success, fontWeight: 600 }} data-testid="ai-ready">Your screen is ready for Claude.</p>}
+            {ready && <p style={{ margin: '10px 0 0', fontSize: '14px', color: colors.success, fontWeight: 600 }} data-testid="ai-ready">Your screen is ready for your AI app.</p>}
           </>
         )}
       </Step>
 
-      <Step n={3} title="Add it in Claude" done={hasConnections}>
-        <ol style={{ margin: 0, paddingLeft: '20px', fontSize: '14px', lineHeight: 1.6, color: colors.text }}>
-          <li>In Claude (claude.ai, the phone app or Claude Desktop) open <strong>Customize &gt; Connectors</strong>, then <strong>+ Add custom connector</strong>. On a Team plan an Owner adds it under Organization settings &gt; Connectors.</li>
-          <li>Name: <strong>TachTach</strong>. Address: paste the address from step 2. Leave the advanced / OAuth boxes empty.</li>
-          <li>Press <strong>Add</strong>, then <strong>Connect</strong>. Your TachTach sign-in opens. Sign in, then tap <strong>Allow: look and change things</strong> (or <strong>look only</strong>).</li>
-          <li>Back in Claude, make sure the TachTach tools are on in the tools menu. <strong>Do not tap “Allow always”</strong> on tools that change things: that tap is your safety check.</li>
+      <Step n={3} title="Add it in your AI app" done={hasConnections}>
+        <SegmentedControl ariaLabel="Which AI app" value={app} onChange={setApp} options={AI_APPS.map((x) => ({ value: x.key, label: x.label }))} style={{ marginBottom: '10px' }} />
+        <ol style={{ margin: 0, paddingLeft: '20px', fontSize: '14px', lineHeight: 1.6, color: colors.text }} data-testid={`ai-steps-${app}`}>
+          {AI_APPS.find((x) => x.key === app).steps.map((t, i) => <li key={i}>{t}</li>)}
+          <li>Your TachTach sign-in opens. Sign in with <strong>your own</strong> login, then tap <strong>Allow: look and change things</strong> (or <strong>look only</strong>).</li>
+          <li><strong>Do not tap “Allow always”</strong> on tools that change things: that tap is your safety check.</li>
         </ol>
-        {status && (
+        {app === 'claude' && status && (
           <div style={{ marginTop: '10px' }}>
             <div style={{ fontSize: '13px', color: colors.dim, marginBottom: '6px' }}>Using Claude Code instead? One command:</div>
             <Mono testId="ai-claude-code">{status.claudeCode}</Mono>
@@ -283,7 +303,7 @@ export default function ConnectAiPanel({ settings, onSave, isAdmin }) {
   };
 
   return (
-    <Page intro="Let Claude (or another AI) look at and change this screen for you. It can only do what you can do, minus the Bochurim and Chazan names, people and security, and software updates, and you tap Allow on every change.">
+    <Page intro="Let your AI (Claude, Meta AI, ChatGPT...) look at and change this screen for you. It can only do what you can do, minus the Bochurim and Chazan names, people and security, and software updates, and you tap Allow on every change.">
       {error && <div role="alert" style={{ color: colors.danger, fontSize: '14px' }}>{error}</div>}
 
       <GetStarted

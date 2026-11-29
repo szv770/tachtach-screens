@@ -161,8 +161,9 @@ const SECTION_CAPS = Object.freeze({
   'custom-days': ['customDays.edit'],
   images: ['media.upload', 'media.delete', 'feeds.edit'],
   'rss-feeds': ['feeds.edit'],
-  style: ['look.change'],
-  settings: ['settings.change'],
+  // Look pages for whoever may change the look; setup pages for whoever may change the settings (both were admin-only by mistake).
+  style: ['look.change'], themes: ['look.change'], layout: ['look.change'], logo: ['look.change'], motion: ['look.change'],
+  settings: ['settings.change'], location: ['settings.change'], shows: ['settings.change'], 'schedule-display': ['settings.change'],
   team: ['team.manage'],
   ai: ['ai.connect', 'ai.manage'],
 });

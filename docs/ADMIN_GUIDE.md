@@ -554,6 +554,15 @@ Let an AI assistant look at and change the screen for you ("tomorrow Mincha is a
 
 **Stay in control:** every change an AI makes is in **Recent changes** marked "(by AI: ...)" with an Undo. You can switch a key to look-only, remove it, or (admins) cut off every connection at once. Signing out everywhere also cuts your keys.
 
+## Easier for everyone (2026-11-29)
+
+- **Home** starts with the everyday jobs: **Post a message**, **Change today**, **Change tomorrow**. **On the screen now** lists the live messages with **End** and **+1 hour** right there (also on a phone). One **Screen** card holds Pause, Reload the TV page, Restart the screen and Refresh data; **Freeze, blank or show a notice** opens from one line.
+- **On a phone**, Screen and Look & Settings have one **Other pages** button that lists every page with a one-line description, instead of a long row of tabs. Every page title is the page's own name. The bottom bar only shows what you can use.
+- **Plain words:** a "Takeover" is now called **Full screen** everywhere (it still covers the whole screen and pauses the slides).
+- **A role for the principal or the office:** Team > person > **Messages and schedule**: post, change and end messages, change the schedule (one day or every week) and control the screen; nothing else (no slides, media, names or settings).
+- **Every person may connect their own AI** (Claude, Meta AI / Muse, ChatGPT...). It can only do what that person can do, so a View-only person's AI can only look. An admin can still take it away from one person (Team > person > tweaks). Connect an AI > Get started has the steps for each app and **Copy setup for someone else**, a ready message to send the principal.
+- **Lock AI in one step:** press the search box (or "/"), type **lock** (or "ai", "mcp", "muse"): **Lock AI: turn every AI connection off now** comes first. **Unlock AI** and **Cut off every AI connection** are there too. Admins only.
+
 ## Chazan: who is chazan today, and a calendar to print
 
 TachTach works out the chazan rotation itself (Screen > Chazan). **Home** shows **Chazan today** (Shacharis, Mincha, Maariv) for anyone who may run the rotation. **Calendar to print or share** on the Chazan page (or **Calendar (PDF)** on Home) makes a clean PDF: This month, Next month, Next 4 weeks or any month. It shows who leads each davening, swaps (⇄), covers for someone away (✱) and days with no chazan. Days further ahead are a plan and can still change with swaps and away dates; the footer says from which day. If the screen box cannot make the PDF itself, the same page opens with a **Print / Save as PDF** button.
