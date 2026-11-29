@@ -73,11 +73,14 @@ const CONTENT = [
 export const PRESETS = Object.freeze({
   admin: { label: 'Admin', blurb: 'Everything', caps: CAP_IDS },
   full: { label: 'Full editor', blurb: 'All the day-to-day content. Not the look, settings or people.', caps: CONTENT },
+  // For a principal or office: the two everyday jobs (messages and today's / tomorrow's schedule) and nothing else.
+  messagesSchedule: { label: 'Messages and schedule', blurb: 'Post, change and end messages, change the schedule (one day or every week), control the screen.', caps: ['announcements.post', 'announcements.edit', 'screen.control', 'schedule.edit', 'customDays.edit', 'ai.connect'] },
   messages: { label: 'Messages only', blurb: 'Post messages and control the screen.', caps: ['announcements.post', 'screen.control', 'ai.connect'] },
-  view: { label: 'View only', blurb: 'Can look, but not change anything.', caps: [] },
+  // Every person may connect their own AI (owner 2026-11-29); a View-only person's AI can only look, like them.
+  view: { label: 'View only', blurb: 'Can look, but not change anything (their AI can only look too).', caps: ['ai.connect'] },
 });
 /** What an admin can pick for a non-admin person (admin is the role). */
-export const ASSIGNABLE_PRESETS = ['full', 'messages', 'view'];
+export const ASSIGNABLE_PRESETS = ['full', 'messagesSchedule', 'messages', 'view'];
 export const DEFAULT_PRESET = 'full';
 export const isAssignablePreset = (p) => ASSIGNABLE_PRESETS.includes(p);
 

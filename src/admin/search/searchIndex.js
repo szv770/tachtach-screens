@@ -183,6 +183,10 @@ export const QUICK_ACTIONS = [
   { id: 'qa-next', title: 'Next slide on the screen', keywords: 'advance skip', action: { type: 'command', name: 'advance' }, icon: 'chevron', needs: 'slides' },
   { id: 'qa-preview', title: 'Open live preview in a new tab', keywords: 'view see tv screen', action: { type: 'preview' }, icon: 'external', needs: 'home' },
   { id: 'qa-invite', title: 'Invite someone', keywords: 'add person editor admin team', action: { type: 'go', section: 'team', match: 'Invite' }, icon: 'users', needs: 'team' },
+  // AI connections: the owner must be able to lock them from search in one step (2026-11-29). Admin only ('team' = admin pages).
+  { id: 'qa-ai-lock', title: 'Lock AI: turn every AI connection off now', keywords: 'ai lock mcp claude muse meta chatgpt connector assistant off disable stop block turn off emergency', action: { type: 'ai-lock', on: false }, icon: 'lock', needs: 'team', when: (s) => s?.settings?.aiAccess?.enabled === true },
+  { id: 'qa-ai-unlock', title: 'Unlock AI: turn AI connections back on', keywords: 'ai unlock mcp claude muse meta chatgpt connector assistant on enable allow turn on', action: { type: 'ai-lock', on: true }, icon: 'lock', needs: 'team', when: (s) => s?.settings?.aiAccess?.enabled !== true },
+  { id: 'qa-ai-cutoff', title: 'Cut off every AI connection (everyone signs in again)', keywords: 'ai mcp claude muse revoke cut off all disconnect keys sign out lock', action: { type: 'ai-revoke-all' }, icon: 'close', needs: 'team' },
   { id: 'qa-help', title: 'Open Help', keywords: 'how to guide tour', action: { type: 'go', section: 'help' }, icon: 'help', needs: 'help' },
 ];
 
@@ -276,6 +280,7 @@ export function search(query, { state = {}, role } = {}) {
 
   for (const q of QUICK_ACTIONS) {
     if (!can(q.needs)) continue;
+    if (q.when && !q.when(state)) continue;
     const s = tokens.length ? score(tokens, q) : 1;
     if (s) push('actions', { id: q.id, title: q.title, sub: 'Action', icon: q.icon, action: q.action }, s);
   }

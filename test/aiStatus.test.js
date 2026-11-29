@@ -67,9 +67,11 @@ test('PUBLIC_URL pins the address claude.ai is told, and the check agrees with i
   } finally { delete process.env.PUBLIC_URL; }
 });
 
-test('who may ask: people who can connect an AI; not View only, not an AI key', async () => {
+test('who may ask: people who can connect an AI (every person by default now); not someone whose AI access was taken away, not an AI key', async () => {
   assert.equal((await status(full)).status, 200);
-  assert.equal((await status(view)).status, 403);
+  assert.equal((await status(view)).status, 200, 'View only may connect its own (look-only) AI');
+  const denied = await app.login('view', { grant: [], deny: ['ai.connect'] });
+  assert.equal((await status(denied)).status, 403);
   const key = (await admin.post('/api/ai/connections', { mode: 'change' })).body.key;
   const { internalHeaders } = await import('../src/server/middleware.js');
   const viaKey = await app.request({ method: 'GET', url: '/api/ai/status', headers: { authorization: `Bearer ${key}`, ...internalHeaders() } });

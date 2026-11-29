@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import useSectionRoute from './hooks/useSectionRoute.js';
-import useAdminState, { notify } from './hooks/useAdminState.js';
+import useAdminState, { notify, apiFetch } from './hooks/useAdminState.js';
 import useMe from './hooks/useMe.js';
 import { canOpenSection, effectiveCaps, can } from '../shared/permissions.js';
 import AdminLayout from './components/AdminLayout.jsx';
@@ -173,6 +173,12 @@ export default function App() {
       case 'edit-announcement': setComposer(a.item); break;
       case 'manage-post': openPostPopup(a.id); break;
       case 'toggle-announcement': updateAnnouncement(a.item.id, { enabled: a.enabled }, a.enabled ? 'Resumed' : 'Paused'); break;
+      case 'ai-lock': updateSettings({ aiAccess: { enabled: a.on === true } }, a.on ? 'AI connections are on again' : 'AI locked: every AI connection is off'); break;
+      case 'ai-revoke-all':
+        if (window.confirm('Cut off every AI connection for everyone? People can connect again afterwards.')) {
+          apiFetch('/api/ai/admin/revoke-all', { method: 'POST' }).then((r) => notify(`Cut off ${r.removed} AI connection${r.removed === 1 ? '' : 's'}`, 'success')).catch((e) => notify(e.message, 'error'));
+        }
+        break;
       default: break;
     }
   };

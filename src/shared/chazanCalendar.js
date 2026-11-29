@@ -47,12 +47,14 @@ export function hebrewDateLabel(iso) {
   } catch { return ''; }
 }
 
+const offText = (off) => (!off ? 'No chazan' : /^no chazan/i.test(off) ? esc(off) : `No chazan · ${esc(off)}`);
 const SHORT = { Shacharis: 'Shach.', Mincha: 'Mincha', Maariv: 'Maariv' };
 const MARK = { swap: '⇄', cover: '✱' };
 
 /** One davening line: label + name (+ a small mark for a swap / cover; 'to be picked' when nobody is set yet). */
 function slotLine(s, nameFor) {
-  const who = s.id ? esc(nameFor(s.id)) : s.how === 'pick' ? '<span class="tbd">to be picked</span>' : '<span class="tbd">—</span>';
+  const name = s.id ? nameFor(s.id) : '';
+  const who = name ? esc(name) : '<span class="tbd">to be picked</span>'; // the screen's own wording (ChazanSlide)
   const mark = MARK[s.how] ? `<span class="mark" title="${s.how === 'swap' ? 'swapped' : 'covering'}">${MARK[s.how]}</span>` : '';
   return `<div class="slot"><span class="tef">${SHORT[s.tefila] || esc(s.tefila)}</span><span class="who">${who}${mark}</span></div>`;
 }
@@ -60,12 +62,12 @@ function slotLine(s, nameFor) {
 function dayCell(d, { inMonth, today, nameFor }) {
   const [, , dd] = d.date.split('-').map(Number);
   const rc = isRoshChodesh(d.date);
-  const slots = (d.slots || []).filter((s) => s.id || s.how === 'pick');
+  const slots = d.slots || []; // every davening that runs, exactly as the screen lists them
   const classes = ['day', inMonth ? '' : 'out', d.date === today ? 'today' : '', d.dow === 6 ? 'shabbos' : ''].filter(Boolean).join(' ');
   const body = !inMonth ? '' : slots.length
     ? slots.map((s) => slotLine(s, nameFor)).join('')
-    : `<div class="none">${d.off ? `No chazan · ${esc(d.off)}` : 'No chazan'}</div>`;
-  return `<td class="${classes}"><div class="top"><span class="num">${dd}</span><span class="heb">${esc(hebrewDateLabel(d.date))}${rc ? ' · Rosh Chodesh' : ''}</span></div>${body}</td>`;
+    : `<div class="none">${offText(d.off)}</div>`;
+  return `<td class="${classes}" data-date="${d.date}"><div class="top"><span class="num">${dd}</span><span class="heb">${esc(hebrewDateLabel(d.date))}${rc ? ' · Rosh Chodesh' : ''}</span></div>${body}</td>`;
 }
 
 const CSS = `
@@ -129,18 +131,21 @@ export function chazanCalendarHtml(o) {
     const tall = `<style>td.day{height:${rows.length >= 6 ? '1.04in' : rows.length === 5 ? '1.26in' : '1.55in'}}</style>`;
     body = `${tall}<table class="grid"><thead><tr>${DAY_SHORT.map((n) => `<th>${n}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>`;
   } else {
-    const head = `<tr><th style="width:15%">Date</th><th style="width:13%">Hebrew date</th>${TEFILOS.map((t) => `<th>${t}</th>`).join('')}</tr>`;
+    const used = TEFILOS.filter((t) => days.some((d) => (d.slots || []).some((x) => x.tefila === t))); // e.g. no Maariv column when Maariv has no chazan
+    const cols = used.length ? used : TEFILOS;
+    const head = `<tr><th style="width:15%">Date</th><th style="width:13%">Hebrew date</th>${cols.map((t) => `<th>${t}</th>`).join('')}</tr>`;
     const rows = days.filter((d) => d.date >= range.from && d.date <= range.to).map((d) => {
       const cls = [d.dow === 6 ? 'shabbos' : '', d.date === todayISO ? 'today' : ''].filter(Boolean).join(' ');
       const [, m, dd] = d.date.split('-').map(Number);
       const rc = isRoshChodesh(d.date) ? ' · Rosh Chodesh' : '';
       const cell = (t) => {
         const s = (d.slots || []).find((x) => x.tefila === t);
-        if (!s || (!s.id && s.how !== 'pick')) return '<td class="h">—</td>';
-        return `<td>${s.id ? esc(nameFor(s.id)) : '<span class="tbd">to be picked</span>'}${MARK[s.how] ? ` <span class="mark">${MARK[s.how]}</span>` : ''}</td>`;
+        if (!s) return '<td class="h">—</td>';
+        const nm = s.id ? nameFor(s.id) : '';
+        return `<td>${nm ? esc(nm) : '<span class="tbd">to be picked</span>'}${MARK[s.how] ? ` <span class="mark">${MARK[s.how]}</span>` : ''}</td>`;
       };
-      const offRow = !(d.slots || []).some((s) => s.id || s.how === 'pick');
-      return `<tr class="${cls}"><td class="d">${DAY_NAMES[d.dow]}, ${MONTHS[m - 1].slice(0, 3)} ${dd}</td><td class="h">${esc(hebrewDateLabel(d.date))}${rc}</td>${offRow ? `<td colspan="3" class="h">No chazan${d.off ? ` · ${esc(d.off)}` : ''}</td>` : TEFILOS.map(cell).join('')}</tr>`;
+      const offRow = !(d.slots || []).length;
+      return `<tr class="${cls}" data-date="${d.date}"><td class="d">${DAY_NAMES[d.dow]}, ${MONTHS[m - 1].slice(0, 3)} ${dd}</td><td class="h">${esc(hebrewDateLabel(d.date))}${rc}</td>${offRow ? `<td colspan="${cols.length}" class="h">${offText(d.off)}</td>` : cols.map(cell).join('')}</tr>`;
     }).join('');
     body = `<style>@page{size:letter portrait}</style><table class="list"><thead>${head}</thead><tbody>${rows}</tbody></table>`;
   }

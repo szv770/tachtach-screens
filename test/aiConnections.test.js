@@ -146,9 +146,10 @@ test('a look-only key makes zero changes; flipping it to "can change" takes effe
 });
 
 test('a View-only person\'s key cannot change anything even in "can change" mode', async () => {
-  assert.equal((await view.post('/api/ai/connections', { mode: 'change' })).status, 403, 'View only has no ai.connect by default');
-  const granted = await app.login('view', { grant: ['ai.connect'], deny: [] });
-  const { key } = await makeKey(granted);
+  // every person may connect an AI now (owner 2026-11-29); an admin can still take it away from one person
+  const denied = await app.login('view', { grant: [], deny: ['ai.connect'] });
+  assert.equal((await denied.post('/api/ai/connections', { mode: 'change' })).status, 403, 'a person whose AI access was taken away cannot make a key');
+  const { key } = await makeKey(view);
   assert.equal((await withKey(key, 'POST', '/api/announcements', { display: 'banner', content: { headlineEn: 'v' } })).status, 403);
 });
 

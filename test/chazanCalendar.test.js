@@ -108,3 +108,46 @@ test('a real PDF when a browser is available (skipped otherwise)', async (t) => 
     assert.match(r.headers['content-disposition'], /chazan-\d{4}-\d{2}\.pdf/);
   } finally { process.env.TACHTACH_PDF = 'off'; }
 });
+
+// ── the PDF must match what the TV shows (owner 2026-11-29) ─────────────────
+test('the calendar shows exactly what the screen shows: same names, same order, swaps and away covers, no Maariv when Maariv has no chazan', async () => {
+  const { daysModel } = await import('../src/shared/chazanView.js');
+  const { addDays } = await import('../src/shared/chazan.js');
+  // this school: Shacharis and Mincha on weekdays, no set chazan for Maariv
+  const grid = Array.from({ length: 7 }, (_, i) => ({ Shacharis: i < 6, Mincha: i < 5, Maariv: false }));
+  assert.equal((await admin.call('PUT', '/api/chazan/settings', { grid })).status, 200);
+  const today = (await admin.get('/api/chazan')).body.today;
+  // a swap and someone away, so covers and swaps are part of the comparison
+  const order = (await admin.get('/api/chazan')).body.order;
+  const nextWeekday = (n) => { let d = addDays(today, n); while (new Date(`${d}T12:00:00Z`).getUTCDay() >= 5) d = addDays(d, 1); return d; };
+  assert.equal((await admin.call('POST', '/api/chazan/swap', { date: nextWeekday(1), tefila: 'Mincha', personId: order[2] })).status, 200);
+  assert.equal((await admin.call('PUT', '/api/chazan/away', { personId: order[0], from: nextWeekday(4), to: nextWeekday(8) })).status, 200);
+
+  // what the TV computes, from the very payload it receives
+  const st = (await app.kiosk('/api/state')).body;
+  assert.ok(st.chazan, 'the kiosk gets the rotation');
+  const screen = daysModel(st.chazan, st.chazan.today, st.customDays || [], 28);
+  assert.equal(screen.length, 28);
+
+  for (const range of ['next4', 'this', 'next']) {
+    const html = (await admin.get(`/api/chazan/calendar?range=${range}&format=html`)).text;
+    if (range === 'next4') assert.doesNotMatch(html, /<th>Maariv<\/th>/, 'no Maariv column');
+    assert.doesNotMatch(html, />Maariv</, 'Maariv appears nowhere');
+    let compared = 0;
+    for (const d of screen) {
+      const m = new RegExp(`<tr[^>]*data-date="${d.date}"[^>]*>([\\s\\S]*?)</tr>`).exec(html) || new RegExp(`<td[^>]*data-date="${d.date}"[^>]*>([\\s\\S]*?)</td>`).exec(html);
+      if (!m || /class="day out/.test(m[0])) continue; // that date is outside this month (out-of-month cells carry no names)
+      const cell = m[1].replace(/<[^>]+>/g, '|').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+      const want = d.slots.map((s) => s.name || 'to be picked');
+      if (!want.length) { assert.match(cell, /No chazan/, `${range} ${d.date}: a day off on the screen is a day off on the calendar`); compared++; continue; }
+      let at = 0;
+      for (const w of want) {
+        const i = cell.indexOf(w, at);
+        assert.ok(i >= 0, `${range} ${d.date}: the screen shows "${w}" but the calendar cell is "${cell.replace(/\|+/g, ' ').trim()}"`);
+        at = i + w.length;
+      }
+      compared++;
+    }
+    assert.ok(compared >= (range === 'next4' ? 28 : 1), `${range}: compared ${compared} days`);
+  }
+});

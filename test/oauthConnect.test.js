@@ -173,12 +173,13 @@ test('the consent page names the app and the person, the form is bound to their 
 test('a person without the AI access gets a page that says so, and cannot approve', async () => {
   const { client_id: id } = (await register()).body;
   const ch = challengeOf(verifierOf());
-  const page = await req('GET', authorizeUrl(id, ch), { token: view.token });
+  const noAi = await app.login('view', { grant: [], deny: ['ai.connect'] });
+  const page = await req('GET', authorizeUrl(id, ch), { token: noAi.token });
   assert.equal(page.status, 200);
   assert.match(page.text, /not allowed to connect an AI/);
   assert.ok(!/Allow: look/.test(page.text));
   const csrf = /FIELDS\.csrf = "([0-9a-f]+)"/.exec(page.text);
-  const r = await req('POST', '/oauth/authorize', { body: { client_id: id, redirect_uri: CB, state: 's', code_challenge: ch, resource: '', csrf: csrf?.[1] || 'x', decision: 'change' }, token: view.token });
+  const r = await req('POST', '/oauth/authorize', { body: { client_id: id, redirect_uri: CB, state: 's', code_challenge: ch, resource: '', csrf: csrf?.[1] || 'x', decision: 'change' }, token: noAi.token });
   assert.ok([403].includes(r.status), String(r.status));
 });
 

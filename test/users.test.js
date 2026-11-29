@@ -306,7 +306,7 @@ test('new people default to Full editor; presets and overrides are stored and cl
   assert.deepEqual(upd.overrides, { grant: [], deny: [] }, 'a new preset starts with no tweaks');
   const upd2 = await store.updateUser(b.id, { overrides: { grant: ['slides.edit'], deny: [] } });
   assert.equal(upd2.preset, 'view');
-  assert.deepEqual(upd2.caps, ['slides.edit']);
+  assert.deepEqual(upd2.caps, ['slides.edit', 'ai.connect']);
   await assert.rejects(store.updateUser(b.id, { preset: 'admin' }), { code: 'bad_preset' });
   assert.equal(raw().users.find((u) => u.id === b.id).preset, 'view');
 });
