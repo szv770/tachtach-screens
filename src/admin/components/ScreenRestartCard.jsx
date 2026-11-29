@@ -12,7 +12,7 @@ import { durationLabel, ago } from '../../shared/health.js';
  * `st` is /api/screen/status: alive (painting?), watchdog (what the server did by itself), restart (is the button set up).
  * Both need screen.control; the parent only renders this for people who have it.
  */
-export default function ScreenRestartCard({ st, onDone }) {
+export default function ScreenRestartCard({ st, onDone, paused = false, onPause, onRefreshData }) {
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const alive = st?.alive;
@@ -29,7 +29,7 @@ export default function ScreenRestartCard({ st, onDone }) {
     setBusy(false);
   };
 
-  let headline = 'The screen looks fine';
+  let headline = 'The screen is working';
   let detail = alive?.aliveAt ? `The TV reported a fresh picture ${ago(Date.now() - Date.parse(alive.aliveAt))}.` : 'It checks in every 20 seconds.';
   let tone = colors.success;
   if (!st?.online) { headline = 'No screen is connected'; detail = 'Check the TV and the screen box are on. Restarting needs a connected screen.'; tone = colors.danger; }
@@ -37,7 +37,7 @@ export default function ScreenRestartCard({ st, onDone }) {
   else if (frozen) { headline = 'The TV looks frozen'; detail = alive.reason === 'not-painting' ? `Its picture stopped ${alive.frameAgeMs != null ? `${durationLabel(alive.frameAgeMs)} ago` : 'a while ago'}. It will restart itself, or you can do it now.` : 'Its page stopped answering. It will restart itself, or you can do it now.'; tone = colors.warn; }
   else if (alive?.status === 'unknown') { headline = 'The screen is starting up'; detail = 'Waiting for its first check-in.'; tone = colors.dim; }
 
-  const btn = { minHeight: '48px', padding: '8px 16px', borderRadius: 'var(--r-md)', border: `1px solid ${colors.border}`, background: colors.card, color: colors.text, fontFamily: 'inherit', fontSize: '15px', fontWeight: 700, cursor: busy ? 'default' : 'pointer', opacity: busy ? 0.6 : 1 };
+  const btn = { minHeight: '48px', padding: '8px 12px', textAlign: 'center', borderRadius: 'var(--r-md)', border: `1px solid ${colors.border}`, background: colors.card, color: colors.text, fontFamily: 'inherit', fontSize: '15px', fontWeight: 700, cursor: busy ? 'default' : 'pointer', opacity: busy ? 0.6 : 1 };
   return (
     <section data-testid="screen-restart" data-frozen={frozen ? 'true' : 'false'} style={{ border: `1px solid ${frozen || dog?.needsPerson ? tone : colors.line}`, background: colors.card, borderRadius: 'var(--r-lg)', padding: '14px 16px', boxShadow: 'var(--e1)', fontFamily: adminFonts.englishBody }}>
       <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-start' }}>
@@ -48,9 +48,11 @@ export default function ScreenRestartCard({ st, onDone }) {
           {dog?.lastAction && <div style={{ fontSize: '12px', color: colors.dim, marginTop: '4px' }}>{dog.lastAction.what} · {ago(Date.now() - Date.parse(dog.lastAction.at))}</div>}
         </div>
       </div>
-      <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', marginTop: '12px' }}>
+      <div style={{ display: 'grid', gap: '8px', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 150px), 1fr))', marginTop: '12px' }}>
+        {onPause && <button type="button" disabled={!st?.online} data-testid="home-pause" style={btn} onClick={onPause}>{paused ? 'Resume the slides' : 'Pause the slides'}</button>}
         <button type="button" disabled={busy || !st?.online} data-testid="reload-page" style={btn} onClick={() => run('page', 'The page is reloading.')}>Reload the TV page</button>
         <button type="button" disabled={busy} data-testid="restart-screen" style={btn} onClick={() => setConfirm(true)}>Restart the screen</button>
+        {onRefreshData && <button type="button" data-testid="home-refresh" style={btn} onClick={onRefreshData}>Refresh zmanim &amp; data</button>}
       </div>
       {st && st.restart && !st.restart.installed && (
         <p style={{ margin: '8px 0 0', fontSize: '12px', color: colors.dim, lineHeight: 1.45 }}>“Restart the screen” needs a one-time update of the screen box (bash ~/tachtach-screens/deploy/update.sh). “Reload the TV page” works now.</p>

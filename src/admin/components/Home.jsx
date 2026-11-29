@@ -41,7 +41,7 @@ function whenLabel(at, now, tz) {
  * health, and one tile per area with a live status. Everything is capability-aware: a person only gets
  * the buttons their access includes, and View-only sees it read-only.
  */
-export default function Home({ state, me, siteName, onGo, onQuick, onNew, onCommand, onRefreshData, onChangeDay }) {
+export default function Home({ state, me, siteName, onGo, onQuick, onNew, onCommand, onRefreshData, onChangeDay, onEndPost, onExtendPost }) {
   const role = me; // the whole person: tabs come from their capabilities (permissions.js), not just admin/editor
   const caps = me ? (me.caps || []) : effectiveCaps({ role: 'editor' });
   const tz = state?.settings?.location?.timezone;
@@ -121,16 +121,12 @@ export default function Home({ state, me, siteName, onGo, onQuick, onNew, onComm
 
   const online = !!st?.online;
   const lastSeen = st?.lastSeenAt ? Date.now() - Date.parse(st.lastSeenAt) : null;
-  const actionTile = (testid, icon, label, onClick, extra = {}) => (
-    <button key={testid} type="button" data-testid={testid} onClick={onClick} style={{
-      display: 'flex', alignItems: 'center', gap: '10px', minHeight: '56px', padding: '8px 14px', borderRadius: 'var(--r-md)', textAlign: 'left',
-      border: `1px solid ${colors.line}`, background: colors.card, boxShadow: 'var(--e1)', color: colors.text, cursor: 'pointer', fontFamily: 'inherit',
-      fontSize: '15px', fontWeight: 700, ...extra,
-    }}>
-      <span style={{ width: 34, height: 34, borderRadius: 10, background: colors.sunken, color: colors.dim, display: 'grid', placeItems: 'center', flexShrink: 0 }}><Icon name={icon} size={18} /></span>
-      {label}
-    </button>
-  );
+  // Live messages: end now, or give them one more hour, right from Home (needs 'Edit existing announcements').
+  const canEditPosts = can(caps, 'announcements.edit');
+  const postActions = (a) => (canEditPosts && onEndPost ? [
+    { label: '+1 hour', testid: 'home-post-extend', onClick: () => onExtendPost?.(a, 60) },
+    { label: 'End', testid: 'home-post-end', strong: true, onClick: () => onEndPost(a) },
+  ] : []);
 
   return (
     <div data-testid="home" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', minWidth: 0, gap: '16px', fontFamily: adminFonts.englishBody, color: colors.text }}>
@@ -152,58 +148,47 @@ export default function Home({ state, me, siteName, onGo, onQuick, onNew, onComm
         </div>
       )}
 
-      {isMobile && st && (
-        <section data-testid="home-hero" style={{ ...card, padding: '16px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
-            {online ? (st.alive?.status === 'frozen' ? <StatusChip tone="warn" label="Screen connected but frozen" /> : <StatusChip tone="live" label="Screen connected" />) : <StatusChip tone="off" label={lastSeen != null ? `Screen offline · seen ${ago(lastSeen)}` : 'Screen offline'} />}
-            {frozen && <StatusChip tone="warn" label={`Frozen (${frozen.mode})`} />}
-          </div>
-          <div style={{ fontFamily: 'var(--f-display)', fontSize: '24px', fontWeight: 600, margin: '10px 0 2px', overflowWrap: 'anywhere' }}>
-            {online ? (nowSlide ? `${nowSlide}${st.paused ? ' (paused)' : ''}` : st.paused ? 'Paused' : 'Starting up…') : 'The TV isn’t reporting'}
-          </div>
-          <div style={{ fontSize: '13px', color: colors.dim }}><TvStatusLine state={state} compact /></div>
-          {canControl && online && (
-            <button type="button" data-testid="hero-pause" onClick={() => { onCommand?.(st.paused ? 'resume' : 'pause'); setTimeout(screen.reload, 600); }} style={{
-              marginTop: '12px', width: '100%', minHeight: '52px', borderRadius: 'var(--r-md)', border: `1px solid ${colors.border}`, background: colors.sunken,
-              color: colors.text, fontFamily: 'inherit', fontWeight: 800, fontSize: '16px', cursor: 'pointer',
-            }}>{st.paused ? 'Resume the screen' : 'Pause the screen'}</button>
-          )}
-        </section>
-      )}
-
       {/* Two columns on a wide screen, one on a phone. */}
       <div style={{ display: 'grid', gap: '16px', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))', alignItems: 'start', minWidth: 0 }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: '16px', minWidth: 0 }}>
-          {canPost && (
-            <button type="button" onClick={onQuick} data-testid="home-quick" style={{
-              display: 'flex', alignItems: 'center', gap: '14px', width: '100%', minHeight: '88px', padding: '16px', borderRadius: 'var(--r-lg)', border: 'none',
-              background: colors.accent, color: colors.accentInk, textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit',
-            }}>
-              <span style={{ width: 48, height: 48, borderRadius: 14, background: 'rgba(255,255,255,.18)', display: 'grid', placeItems: 'center' }}><Icon name="bolt" size={26} /></span>
-              <span>
-                <span style={{ display: 'block', fontSize: '18px', fontWeight: 800 }}>Put something on the screen</span>
-                <span style={{ display: 'block', fontSize: '13px', opacity: 0.85, marginTop: '2px' }}>A quick message in two taps</span>
-              </span>
-            </button>
+          {(canPost || canSchedule) && (
+            <section data-testid="home-do" style={{ display: 'grid', gap: '10px', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 150px), 1fr))' }}>
+              {canPost && (
+                <button type="button" onClick={onQuick} data-testid="home-post-message" style={{
+                  gridColumn: '1 / -1', display: 'flex', alignItems: 'center', gap: '14px', width: '100%', minHeight: '76px', padding: '14px 16px', borderRadius: 'var(--r-lg)', border: 'none',
+                  background: colors.accent, color: colors.accentInk, textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit',
+                }}>
+                  <span style={{ width: 44, height: 44, borderRadius: 13, background: 'rgba(255,255,255,.18)', display: 'grid', placeItems: 'center', flexShrink: 0 }}><Icon name="megaphone" size={24} /></span>
+                  <span>
+                    <span style={{ display: 'block', fontSize: '18px', fontWeight: 800 }}>Post a message</span>
+                    <span style={{ display: 'block', fontSize: '13px', opacity: 0.85, marginTop: '2px' }}>On the screen in a few taps</span>
+                  </span>
+                </button>
+              )}
+              {canSchedule && ['today', 'tomorrow'].map((when) => (
+                <button key={when} type="button" data-testid={`home-change-${when}`} onClick={() => onChangeDay?.(when)} style={{
+                  display: 'flex', alignItems: 'center', gap: '12px', minHeight: '64px', padding: '10px 14px', borderRadius: 'var(--r-lg)', textAlign: 'left',
+                  border: `1px solid ${colors.line}`, background: colors.card, boxShadow: 'var(--e1)', color: colors.text, cursor: 'pointer', fontFamily: 'inherit',
+                }}>
+                  <span style={{ width: 38, height: 38, borderRadius: 11, background: colors.sunken, color: 'var(--area-schedule)', display: 'grid', placeItems: 'center', flexShrink: 0 }}><Icon name="calendar" size={20} /></span>
+                  <span>
+                    <span style={{ display: 'block', fontSize: '16px', fontWeight: 800 }}>Change {when}</span>
+                    <span style={{ display: 'block', fontSize: '12px', color: colors.dim }}>Cancel or move a time</span>
+                  </span>
+                </button>
+              ))}
+            </section>
           )}
-
-          {!readOnly && (
-            <div data-testid="home-actions" style={{ display: 'grid', gap: '10px', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 170px), 1fr))' }}>
-              {canControl && !isMobile && actionTile('home-pause', st?.paused ? 'play' : 'pause', st?.paused ? 'Resume the screen' : 'Pause the screen', () => { onCommand?.(st?.paused ? 'resume' : 'pause'); setTimeout(screen.reload, 600); })}
-              {canControl && actionTile('home-refresh', 'refresh', 'Refresh data now', () => onRefreshData?.())}
-            </div>
-          )}
-          {canControl && st && <ScreenRestartCard st={st} onDone={screen.reload} />}
           {can(caps, 'chazan.edit') && state?.chazan && <ChazanTodayCard chazan={state.chazan} onOpen={() => onGo('chazan')} />}
           {readOnly && (
             <p data-testid="home-readonly" style={{ margin: 0, fontSize: '13px', color: colors.dim, lineHeight: 1.5 }}>You can look at everything here. To change something, ask an admin for editor access.</p>
           )}
 
-          <section data-testid="on-screen-now" style={{ ...card, padding: '16px', display: isMobile && st ? 'none' : undefined }}>
+          <section data-testid="on-screen-now" style={{ ...card, padding: '16px' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px', gap: '8px', flexWrap: 'wrap' }}>
               <h2 style={{ fontFamily: 'var(--f-display)', fontWeight: 600, fontSize: '20px', margin: 0 }}>On the screen now</h2>
               {st && (online
-                ? <StatusChip tone="live" label="Screen connected" />
+                ? (st.alive?.status === 'frozen' ? <StatusChip tone="warn" label="Connected but frozen" /> : <StatusChip tone="live" label="Screen connected" />)
                 : <StatusChip tone="off" label={lastSeen != null ? `Offline · seen ${ago(lastSeen)}` : 'Offline'} />)}
             </div>
             <div style={{ marginBottom: '4px' }}><TvStatusLine state={state} compact /></div>
@@ -215,10 +200,10 @@ export default function Home({ state, me, siteName, onGo, onQuick, onNew, onComm
                 onClick={() => onGo('slides')} />
             )}
             {/* Each live post opens its own popup (on/off, when, seconds, place); 'All posts' opens the full list. */}
-            {takeover && <Row icon="takeover" label="Takeover · live now" testid="home-post" text={announcementTitle(takeover)} onClick={() => openPost(takeover.id)} />}
-            {liveBy('banner').slice(0, 2).map((a) => <Row key={a.id} icon="banner" label="Banner · live now" testid="home-post" text={announcementTitle(a)} onClick={() => openPost(a.id)} />)}
-            {liveBy('slide').slice(0, 3).map((a) => <Row key={a.id} icon="message" label={a.hold ? 'Message · holds the screen' : 'Message slide · live now'} testid="home-post" text={announcementTitle(a)} onClick={() => openPost(a.id)} />)}
-            {liveBy('note').slice(0, 2).map((a) => <Row key={a.id} icon="list" label="Side note · live now" testid="home-post" text={announcementTitle(a)} onClick={() => openPost(a.id)} />)}
+            {takeover && <Row icon="takeover" label="Full screen · live now" testid="home-post" text={announcementTitle(takeover)} onClick={() => openPost(takeover.id)} actions={postActions(takeover)} />}
+            {liveBy('banner').slice(0, 2).map((a) => <Row key={a.id} icon="banner" label="Bottom strip · live now" testid="home-post" text={announcementTitle(a)} onClick={() => openPost(a.id)} actions={postActions(a)} />)}
+            {liveBy('slide').slice(0, 3).map((a) => <Row key={a.id} icon="message" label={a.hold ? 'Message · holds the screen' : 'Message slide · live now'} testid="home-post" text={announcementTitle(a)} onClick={() => openPost(a.id)} actions={postActions(a)} />)}
+            {liveBy('note').slice(0, 2).map((a) => <Row key={a.id} icon="list" label="Side note · live now" testid="home-post" text={announcementTitle(a)} onClick={() => openPost(a.id)} actions={postActions(a)} />)}
             {info.scheduled.slice(0, 2).map((a) => <Row key={a.id} icon="clock" label={postStatus(a, now, { tz }).label} testid="home-post" text={announcementTitle(a)} onClick={() => openPost(a.id)} />)}
             {!info.live.length && <Row icon="check" label="Messages" text="No announcements are live" />}
             {canOpenSection(role, 'announcements') && (info.live.length + info.scheduled.length > 0) && (
@@ -226,6 +211,12 @@ export default function Home({ state, me, siteName, onGo, onQuick, onNew, onComm
             )}
             <Row icon="screen" label="Rotation" text={`${info.on.slice(0, 4).map(slideLabel).join(' · ') || 'No slides on'}${info.on.length > 4 ? ` +${info.on.length - 4} more` : ''}${totalSec ? ` · about ${Math.round(totalSec / 60)} min per round` : ''}`} onClick={() => onGo('slides')} last />
           </section>
+
+          {canControl && st && (
+            <ScreenRestartCard st={st} onDone={screen.reload}
+              paused={!!st.paused} onPause={() => { onCommand?.(st.paused ? 'resume' : 'pause'); setTimeout(screen.reload, 600); }}
+              onRefreshData={onRefreshData} />
+          )}
 
           <section data-testid="next-schedule" style={{ ...card, padding: '16px' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
@@ -252,12 +243,6 @@ export default function Home({ state, me, siteName, onGo, onQuick, onNew, onComm
             }) : (
               <p style={{ margin: '10px 0 0', fontSize: '14px', color: colors.dim }}>Nothing more is scheduled today or tomorrow.</p>
             )}
-            {canSchedule && (
-              <button type="button" data-testid="next-change" onClick={() => onChangeDay?.('tomorrow')} style={{
-                marginTop: '8px', minHeight: '44px', padding: '0 16px', borderRadius: '999px', border: `1px solid ${colors.border}`, background: 'transparent',
-                color: colors.text, fontFamily: 'inherit', fontWeight: 700, fontSize: '14px', cursor: 'pointer',
-              }}>Change tomorrow</button>
-            )}
           </section>
 
         </div>
@@ -272,7 +257,7 @@ export default function Home({ state, me, siteName, onGo, onQuick, onNew, onComm
             ))}
           </section>
 
-          <FreezeControl me={me} />
+          <FreezeControl me={me} compact />
 
           {(health.data && health.data.overall !== 'ok') || (zmAge != null && zmAge > 36 * HOUR) || zmAge == null ? (
           <section data-testid="home-health" style={{ ...card, padding: '16px' }}>
@@ -313,20 +298,30 @@ function Tile({ testid, icon, color, title, text, onClick }) {
   );
 }
 
-function Row({ icon, label, text, onClick, last, testid }) {
+function Row({ icon, label, text, onClick, last, testid, actions }) {
   const Tag = onClick ? 'button' : 'div';
-  return (
+  const main = (
     <Tag type={onClick ? 'button' : undefined} onClick={onClick} data-testid={testid} style={{
-      display: 'flex', alignItems: 'center', gap: '12px', width: '100%', minHeight: '48px', padding: '8px 0', textAlign: 'left',
-      background: 'transparent', border: 'none', borderBottom: last ? 'none' : `1px solid ${colors.line}`, color: 'inherit',
-      cursor: onClick ? 'pointer' : 'default', fontFamily: 'inherit',
+      display: 'flex', alignItems: 'center', gap: '12px', flex: 1, minWidth: 0, minHeight: '48px', padding: '8px 0', textAlign: 'left',
+      background: 'transparent', border: 'none', color: 'inherit', cursor: onClick ? 'pointer' : 'default', fontFamily: 'inherit',
     }}>
       <span style={{ width: 32, height: 32, borderRadius: 10, background: colors.sunken, color: colors.dim, display: 'grid', placeItems: 'center', flexShrink: 0 }}><Icon name={icon} size={16} /></span>
       <span style={{ minWidth: 0, flex: 1 }}>
         <span style={{ display: 'block', fontSize: '12px', color: colors.muted, fontWeight: 700 }}>{label}</span>
         <span style={{ display: 'block', fontSize: '14px', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{text}</span>
       </span>
-      {onClick && <Icon name="chevron" size={16} style={{ color: colors.muted }} />}
+      {onClick && !actions?.length && <Icon name="chevron" size={16} style={{ color: colors.muted }} />}
     </Tag>
+  );
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', width: '100%', borderBottom: last ? 'none' : `1px solid ${colors.line}` }}>
+      {main}
+      {(actions || []).map((x) => (
+        <button key={x.label} type="button" onClick={x.onClick} data-testid={x.testid} style={{
+          flexShrink: 0, minHeight: '40px', minWidth: '44px', padding: '0 12px', borderRadius: '999px', border: `1px solid ${x.strong ? colors.danger : colors.border}`,
+          background: 'transparent', color: x.strong ? colors.danger : colors.text, fontFamily: 'inherit', fontWeight: 700, fontSize: '13px', cursor: 'pointer',
+        }}>{x.label}</button>
+      ))}
+    </div>
   );
 }

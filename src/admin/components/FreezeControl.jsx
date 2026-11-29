@@ -155,7 +155,7 @@ function ScheduleEditor({ data, canEdit }) {
   );
 }
 
-export default function FreezeControl({ me }) {
+export default function FreezeControl({ me, compact = false }) {
   const { data, error, loaded, offset } = useFreeze();
   useTick();
   const [mode, setMode] = useState('blank');
@@ -164,6 +164,7 @@ export default function FreezeControl({ me }) {
   const [message, setMessage] = useState('');
   const [style, setStyle] = useState('terminal');
   const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
 
   const canEdit = !me || can(me.caps || effectiveCaps(me), 'screen.control');
   const active = data?.active || null;
@@ -173,6 +174,19 @@ export default function FreezeControl({ me }) {
   if (!loaded) return <div style={{ ...card, color: colors.muted, fontSize: '14px' }}>Loading screen controls…</div>;
   if (error && !data) return <div style={{ ...card, color: colors.danger, fontSize: '14px' }}>Screen freeze controls are not available right now. {error}</div>;
   if (!canEdit && !active) return null;
+  // Home shows it folded up (one line) until someone wants it; a freeze that is ON always shows in full with its Resume.
+  if (compact && !active && !open) {
+    return (
+      <button type="button" data-testid="freeze-open" onClick={() => setOpen(true)} style={{ ...card, display: 'flex', alignItems: 'center', gap: '12px', width: '100%', textAlign: 'left', cursor: 'pointer', color: colors.text }}>
+        <span style={{ width: 36, height: 36, borderRadius: 11, background: colors.sunken, color: colors.dim, display: 'grid', placeItems: 'center', flexShrink: 0 }}><Icon name="pause" size={18} /></span>
+        <span style={{ flex: 1, minWidth: 0 }}>
+          <span style={{ display: 'block', fontSize: '15px', fontWeight: 800 }}>Freeze, blank or show a notice</span>
+          <span style={{ display: 'block', fontSize: '13px', color: colors.dim }}>For an assembly, a test, or after hours</span>
+        </span>
+        <Icon name="chevron" size={16} style={{ color: colors.muted }} />
+      </button>
+    );
+  }
 
   const run = async (fn, ok) => {
     setBusy(true);

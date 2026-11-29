@@ -240,6 +240,11 @@ export default function App() {
           <Home
             state={state} me={me} siteName={siteName}
             onGo={setActiveSection} onQuick={openPost} onCommand={screenCommand}
+            onEndPost={(a) => updateAnnouncement(a.id, { when: { expiresAt: new Date().toISOString() } }, 'Ended: it is off the screen')}
+            onExtendPost={(a, minutes) => {
+              const from = Math.max(Date.now(), a.when?.expiresAt ? Date.parse(a.when.expiresAt) : Date.now());
+              updateAnnouncement(a.id, { when: { expiresAt: new Date(from + minutes * 60000).toISOString() } }, `Stays ${minutes} minutes longer`);
+            }}
             onNew={(kind) => setComposer({ display: kind })} onRefreshData={refresh} onChangeDay={setChangeDay}
           />
         );
