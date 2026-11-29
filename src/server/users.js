@@ -61,6 +61,20 @@ export function normalizeUsername(raw) {
   return String(raw ?? '').trim().toLowerCase();
 }
 export const USERNAME_RE = /^[a-z0-9][a-z0-9._-]{1,31}$/;
+export const EMAIL_RE = /^[^\s@<>"']{1,64}@[^\s@<>"']+\.[^\s@<>"']{2,}$/;
+/** '' / null = no email; otherwise the cleaned address, or throws a StoreError. */
+export function normalizeEmail(raw) {
+  const e = String(raw ?? '').trim().toLowerCase();
+  if (!e) return null;
+  if (e.length > 120 || !EMAIL_RE.test(e)) throw new StoreError('bad_email', 'That does not look like an email address.');
+  return e;
+}
+/** The person a typed login means: an email (has '@') or a username. */
+export function findByLogin(users, typed) {
+  const t = normalizeUsername(typed);
+  if (!t) return null;
+  return users.find((x) => (t.includes('@') ? x.email === t : x.username === t)) || null;
+}
 
 /** "Rabbi Moshe L." -> "rabbi-moshe-l" */
 export function slugUsername(name) {
@@ -74,6 +88,7 @@ export function publicUser(u, links = [], now = Date.now()) {
   return {
     id: u.id,
     username: u.username,
+    email: u.email || null,
     name: u.name,
     role: u.role,
     preset: u.role === 'admin' ? 'admin' : u.preset,
@@ -256,7 +271,7 @@ export function createUserStore({
     return u ? publicUser(u, d.links, now()) : null;
   }
 
-  async function createUser({ name, username, role = 'editor', preset, overrides, createdBy = null }) {
+  async function createUser({ name, username, email, role = 'editor', preset, overrides, createdBy = null }) {
     if (!ROLES.includes(role)) throw new StoreError('bad_role', 'Unknown role.');
     if (preset !== undefined && role !== 'admin' && !isAssignablePreset(preset)) throw new StoreError('bad_preset', 'Unknown access level.');
     const cleanName = String(name ?? '').trim().slice(0, 60);
@@ -272,8 +287,10 @@ export function createUserStore({
       } else if (d.users.some((u) => u.username === uname)) {
         throw new StoreError('username_taken', 'That username is taken.');
       }
+      const mail = normalizeEmail(email);
+      if (mail && d.users.some((u) => u.email === mail)) throw new StoreError('email_taken', 'Someone already has that email.');
       const user = {
-        id: newId(), username: uname, name: cleanName, role,
+        id: newId(), username: uname, email: mail, name: cleanName, role,
         preset: role === 'admin' ? 'admin' : (preset || DEFAULT_PRESET),
         overrides: role === 'admin' ? { grant: [], deny: [] } : sanitizeOverrides(preset || DEFAULT_PRESET, overrides),
         passwordHash: null, totpSecret: null, totpEnabled: false, lastTotpStep: 0,
@@ -284,7 +301,7 @@ export function createUserStore({
     });
   }
 
-  async function updateUser(id, { name, role, username, preset, overrides }) {
+  async function updateUser(id, { name, role, username, email, preset, overrides }) {
     return tx(async (d) => {
       const u = byId(d, id);
       if (!u) throw new StoreError('not_found', 'No such person.');
@@ -298,6 +315,11 @@ export function createUserStore({
         if (!USERNAME_RE.test(un)) throw new StoreError('bad_username', 'Usernames are 2–32 letters, numbers, dots, dashes or underscores.');
         if (d.users.some((x) => x.id !== id && x.username === un)) throw new StoreError('username_taken', 'That username is taken.');
         u.username = un;
+      }
+      if (email !== undefined) {
+        const mail = normalizeEmail(email);
+        if (mail && d.users.some((x) => x.id !== id && x.email === mail)) throw new StoreError('email_taken', 'Someone already has that email.');
+        u.email = mail;
       }
       if (role !== undefined && role !== u.role) {
         if (!ROLES.includes(role)) throw new StoreError('bad_role', 'Unknown role.');
@@ -376,11 +398,19 @@ export function createUserStore({
    * Username + password -> user, or null. With no username it only works when
    * there is exactly one person (the old one-password login keeps working).
    */
+  /** The username a typed login (username or email) belongs to, so lockouts count one person once, whichever they typed. */
+  async function canonicalLogin(typed) {
+    const t = normalizeUsername(typed);
+    if (!t) return t;
+    const u = findByLogin((await load()).users, t);
+    return u ? u.username : t;
+  }
+
   async function verifyLogin(username, password) {
     const d = await load();
     const name = normalizeUsername(username);
     let u = null;
-    if (name) u = d.users.find((x) => x.username === name) || null;
+    if (name) u = findByLogin(d.users, name); // a username or an email
     else if (d.users.length === 1) u = d.users[0];
     if (!u || !u.passwordHash || typeof password !== 'string') {
       await burnTime(password);
@@ -776,7 +806,7 @@ export function createUserStore({
     if (!token || typeof token !== 'string') return false;
     const d = await load();
     const name = normalizeUsername(username);
-    const u = name ? d.users.find((x) => x.username === name) : (d.users.length === 1 ? d.users[0] : null);
+    const u = name ? findByLogin(d.users, name) : (d.users.length === 1 ? d.users[0] : null);
     return u ? isTrustedDevice(u.id, token) : false;
   }
   async function forgetTrustedDevices(userId) {
@@ -871,7 +901,7 @@ export function createUserStore({
     listUsers, userCount, getUser, getPublicUser, createUser, updateUser, removeUser, markLogin,
     hashPassword, setPassword, setPasswordHash, verifyLogin,
     createSession, getSession, destroySession, destroyUserSessions,
-    createApiToken, getByApiToken, createOAuthConnection, refreshOAuthConnection, oauthClientIdsInUse, revokeOAuthToken, listApiTokens, listAllApiTokens, updateApiToken, revokeApiToken, revokeAllApiTokens,
+    canonicalLogin, createApiToken, getByApiToken, createOAuthConnection, refreshOAuthConnection, oauthClientIdsInUse, revokeOAuthToken, listApiTokens, listAllApiTokens, updateApiToken, revokeApiToken, revokeAllApiTokens,
     createPreAuth, getPreAuth, clearPreAuth,
     beginTotpEnrollment, confirmTotp, verifyTotp, disableTotp,
     trustDevice, isTrustedDevice, isTrustedDeviceForName, forgetTrustedDevices,

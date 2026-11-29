@@ -46,8 +46,8 @@ router.get('/team', async (req, res) => {
 
 router.post('/team', async (req, res) => {
   try {
-    const { name, username, role, preset, overrides } = req.body || {};
-    const user = await users.createUser({ name, username: username || undefined, role: role || 'editor', preset: preset || undefined, overrides, createdBy: req.user.name });
+    const { name, username, email, role, preset, overrides } = req.body || {};
+    const user = await users.createUser({ name, username: username || undefined, email: email || undefined, role: role || 'editor', preset: preset || undefined, overrides, createdBy: req.user.name });
     const link = await users.createLink(user.id, 'invite');
     log(req, `Invited ${user.name}`, `as ${accessLabel(user)}`);
     res.status(201).json({ user: await users.getPublicUser(user.id), invite: linkPayload(req, 'invite', link.token, link.expiresAt) });
@@ -76,7 +76,7 @@ router.post('/team/:id/signin-link', async (req, res) => {
 
 router.patch('/team/:id', async (req, res) => {
   try {
-    const { name, role, username, preset, overrides } = req.body || {};
+    const { name, role, username, email, preset, overrides } = req.body || {};
     if (role !== undefined && !ROLES.includes(role)) return res.status(400).json({ error: 'Unknown role.' });
     if (preset !== undefined && !isAssignablePreset(preset)) return res.status(400).json({ error: 'Unknown access level.' });
     if (overrides !== undefined && (overrides === null || typeof overrides !== 'object' || Array.isArray(overrides))) return res.status(400).json({ error: 'Unknown access tweaks.' });
@@ -84,14 +84,14 @@ router.patch('/team/:id', async (req, res) => {
       return res.status(400).json({ error: 'You can’t change your own role. Ask another admin.' });
     }
     const before = await users.getPublicUser(req.params.id);
-    const user = await users.updateUser(req.params.id, { name, role, username, preset, overrides });
+    const user = await users.updateUser(req.params.id, { name, role, username, email, preset, overrides });
     const accessChanged = before && (before.role !== user.role || before.preset !== user.preset || JSON.stringify(before.overrides) !== JSON.stringify(user.overrides));
     if (accessChanged) {
       const o = user.overrides || {};
       const tweaks = [...(o.grant || []).map((c) => `+${c}`), ...(o.deny || []).map((c) => `-${c}`)].join(' ');
       log(req, `Changed ${user.name}'s permissions`, `${accessLabel(user)}${tweaks ? `: ${tweaks}` : ''}`);
     }
-    if (name !== undefined || username !== undefined) log(req, `Updated ${user.name}`);
+    if (name !== undefined || username !== undefined || email !== undefined) log(req, `Updated ${user.name}`);
     res.json({ user });
   } catch (e) { fail(res, e, 'PATCH /team/:id'); }
 });
@@ -148,7 +148,21 @@ router.get('/me', async (req, res) => {
 
 router.patch('/account', async (req, res) => {
   try {
-    const user = await users.updateUser(req.user.id, { name: (req.body || {}).name });
+    const b = req.body || {};
+    // Changing your own sign-in email needs your current password (a borrowed session alone cannot take over the login).
+    if (b.email !== undefined) {
+      const me = await users.getUser(req.user.id);
+      if (me.passwordHash) {
+        if (await users.isLocked(guessKey(req, 'password'))) return res.status(429).json({ error: 'Too many wrong tries. Please wait a few minutes.' });
+        if (!(await users.verifyLogin(me.username, String(b.current ?? '')))) {
+          await users.recordFailure(guessKey(req, 'password'), GUESS_LIMIT);
+          return res.status(400).json({ error: 'Type your current password to change your email.' });
+        }
+        await users.clearFailures(guessKey(req, 'password'));
+      }
+    }
+    const user = await users.updateUser(req.user.id, { name: b.name, email: b.email });
+    if (b.email !== undefined) log(req, 'Changed their sign-in email');
     res.json({ user });
   } catch (e) { fail(res, e, 'PATCH /account'); }
 });

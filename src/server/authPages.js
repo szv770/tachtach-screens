@@ -311,7 +311,7 @@ export function loginPage({ askUsername = false } = {}) {
     <p class="title-english">Admin Access</p>
 
     <form id="passwordForm" data-first autocomplete="on">
-      ${askUsername ? `<div class="form-group"><input type="text" id="username" class="password-input" placeholder="Username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></div>` : ''}
+      ${askUsername ? `<div class="form-group"><input type="text" id="username" class="password-input" placeholder="Email or username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></div>` : ''}
       <div class="form-group">
         <input type="password" id="password" class="password-input" placeholder="Password" autocomplete="current-password" required>
       </div>
@@ -324,7 +324,7 @@ ${TOTP_FORMS}
       e.preventDefault();
       var password = $('password').value;
       var username = ASK_USERNAME ? $('username').value.trim() : '';
-      if (!password || (ASK_USERNAME && !username)) { showError(ASK_USERNAME ? 'Enter your username and password.' : 'Please enter a password.'); return; }
+      if (!password || (ASK_USERNAME && !username)) { showError(ASK_USERNAME ? 'Enter your email (or username) and password.' : 'Please enter a password.'); return; }
       busy($('passwordBtn'), 'Signing in\\u2026', function () {
         return post('/login', { username: username, password: password }).then(handle);
       }, 'Sign In');
@@ -335,13 +335,13 @@ ${TOTP_FORMS}
 </html>`;
 }
 
-export function invitePage({ token, name, username, role }) {
+export function invitePage({ token, name, username, email = null, role }) {
   const isAdmin = role === 'admin';
   return `${HEAD('TachTach-Screens — Welcome')}
     <p class="title-english">Welcome</p>
 
     <form id="inviteForm" data-first autocomplete="off">
-      <p class="who">Hi <b>${esc(name)}</b> — you've been invited as ${isAdmin ? 'an <b>Admin</b>' : 'an <b>Editor</b>'}.<br>Your username is <b>${esc(username)}</b>.</p>
+      <p class="who">Hi <b>${esc(name)}</b> — you've been invited as ${isAdmin ? 'an <b>Admin</b>' : 'an <b>Editor</b>'}.<br>${email ? `You sign in with <b>${esc(email)}</b> (or your username <b>${esc(username)}</b>).` : `Your username is <b>${esc(username)}</b>.`}</p>
       <div class="form-group"><input type="password" id="pw1" class="password-input" placeholder="Choose a password" autocomplete="new-password" required></div>
       <div class="form-group"><input type="password" id="pw2" class="password-input" placeholder="Type it again" autocomplete="new-password" required></div>
       <p class="note">At least 12 characters, with an uppercase letter, a lowercase letter and a number.${isAdmin ? ' Next you’ll set up a 6-digit code from an authenticator app.' : ''}</p>

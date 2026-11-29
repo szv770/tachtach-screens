@@ -563,6 +563,12 @@ Let an AI assistant look at and change the screen for you ("tomorrow Mincha is a
 - **Every person may connect their own AI** (Claude, Meta AI / Muse, ChatGPT...). It can only do what that person can do, so a View-only person's AI can only look. An admin can still take it away from one person (Team > person > tweaks). Connect an AI > Get started has the steps for each app and **Copy setup for someone else**, a ready message to send the principal.
 - **Lock AI in one step:** press the search box (or "/"), type **lock** (or "ai", "mcp", "muse"): **Lock AI: turn every AI connection off now** comes first. **Unlock AI** and **Cut off every AI connection** are there too. Admins only.
 
+## Sign in with email or username
+
+Each person can have an **email** (Team > Add person, or Manage > Edit name, email, role). They can then sign in with their email **or** their username, whichever is easier; the login box says "Email or username". A person can change their own email in **My account** (it needs their current password). Emails are unique.
+
+**Inviting someone:** after Add person (or Manage > New invite / Sign-in link) the card has **Copy message**, **Share on WhatsApp** and, when they have an email, **Send email** (opens your own mail app with everything filled in). The message tells them how they sign in (email and username), gives the link, says how long it works, and where to sign in later. The screen box does not send emails itself.
+
 ## Chazan: who is chazan today, and a calendar to print
 
 TachTach works out the chazan rotation itself (Screen > Chazan). **Home** shows **Chazan today** (Shacharis, Mincha, Maariv) for anyone who may run the rotation. **Calendar to print or share** on the Chazan page (or **Calendar (PDF)** on Home) makes a clean PDF: This month, Next month, Next 4 weeks or any month. It shows who leads each davening, swaps (⇄), covers for someone away (✱) and days with no chazan. Days further ahead are a plan and can still change with swaps and away dates; the footer says from which day. If the screen box cannot make the PDF itself, the same page opens with a **Print / Save as PDF** button.

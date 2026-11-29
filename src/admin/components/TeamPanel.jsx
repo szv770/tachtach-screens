@@ -67,15 +67,24 @@ function firstName(name) { return String(name || '').trim().split(/\s+/)[0] || '
  * kind 'invite' = first-time / password-reset link (7 days);
  * kind 'signin' = one-time sign-in for someone who forgot their password (1 hour).
  */
+/** Everything the person needs in one message: how they sign in, the link, how long it works, and where the admin lives. */
+export function linkMessage(link, who) {
+  const signIn = link.email ? `You sign in with your email ${link.email} (or your username ${link.username}).` : link.username ? `Your username is ${link.username}.` : '';
+  const until = link.expiresAt ? ` It works once, until ${whenText(link.expiresAt)}.` : ' It works once.';
+  const later = `Later, sign in any time at ${window.location.origin}/admin`;
+  return link.kind === 'invite'
+    ? `Hi ${who}, you have been invited to help run the school screens.\n${signIn}\nOpen this link to choose your password:${until}\n${link.url}\n${later}`
+    : `Hi ${who}, here is a one-time link to sign in to the school screens (no password needed).${until}\n${link.url}\n${signIn}\n${later}`;
+}
+
 function LinkCard({ link, onClose }) {
   const { copy, modal } = useCopy(notify);
   const ref = useRef(null);
   useEffect(() => { ref.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, [link.url]);
   const isInvite = link.kind === 'invite';
   const who = firstName(link.name);
-  const message = isInvite
-    ? `Hi ${who}, you have been invited to help run the school screens. Open this link to choose your password and sign in: ${link.url}`
-    : `Hi ${who}, here is a one-time link to sign in to the school screens: ${link.url}`;
+  const message = linkMessage(link, who);
+  const subject = isInvite ? 'Your login for the school screens' : 'Sign in to the school screens';
   return (
     <div ref={ref} role="region" aria-label={`Link for ${link.name}`} style={{ ...card, borderColor: colors.gold, background: colors.goldBg }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px', alignItems: 'flex-start' }}>
@@ -94,7 +103,12 @@ function LinkCard({ link, onClose }) {
         style={{ ...inputStyle, ...touch, fontFamily: "ui-monospace, Menlo, Consolas, monospace", fontSize: '13px' }}
       />
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '10px' }}>
-        <button type="button" style={{ ...buttonPrimary, ...touch }} onClick={() => copy(link.url, 'Link copied')}>Copy link</button>
+        <button type="button" style={{ ...buttonPrimary, ...touch }} onClick={() => copy(message, 'Message copied')} data-testid="copy-invite-message">Copy message</button>
+        <button type="button" style={{ ...buttonSecondary, ...touch }} onClick={() => copy(link.url, 'Link copied')}>Copy link only</button>
+        {link.email && (
+          <a href={`mailto:${encodeURIComponent(link.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(message)}`} data-testid="email-invite"
+            style={{ ...buttonSecondary, ...touch, display: 'inline-flex', alignItems: 'center', textDecoration: 'none', boxSizing: 'border-box' }}>Send email</a>
+        )}
         <a
           href={`https://wa.me/?text=${encodeURIComponent(message)}`}
           target="_blank"
@@ -120,6 +134,7 @@ function AddPersonForm({ onCreated }) {
   const [role, setRole] = useState('editor');
   const [preset, setPreset] = useState(DEFAULT_PRESET);
   const [username, setUsername] = useState('');
+  const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -129,9 +144,9 @@ function AddPersonForm({ onCreated }) {
     setBusy(true);
     setError('');
     try {
-      const r = await apiFetch('/api/team', { method: 'POST', body: JSON.stringify({ name: name.trim(), role, preset: role === 'editor' ? preset : undefined, username: username.trim() || undefined }) });
+      const r = await apiFetch('/api/team', { method: 'POST', body: JSON.stringify({ name: name.trim(), role, preset: role === 'editor' ? preset : undefined, username: username.trim() || undefined, email: email.trim() || undefined }) });
       onCreated(r);
-      setName(''); setUsername(''); setRole('editor'); setPreset(DEFAULT_PRESET); setOpen(false);
+      setName(''); setUsername(''); setEmail(''); setRole('editor'); setPreset(DEFAULT_PRESET); setOpen(false);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -148,6 +163,9 @@ function AddPersonForm({ onCreated }) {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
         <label style={label}>Their name
           <input value={name} onChange={(e) => setName(e.target.value)} style={{ ...inputStyle, ...touch }} maxLength={60} placeholder="Moshe Katz" autoFocus required />
+        </label>
+        <label style={label}>Their email (they can sign in with it)
+          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} style={{ ...inputStyle, ...touch }} maxLength={120} placeholder="name@school.org" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
         </label>
         <label style={label}>What can they do?
           <select value={role} onChange={(e) => setRole(e.target.value)} style={{ ...inputStyle, ...touch }}>
@@ -188,6 +206,7 @@ function ActionButton({ children, onClick, danger, disabled, title }) {
 function EditPerson({ person, isSelf, onSaved, onCancel }) {
   const [name, setName] = useState(person.name);
   const [username, setUsername] = useState(person.username);
+  const [email, setEmail] = useState(person.email || '');
   const [role, setRole] = useState(person.role);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -198,6 +217,7 @@ function EditPerson({ person, isSelf, onSaved, onCancel }) {
     const body = {};
     if (name.trim() !== person.name) body.name = name.trim();
     if (username.trim() !== person.username) body.username = username.trim();
+    if (email.trim().toLowerCase() !== (person.email || '')) body.email = email.trim() || null;
     if (roleChanged) body.role = role;
     if (!Object.keys(body).length) { onCancel(); return; }
     setBusy(true);
@@ -221,6 +241,9 @@ function EditPerson({ person, isSelf, onSaved, onCancel }) {
         </label>
         <label style={label}>Username
           <input value={username} onChange={(e) => setUsername(e.target.value)} style={{ ...inputStyle, ...touch }} maxLength={32} autoCapitalize="none" autoCorrect="off" spellCheck={false} />
+        </label>
+        <label style={label}>Email (they can sign in with it)
+          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} style={{ ...inputStyle, ...touch }} maxLength={120} placeholder="name@school.org" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
         </label>
         <label style={label}>What can they do?
           <select value={role} onChange={(e) => setRole(e.target.value)} disabled={isSelf} style={{ ...inputStyle, ...touch, opacity: isSelf ? 0.6 : 1 }}>
@@ -260,7 +283,7 @@ function PersonCard({ person, isSelf, onReload, onLink, askConfirm }) {
   const makeLink = async (kind) => {
     const r = await run(() => post(kind === 'invite' ? '/invite' : '/signin-link'));
     const l = r && (kind === 'invite' ? r.invite : r.link);
-    if (l && l.url) { onLink({ kind, name: person.name, url: l.url, expiresAt: l.expiresAt }); setManage(false); onReload(); }
+    if (l && l.url) { onLink({ kind, name: person.name, email: person.email, username: person.username, url: l.url, expiresAt: l.expiresAt }); setManage(false); onReload(); }
   };
 
   const devices = person.signedInDevices || 0;
@@ -275,7 +298,7 @@ function PersonCard({ person, isSelf, onReload, onLink, askConfirm }) {
             {isSelf && <Chip tone="warn">You</Chip>}
             {person.pendingInvite && <Chip tone="warn">Invite pending until {whenText(person.pendingInvite.expiresAt)}</Chip>}
           </div>
-          <div style={{ ...body, fontSize: '13px', marginTop: '2px' }}>@{person.username}</div>
+          <div style={{ ...body, fontSize: '13px', marginTop: '2px', overflowWrap: 'anywhere' }}>{person.email ? <>{person.email} · </> : null}@{person.username}</div>
           <div style={{ ...body, fontSize: '13px', marginTop: '6px', display: 'flex', flexWrap: 'wrap', gap: '4px 14px' }}>
             <span>2-step: <b style={{ color: person.totpEnabled ? colors.success : colors.dim }}>{person.totpEnabled ? 'on' : 'off'}</b></span>
             <span>{person.lastLoginAt ? `Last signed in ${relativeTime(person.lastLoginAt)}` : 'Never signed in'}</span>
@@ -295,7 +318,7 @@ function PersonCard({ person, isSelf, onReload, onLink, askConfirm }) {
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
             <ActionButton disabled={busy} onClick={() => makeLink('signin')} title="Forgot their password? One-time link, good for 1 hour">Sign-in link</ActionButton>
             <ActionButton disabled={busy} onClick={() => makeLink('invite')} title="A link to choose a new password, good for 7 days">New invite / password reset link</ActionButton>
-            <ActionButton disabled={busy} onClick={() => setEditing(true)}>Rename / change role</ActionButton>
+            <ActionButton disabled={busy} onClick={() => setEditing(true)}>Edit name, email, role</ActionButton>
             <ActionButton disabled={busy} onClick={async () => { if (await run(() => post('/sign-out'), `${person.name} was signed out everywhere.`)) onReload(); }}>Sign out everywhere</ActionButton>
             {person.totpEnabled && (
               <ActionButton disabled={busy} onClick={() => askConfirm({
@@ -337,7 +360,7 @@ function PeopleView({ users, currentUserId, onReload, loadError }) {
 
       {link && <LinkCard link={link} onClose={() => setLink(null)} />}
 
-      <AddPersonForm onCreated={(r) => { setLink({ kind: 'invite', name: r.user.name, url: r.invite.url, expiresAt: r.invite.expiresAt }); onReload(); }} />
+      <AddPersonForm onCreated={(r) => { setLink({ kind: 'invite', name: r.user.name, email: r.user.email, username: r.user.username, url: r.invite.url, expiresAt: r.invite.expiresAt }); onReload(); }} />
 
       {loadError && <p role="alert" style={{ ...body, color: colors.danger, marginBottom: '12px' }}>{loadError}</p>}
       {!users && !loadError && <p style={body}>Loading…</p>}

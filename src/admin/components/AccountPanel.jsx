@@ -59,8 +59,11 @@ function NameSection({ me, onChanged }) {
         <label style={label}>Your name (shown on what you post)
           <input value={name} onChange={(e) => setName(e.target.value)} style={{ ...inputStyle, ...touch }} maxLength={60} />
         </label>
-        <div style={label}>Username (you sign in with this)
+        <div style={label}>Username (you can sign in with this)
           <div style={{ ...inputStyle, ...touch, display: 'flex', alignItems: 'center', opacity: 0.8 }}>@{me.username}</div>
+        </div>
+        <div style={label}>Email (you can sign in with this too)
+          <div style={{ ...inputStyle, ...touch, display: 'flex', alignItems: 'center', opacity: 0.8, overflowWrap: 'anywhere' }}>{me.email || 'None yet'}</div>
         </div>
         <div style={label}>What you can do
           <div style={{ ...touch, display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -71,6 +74,39 @@ function NameSection({ me, onChanged }) {
       </div>
       <div style={{ marginTop: '12px' }}>
         <button type="submit" style={{ ...buttonPrimary, ...touch, opacity: dirty && !busy ? 1 : 0.5 }} disabled={!dirty || busy}>Save name</button>
+      </div>
+      <Note msg={msg} />
+    </form>
+  );
+}
+
+function EmailSection({ me, onChanged }) {
+  const [email, setEmail] = useState(me.email || '');
+  const [current, setCurrent] = useState('');
+  const { busy, msg, run } = useAction();
+  const dirty = email.trim().toLowerCase() !== (me.email || '');
+  const save = async (e) => {
+    e.preventDefault();
+    if (!dirty) return;
+    const ok = await run(() => apiFetch('/api/account', { method: 'PATCH', body: JSON.stringify({ email: email.trim() || null, current }) }), email.trim() ? 'Saved. You can now sign in with this email.' : 'Email removed.');
+    if (ok) { setCurrent(''); onChanged(); }
+  };
+  return (
+    <form onSubmit={save} style={card} data-testid="account-email">
+      <h3 style={h3}>Sign-in email</h3>
+      <p style={{ ...body, fontSize: '13px', margin: '0 0 10px' }}>Sign in with your email or your username, whichever is easier. Changing it needs your current password.</p>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
+        <label style={label}>Email
+          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} style={{ ...inputStyle, ...touch }} maxLength={120} placeholder="name@school.org" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
+        </label>
+        {me.hasPassword && (
+          <label style={label}>Current password
+            <input type="password" value={current} onChange={(e) => setCurrent(e.target.value)} style={{ ...inputStyle, ...touch }} autoComplete="current-password" />
+          </label>
+        )}
+      </div>
+      <div style={{ marginTop: '12px' }}>
+        <button type="submit" style={{ ...buttonPrimary, ...touch, opacity: dirty && !busy ? 1 : 0.5 }} disabled={!dirty || busy}>Save email</button>
       </div>
       <Note msg={msg} />
     </form>
@@ -324,6 +360,7 @@ export default function AccountPanel({ me, onChanged }) {
       <h2 style={h2}>My account</h2>
       <p style={{ ...body, marginBottom: '16px' }}>Your own login. Changes here only affect you.</p>
       <NameSection key={me.name} me={me} onChanged={onChanged} />
+      <EmailSection key={`email-${me.email || ""}`} me={me} onChanged={onChanged} />
       <PasswordSection me={me} onChanged={onChanged} />
       <TwoStepSection me={me} onChanged={onChanged} />
       <AlertsSection />

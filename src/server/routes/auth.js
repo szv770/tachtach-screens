@@ -110,7 +110,7 @@ router.post('/login', async (req, res) => {
     const trusted = await users.isLocked(ipKey(req)) && await users.isTrustedDeviceForName(body.username, req.cookies?.[TRUSTED_DEVICE_COOKIE]);
     if (!trusted && await ipBlocked(req, res)) return;
     const name = normalizeUsername(body.username);
-    const key = userKey(req, name);
+    const key = userKey(req, await users.canonicalLogin(name)); // email or username: one counter per person
     if (await users.isLocked(key)) {
       return res.status(429).json({ error: 'Too many failed attempts. Please try again in a few minutes.' });
     }
@@ -188,8 +188,8 @@ router.get('/invite/:token', async (req, res) => {
   noStore(res);
   const peek = await users.peekLink(req.params.token, 'invite');
   if (peek.state !== 'ok') return res.status(404).send(noticePage({ title: 'Invite', message: LINK_GONE[peek.state] }));
-  const { name, username, role } = peek.user;
-  res.send(withNonce(invitePage({ token: req.params.token, name, username, role }), res.locals.cspNonce));
+  const { name, username, email, role } = peek.user;
+  res.send(withNonce(invitePage({ token: req.params.token, name, username, email, role }), res.locals.cspNonce));
 });
 
 router.post('/invite/:token', async (req, res) => {
