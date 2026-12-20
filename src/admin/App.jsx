@@ -410,7 +410,7 @@ export default function App() {
 
   const previewSlot = (
     <>
-      <LivePreview state={state} />
+      <LivePreview state={state} caps={myCaps} />
       <ScreenControls onCommand={screenCommand} onRefresh={refresh} />
     </>
   );

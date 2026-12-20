@@ -30,6 +30,7 @@ import MivtzahLeaderboardSlide from './slides/MivtzahLeaderboardSlide.jsx';
 import MivtzahLiveEmbedSlide from './slides/MivtzahLiveEmbedSlide.jsx';
 import WebPageSlide from './slides/WebPageSlide.jsx';
 import CountdownOverlay from './CountdownOverlay.jsx';
+import { withEdit } from '../previewEdit/tags.js';
 import AnnouncementSlide from './slides/AnnouncementSlide.jsx';
 
 /**
@@ -117,7 +118,7 @@ export default function SlideCarousel({
       case 'WEB_PAGE': return <WebPageSlide slide={slide} />;
       case 'SCHEDULE': return <ScheduleSlide schedule={schedule} tokens={tokens} settings={settings} slide={slide} onRequestDuration={onRequestDuration} chazan={chazan} customDays={customDays} dateISO={dateISO} shiurTags={shiurTags} />;
       case 'COUNTDOWN': return <CountdownOverlay countdown={countdown} tokens={tokens} onComplete={onCountdownComplete} embedded />;
-      case 'ANNOUNCEMENT': return <AnnouncementSlide item={slide._ann} onRequestDuration={onRequestDuration} />;
+      case 'ANNOUNCEMENT': return <AnnouncementSlide item={withEdit(slide._ann, 'announcement', slide._ann?.id)} onRequestDuration={onRequestDuration} />;
       default: return null;
     }
   }

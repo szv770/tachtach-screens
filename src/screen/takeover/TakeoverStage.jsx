@@ -4,6 +4,7 @@ import { styleOf } from '../design/announceStyles.js';
 import { renderStyleId, effectiveAnimation } from '../../shared/takeoverStyles.js';
 import { modelFor, stageLayout } from '../../shared/takeoverModel.js';
 import { layoutOf } from '../../shared/announcements.js';
+import { editRoot } from '../previewEdit/tags.js';
 import { renderArt } from './art.js';
 import { LAYOUT_HTML } from './layouts.js';
 import { countdownText } from '../../shared/quickCountdown.js';
@@ -60,7 +61,7 @@ export function TakeoverStage({ item, w, h, clock, showClock = true, entrance = 
   const built = useMemo(() => {
     const r = renderArt(style, S, w, h, light);
     const m = modelFor(item, layout);
-    return { r, html: lhSheet ? '' : LAYOUT_HTML[layout](m) };
+    return { r, html: lhSheet ? '' : LAYOUT_HTML[layout](m, item) };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, style, w, h, light, fontPreset, lhSheet, JSON.stringify(item.look?.letter)]);
 
@@ -137,7 +138,7 @@ export function TakeoverStage({ item, w, h, clock, showClock = true, entrance = 
     <div
       ref={rootRef} className="tkr" style={{ width: w, height: h, ...fontVars }}
       data-style={style} data-fonts={fontPreset} data-layout={layout} data-anim={anim}
-      data-box={JSON.stringify(r.box)} data-art={JSON.stringify(r.artRects)}
+      data-box={JSON.stringify(r.box)} data-art={JSON.stringify(r.artRects)} {...editRoot(item)}
     >
       <div className={cls} style={{ width: w, height: h }}>
         {/* the sheet is a page of its own: the style's decorative art is drawn around ITS text box and peeked out behind the bigger sheet, so a letterhead keeps only the style's colours */}

@@ -1,6 +1,7 @@
 import React from 'react';
 import { F, he } from '../../design/ui.jsx';
 import { textDir } from '../../../shared/bidi.js';
+import { editRootOf, editFieldOf } from '../../previewEdit/tags.js';
 import { StoryText } from '../../components/slides/occasionParts.jsx';
 import { WORDS, pick, isHe, hasText } from '../model.js';
 import { Cap, Fit, useUid } from '../parts.jsx';
@@ -32,6 +33,9 @@ function ActLabel({ bi, lang }) {
 }
 
 /** Text in the act's language(s): 'both' shows English, then Hebrew under it when both are short enough to share. */
+/** the occasion id inside the spotlight's key (`<id>|<start date>...`) */
+const occId = (sp) => String(sp?.key || '').split('|')[0];
+
 function twoTexts(x, lang) {
   if (!x) return { en: '', he: '' };
   if (lang === 'hebrew') return { en: '', he: x.he || x.en || '' };
@@ -45,14 +49,14 @@ export function HappenedAct({ sp, box, ctx }) {
   const main = x.en || x.he; const second = x.en && x.he ? x.he : '';
   const mh = textDir(main) === 'rtl';
   return (
-    <div data-sp-view="happened" style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 34 }}>
+    <div data-sp-view="happened" {...editRootOf('occasion', occId(sp))} style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 34 }}>
       <ActLabel bi={WORDS.happened} lang={ctx.lang} />
-      <div className="sp-in" style={{ '--d': '220ms', width: '100%', minHeight: 0 }}>
+      <div className="sp-in" {...editFieldOf(x.en ? 'explainShortEn' : 'explainShortHe', main)} style={{ '--d': '220ms', width: '100%', minHeight: 0 }}>
         <Fit text={main} max={p ? 72 : 80} min={36} maxH={box.h * (second ? 0.5 : 0.68)} lines={5} dir={dirOf(main)}
           style={{ fontFamily: mh ? F.heD : F.enD, fontWeight: 650, lineHeight: 1.16, letterSpacing: mh ? 0 : '-.01em', color: 'var(--sp-ink)' }} />
       </div>
       {second && (
-        <div className="sp-in" style={{ '--d': '420ms', width: '100%' }}>
+        <div className="sp-in" {...editFieldOf('explainShortHe', second)} style={{ '--d': '420ms', width: '100%' }}>
           <Fit text={second} max={48} min={28} maxH={box.h * 0.2} lines={3} dir="rtl" style={{ fontFamily: F.he, fontWeight: 500, lineHeight: 1.3, color: 'var(--sp-dim)' }} />
         </div>
       )}
@@ -171,9 +175,9 @@ export function PhotoAct({ sp, box, ctx }) {
 export function StoryAct({ sp, ctx, holdMs = 20000 }) {
   const x = twoTexts(sp.story, ctx.lang);
   return (
-    <div data-sp-view="story" style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', gap: 26, '--ink': 'var(--text)', '--line': 'var(--sp-line)' }}>
+    <div data-sp-view="story" {...editRootOf('occasion', occId(sp))} style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', gap: 26, '--ink': 'var(--text)', '--line': 'var(--sp-line)' }}>
       <ActLabel bi={WORDS.story} lang={ctx.lang} />
-      <StoryText en={x.en} he={x.he} cols={!ctx.portrait} max={ctx.portrait ? 46 : 44} min={28} holdMs={holdMs} className="sp-fade" />
+      <StoryText editEn={editFieldOf('explainEn', x.en)} editHe={editFieldOf('explainHe', x.he)} en={x.en} he={x.he} cols={!ctx.portrait} max={ctx.portrait ? 46 : 44} min={28} holdMs={holdMs} className="sp-fade" />
       <SourceLine text={sp.story?.source} />
     </div>
   );

@@ -1,3 +1,4 @@
+import { editRootSched, editFieldSched } from '../../../previewEdit/tags.js';
 import { fitsOnRow } from '../../../../shared/chazanView.js';
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { F, Bidi, he as heSize } from '../../../design/ui.jsx';
@@ -75,16 +76,16 @@ function UpRow({ s, state, size, timeW, now, first, hidden, portrait }) {
   const isNext = state === 'next', isNow = state === 'now';
   const tc = isNext || isNow ? 'var(--accentText)' : 'var(--ink)';
   return (
-    <div data-row={s.id} data-state={state || 'later'} data-size={size} style={{
+    <div data-row={s.id} data-state={state || 'later'} data-size={size} {...editRootSched(s)} style={{
       ...catVars(s), visibility: hidden ? 'hidden' : 'visible', display: 'grid', gridTemplateColumns: `${timeW}px ${Math.round(size * 0.9)}px minmax(0, 1fr)`,
       alignItems: 'baseline', fontSize: size, lineHeight: 1.22, padding: `${Math.round(size * 0.2)}px 0`, borderTop: first ? 'none' : '2px solid var(--line)',
     }}>
-      <span className="tt-num" style={{ textAlign: 'right', whiteSpace: 'nowrap', fontWeight: 650, letterSpacing: '-.03em', color: tc, paddingRight: '.45em' }}>
+      <span className="tt-num" {...editFieldSched(s, 'time')} style={{ textAlign: 'right', whiteSpace: 'nowrap', fontWeight: 650, letterSpacing: '-.03em', color: tc, paddingRight: '.45em' }}>
         {hm(s.v)}<small data-ap="" style={{ fontFamily: F.en, fontSize: '.54em', fontWeight: 700, marginLeft: '.3em', letterSpacing: '.02em', color: isNext ? 'var(--accentText)' : 'var(--inkDim)' }}>{ap(s.v)}</small>
       </span>
       <Bar s={s} color={isNext ? 'var(--accentText)' : undefined} />
       <span style={{ display: 'flex', alignItems: 'baseline', gap: '.6em', minWidth: 0 }}>
-        <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: '0 1 auto' }}>
+        <span {...editFieldSched(s, 'name')} style={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: '0 1 auto' }}>
           <Bidi text={s.primary} fallback={s.primaryHe ? 'rtl' : 'ltr'} style={{ fontFamily: s.primaryHe ? F.heD : F.enD, fontWeight: 600, letterSpacing: s.primaryHe ? 0 : '-.012em', overflowWrap: 'anywhere' }} />
           {s.split && <SplitTimes split={s.split} now={now} size=".72em" />}
         </span>

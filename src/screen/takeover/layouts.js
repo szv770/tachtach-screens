@@ -13,6 +13,7 @@ export const FIT = {
   evHe: [230, 44], evEn: [170, 32], lsHdEn: [64, 28], lsHdHe: [58, 28],
   qtBig: [330, 110], ntPre: [64, 30], ntBig: [300, 70], ntBigEn: [230, 60], ntPost: [72, 30], qHe: [220, 48], qEn: [64, 28], attr: [30, 22], scHdEn: [44, 28], scHdHe: [40, 24], where: [64, 26],
 };
+import { editFieldHtml } from '../previewEdit/tags.js';
 import { slotDir, takeoverRuns as bidiRuns, dirAttr } from '../../shared/bidi.js';
 
 const fa = (k, extra = '') => `data-max="${FIT[k][0]}" data-min="${FIT[k][1]}"${extra}`;
@@ -43,31 +44,36 @@ const kick = (k) => (k && (k[0] || k[1])
 const pair = (en, he) => `${en ? `<span${D(en, 'en')}>${eb(en, 'en')}</span>` : ''}${en && he ? ' <i class="dot" style="display:inline-block;margin:0 14px 4px"></i> ' : ''}${he ? `<span class="he"${D(he, 'he')}>${eb(he, 'he')}</span>` : ''}`;
 
 export const LAYOUT_HTML = {
-  bigwords: (m) => {
+  bigwords: (m, item) => {
+    const c = item?.content || {}, hasHead = !!(String(c.headlineHe || '').trim() || String(c.headlineEn || '').trim());
+    const fHe = editFieldHtml(item, `content.${hasHead ? (c.headlineHe ? 'headlineHe' : 'headlineEn') : (c.bodyHe ? 'bodyHe' : 'bodyEn')}`);
+    const fEn = editFieldHtml(item, `content.${hasHead ? 'headlineEn' : 'bodyEn'}`);
     const onlyHe = m.he && !m.en, onlyEn = m.en && !m.he;
     return `<div class="lyt bw${onlyHe ? ' only-he' : ''}${onlyEn ? ' only-en' : ''}">${kick(m.kick)}
-    ${m.he ? `<div class="fit wrap w-he disp-he" ${fa('bwHe')}${D(m.he, 'he')} data-s style="--i:1">${eb(m.he, 'he')}</div>` : ''}
-    ${m.en ? `<div class="fit wrap w-en" ${fa(onlyEn ? 'bwEnOnly' : 'bwEn')}${D(m.en, 'en')} data-s style="--i:2">${eb(m.en, 'en')}</div>` : ''}
+    ${m.he ? `<div class="fit wrap w-he disp-he" ${fa('bwHe')}${fHe}${D(m.he, 'he')} data-s style="--i:1">${eb(m.he, 'he')}</div>` : ''}
+    ${m.en ? `<div class="fit wrap w-en" ${fa(onlyEn ? 'bwEnOnly' : 'bwEn')}${fEn}${D(m.en, 'en')} data-s style="--i:2">${eb(m.en, 'en')}</div>` : ''}
     ${m.sub ? `<div class="fit wrap sub" ${fa('bwSub', ' data-h="112"')} data-s style="--i:3">${pair(m.sub[0], m.sub[1])}</div>` : ''}</div>`;
   },
 
-  event: (m) => {
+  event: (m, item) => {
+    const ev = item?.content?.event || {};
+    const fHe = editFieldHtml(item, `content.event.${ev.titleHe ? 'titleHe' : 'title'}`), fEn = editFieldHtml(item, 'content.event.title');
     const onlyHe = m.he && !m.en, onlyEn = m.en && !m.he;
     const tile = m.time || m.when
       ? `<div class="tile ${m.when ? '' : 'only'}${m.time ? '' : ' dayonly'}" data-s style="--i:3">${m.when ? `<div class="when"><div class="day"${D(m.when[0], 'en')}>${ex(m.when[0], 'en')}</div><div class="day he"${D(m.when[1], 'he')}>${ex(m.when[1], 'he')}</div></div>` : ''}${m.time ? `<div class="t num">${T(...m.time)}</div>` : ''}</div>`
       : '';
     const place = m.place
-      ? `<div class="place" data-s style="--i:4">${m.place.en ? `<div class="en"${D(m.place.en, 'en')}>${eb(m.place.en, 'en')}</div>` : ''}${m.place.en2 ? `<div class="en2"${D(m.place.en2, 'en')}>${eb(m.place.en2, 'en')}</div>` : ''}${m.place.he ? `<div class="he"${D(m.place.he, 'he')}>${eb(m.place.he, 'he')}</div>` : ''}</div>`
+      ? `<div class="place" data-s style="--i:4">${m.place.en ? `<div class="en"${editFieldHtml(item, 'content.event.place')}${D(m.place.en, 'en')}>${eb(m.place.en, 'en')}</div>` : ''}${m.place.en2 ? `<div class="en2"${D(m.place.en2, 'en')}>${eb(m.place.en2, 'en')}</div>` : ''}${m.place.he ? `<div class="he"${editFieldHtml(item, 'content.event.placeHe')}${D(m.place.he, 'he')}>${eb(m.place.he, 'he')}</div>` : ''}</div>`
       : '';
     return `<div class="lyt ev"><div class="titles${onlyHe ? ' only-he' : ''}${onlyEn ? ' only-en' : ''}">${kick(m.kick)}
-      ${m.he ? `<div class="fit wrap h-he disp-he" ${fa('evHe')}${D(m.he, 'he')} data-s style="--i:1">${eb(m.he, 'he')}</div>` : ''}
-      ${m.en ? `<div class="fit wrap h-en disp-en" ${fa('evEn')}${D(m.en, 'en')} data-s style="--i:2">${eb(m.en, 'en')}</div>` : ''}</div>
+      ${m.he ? `<div class="fit wrap h-he disp-he" ${fa('evHe')}${fHe}${D(m.he, 'he')} data-s style="--i:1">${eb(m.he, 'he')}</div>` : ''}
+      ${m.en ? `<div class="fit wrap h-en disp-en" ${fa('evEn')}${fEn}${D(m.en, 'en')} data-s style="--i:2">${eb(m.en, 'en')}</div>` : ''}</div>
     ${tile || place ? `<div class="foot">${tile}${place}</div>` : ''}</div>`;
   },
 
-  list: (m) => {
+  list: (m, item) => {
     const hd = m.hd && (m.hd[0] || m.hd[1])
-      ? `<div class="hd" data-s style="--i:0">${m.hd[0] ? `<span class="fit wrap en disp-en" ${fa('lsHdEn', ' data-h="150"')}${D(m.hd[0], 'en')}>${eb(m.hd[0], 'en')}</span>` : ''}${m.hd[1] ? `<span class="fit wrap he disp-he" ${fa('lsHdHe', ' data-h="150"')}${D(m.hd[1], 'he')}>${eb(m.hd[1], 'he')}</span>` : ''}</div>`
+      ? `<div class="hd" data-s style="--i:0">${m.hd[0] ? `<span class="fit wrap en disp-en" ${fa('lsHdEn', ' data-h="150"')}${editFieldHtml(item, 'content.list.heading')}${D(m.hd[0], 'en')}>${eb(m.hd[0], 'en')}</span>` : ''}${m.hd[1] ? `<span class="fit wrap he disp-he" ${fa('lsHdHe', ' data-h="150"')}${editFieldHtml(item, 'content.list.headingHe')}${D(m.hd[1], 'he')}>${eb(m.hd[1], 'he')}</span>` : ''}</div>`
       : '';
     const rows = m.items.map((r, i) => {
       const heOnly = !r.en && r.he;
@@ -95,25 +101,27 @@ export const LAYOUT_HTML = {
     return `<div class="lyt qt">${kick(m.kick)}${name}${mid}${cd}${was}${where}</div>`;
   },
 
-  notice: (m) => {
+  notice: (m, item) => {
+    const nn = item?.content?.notice || {};
+    const nHe = editFieldHtml(item, `content.notice.${nn.focusHe ? 'focusHe' : 'focus'}`), nEn = editFieldHtml(item, 'content.notice.focus');
     const both = m.focus[0] && m.focus[1];
     const line = (cls, k, v, i) => (v[0] || v[1] ? `<div class="fit wrap ${cls}" ${fa(k, ' data-h="190"')} data-s style="--i:${i}">${pair(v[0], v[1])}</div>` : '');
     const big = [
-      m.focus[1] ? `<div class="fit wrap f-he disp-he" ${fa('ntBig')}${D(m.focus[1], 'he')} data-s style="--i:2">${eb(m.focus[1], 'he')}</div>` : '',
-      m.focus[0] ? `<div class="fit wrap f-en disp-en" ${fa(m.focus[1] ? 'ntBigEn' : 'ntBig')}${D(m.focus[0], 'en')} data-s style="--i:2">${eb(m.focus[0], 'en')}</div>` : '',
+      m.focus[1] ? `<div class="fit wrap f-he disp-he" ${fa('ntBig')}${nHe}${D(m.focus[1], 'he')} data-s style="--i:2">${eb(m.focus[1], 'he')}</div>` : '',
+      m.focus[0] ? `<div class="fit wrap f-en disp-en" ${fa(m.focus[1] ? 'ntBigEn' : 'ntBig')}${nEn}${D(m.focus[0], 'en')} data-s style="--i:2">${eb(m.focus[0], 'en')}</div>` : '',
     ].join('');
     return `<div class="lyt nt${both ? ' two' : ''}">${kick(m.kick)}${line('pre', 'ntPre', m.pre, 1)}${big}${m.post[0] || m.post[1] ? '<div class="rule" data-s style="--i:3"></div>' : ''}${line('post', 'ntPost', m.post, 4)}</div>`;
   },
 
-  quote: (m) => `<div class="lyt qq">${m.he ? `<div class="fit wrap q-he" ${fa('qHe')}${D(m.he, 'he')} data-s style="--i:1">${eb(m.he, 'he')}</div>` : ''}
-    ${m.en ? `<div class="fit wrap q-en" ${fa('qEn')}${D(m.en, 'en')} data-s style="--i:2">${eb(m.en, 'en')}</div>` : ''}
+  quote: (m, item) => `<div class="lyt qq">${m.he ? `<div class="fit wrap q-he" ${fa('qHe')}${editFieldHtml(item, 'content.quote.textHe')}${D(m.he, 'he')} data-s style="--i:1">${eb(m.he, 'he')}</div>` : ''}
+    ${m.en ? `<div class="fit wrap q-en" ${fa('qEn')}${editFieldHtml(item, 'content.quote.text')}${D(m.en, 'en')} data-s style="--i:2">${eb(m.en, 'en')}</div>` : ''}
     ${m.attr && (m.attr[0] || m.attr[1]) ? `<div class="rule" data-s style="--i:3"></div><div class="fit wrap attr" ${fa('attr', ' data-h="84"')} data-s style="--i:4">${pair(m.attr[0], m.attr[1])}</div>` : ''}</div>`,
 
-  sicha: (m) => `<div class="lyt sc"><div class="hd" data-s style="--i:0">${m.title[0] ? `<span class="fit wrap en" ${fa('scHdEn', ' data-h="110"')}${D(m.title[0], 'en')}>${eb(m.title[0], 'en')}</span>` : ''}${m.title[1] ? `<span class="fit wrap he" ${fa('scHdHe', ' data-h="110"')}${D(m.title[1], 'he')}>${eb(m.title[1], 'he')}</span>` : ''}</div>
-    <div class="body paged${m.body.length && /[֐-׿]/.test(m.body[0]) ? ' rtl' : ''}" data-s style="--i:1" data-text="${esc(m.body.join('|'))}"></div>
+  sicha: (m, item) => `<div class="lyt sc"><div class="hd" data-s style="--i:0">${m.title[0] ? `<span class="fit wrap en" ${fa('scHdEn', ' data-h="110"')}${editFieldHtml(item, 'content.sicha.title')}${D(m.title[0], 'en')}>${eb(m.title[0], 'en')}</span>` : ''}${m.title[1] ? `<span class="fit wrap he" ${fa('scHdHe', ' data-h="110"')}${editFieldHtml(item, 'content.sicha.titleHe')}${D(m.title[1], 'he')}>${eb(m.title[1], 'he')}</span>` : ''}</div>
+    <div class="body paged${m.body.length && /[֐-׿]/.test(m.body[0]) ? ' rtl' : ''}"${editFieldHtml(item, 'content.sicha.body')} data-s style="--i:1" data-text="${esc(m.body.join('|'))}"></div>
     <div class="ft" data-s style="--i:2"><span${D(m.source, 'en')}>${ex(m.source, 'en')}</span><span class="pg"></span></div></div>`,
 
-  letter: (m) => `<div class="lyt lt${m.rtl ? '' : ' ltr'}"><div class="top" data-s style="--i:0">${m.top.map(esc).join('<br>')}</div>${m.sal ? `<div class="sal"${D(m.sal, m.rtl ? 'he' : 'en')} data-s style="--i:1">${ex(m.sal, m.rtl ? 'he' : 'en')}</div>` : ''}
-    <div class="body paged" data-s style="--i:2" data-text="${esc(m.body.join('|'))}"></div>${m.close ? `<div class="close"${D(m.close, m.rtl ? 'he' : 'en')} data-s style="--i:3">${ex(m.close, m.rtl ? 'he' : 'en')}</div>` : ''}
+  letter: (m, item) => `<div class="lyt lt${m.rtl ? '' : ' ltr'}"><div class="top" data-s style="--i:0">${m.top.map(esc).join('<br>')}</div>${m.sal ? `<div class="sal"${editFieldHtml(item, 'content.letter.salutation')}${D(m.sal, m.rtl ? 'he' : 'en')} data-s style="--i:1">${ex(m.sal, m.rtl ? 'he' : 'en')}</div>` : ''}
+    <div class="body paged"${editFieldHtml(item, 'content.letter.body')} data-s style="--i:2" data-text="${esc(m.body.join('|'))}"></div>${m.close ? `<div class="close"${editFieldHtml(item, 'content.letter.signature')}${D(m.close, m.rtl ? 'he' : 'en')} data-s style="--i:3">${ex(m.close, m.rtl ? 'he' : 'en')}</div>` : ''}
     <div class="ft" data-s style="--i:4"><span style="display:flex;gap:28px;align-items:center">${esc(m.source[0])}<span class="pg"></span></span><span class="he"${D(m.source[1], 'he')} style="font-family:var(--f-th-he)">${ex(m.source[1], 'he')}</span></div></div>`,
 };

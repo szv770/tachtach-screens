@@ -9,6 +9,7 @@ import { SCHEDULE_VIEWS, scheduleViewSettings, rowStates, autoSlideSeconds } fro
 import { useScheduleItems } from './schedule/model.js';
 import { namesByTefila } from '../../../shared/chazanView.js';
 import { rowsForDisplay, sanitizeGroups, groupsOn } from '../../../shared/scheduleGroups.js';
+import { editDate } from '../../previewEdit/tags.js';
 import DayView from './schedule/DayView.jsx';
 import TimelineView from './schedule/TimelineView.jsx';
 import FocusView from './schedule/FocusView.jsx';
@@ -84,7 +85,7 @@ export default function ScheduleSlide({ schedule, settings, slide, onRequestDura
 
   return (
     <Panel pad={portrait ? '28px 36px 30px' : '30px 44px 32px'}>
-      <div ref={rootRef} data-schedule-layout={sv.layout} data-view={view} style={{ display: 'contents' }}>
+      <div ref={rootRef} {...editDate(dateISO)} data-schedule-layout={sv.layout} data-view={view} style={{ display: 'contents' }}>
         <PageTitle en="Today’s schedule" heText="סדר היום" style={{ marginBottom: label ? 4 : 8 }} />
         {label && (
           <div data-s="" style={{ '--i': 0, display: 'flex', alignItems: 'baseline', justifyContent: isHebrew(label) ? 'flex-end' : 'flex-start', flex: 'none' }}>
