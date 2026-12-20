@@ -12,6 +12,7 @@ const VIS = [
   { key: 'omer', label: 'Omer counter', note: 'The Sefiras HaOmer count (only during the 49 days)' },
   { key: 'pinnedNotes', label: 'Side notes', note: 'Announcements shown as notes in the side rail' },
   { key: 'upNext', label: 'Up-next card', note: 'The card that appears just before a schedule item starts (its timing is set below)' },
+  { key: 'fastDay', label: 'Fast day card', note: 'The day before and on a fast day: its name and when it begins and ends' },
 ];
 const ITEMS = [
   { key: 'chumash', label: 'Chumash' },

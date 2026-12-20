@@ -75,6 +75,7 @@ export const SETTING_RULES = Object.freeze([
   { path: 'rail.sideNotesMax', label: 'Side notes shown at once', check: int(1, SIDE_NOTES_MAX_ALLOWED) },
   { path: 'rail.sideNotesSeconds', label: 'Seconds between side notes', check: int(SIDE_NOTES_MIN_SECONDS, SIDE_NOTES_MAX_SECONDS) },
   { path: 'visibility.upNext', label: 'Up next card in the side rail', check: bool },
+  { path: 'visibility.fastDay', label: 'Fast day card in the side rail', check: bool },
   { path: 'weather.showInRail', label: 'Weather in the side rail', check: bool },
   { path: 'weather.zip', label: 'Weather zip code', check: (v) => (typeof v === 'string' && /^\d{5}$/.test(v) ? null : 'a 5-digit zip code') },
 ]);

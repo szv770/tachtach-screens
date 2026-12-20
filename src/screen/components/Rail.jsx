@@ -10,6 +10,8 @@ import { WeatherIcon, ShabbosMark, Ornament, ProgressRing } from '../design/grap
 import { describeWeather } from '../../shared/weatherCodes.js';
 import { plainHebrew, fmt12 } from '../design/time.js';
 import { hNum } from '../../shared/constants.js';
+import { fastCardFor } from '../../shared/fastDays.js';
+import { pickZmanimDays } from '../../shared/zmanimPage.js';
 
 /**
  * The always-on rail (R2 README §5): clock · Hebrew date · English date ·
@@ -150,12 +152,48 @@ export function SessionBadge({ item, align = 'left' }) {
   );
 }
 
+/**
+ * Fast day card (owner 2026-12-20): the day before and the fast day until it ends. Quiet raised card like the
+ * session badge (the up-next card stays the loud one); static, no animation. Times are the feed's own strings.
+ */
+const FAST_KICKER = {
+  tomorrow: { en: 'Fast tomorrow', he: 'מחר צום' },
+  tonight: { en: 'Fast begins tonight', he: 'הלילה מתחיל הצום' },
+  began: { en: 'Fast has begun', he: 'הצום התחיל' },
+  today: { en: 'Fast day', he: 'יום צום' },
+};
+export function FastCard({ fast, align = 'left' }) {
+  if (!fast) return null;
+  const right = align === 'right';
+  const k = fast.when === 'today' ? FAST_KICKER.today : fast.began ? FAST_KICKER.began : FAST_KICKER[fast.when];
+  const line = [fast.begins ? [fast.began ? 'Began' : 'Begins', fast.begins] : null, fast.ends ? ['Ends', fast.ends] : null].filter(Boolean);
+  return (
+    <div data-rail-fast={fast.id} style={{
+      background: 'var(--raised)', borderRadius: 22, width: '100%', marginBottom: 14, flex: 'none', boxSizing: 'border-box',
+      padding: '14px 22px 16px', textAlign: align, [right ? 'borderRight' : 'borderLeft']: '8px solid var(--accent)',
+    }}>
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, justifyContent: right ? 'flex-end' : 'flex-start', color: 'var(--accent)', flexWrap: 'wrap' }}>
+        <span style={{ fontFamily: F.en, fontSize: 19, fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase' }}>{k.en}</span>
+        <Bidi text={k.he} fallback="rtl" style={{ fontFamily: F.he, fontSize: he(22), fontWeight: 600 }} />
+      </div>
+      <Bidi as="div" text={fast.he} fallback="rtl" style={{ fontFamily: F.heD, fontSize: he(36), fontWeight: 600, lineHeight: 1.15, marginTop: 4, textAlign: align }} />
+      <div style={{ fontFamily: F.en, fontSize: 22, color: 'var(--dim)', fontWeight: 500, marginTop: 2 }}>{fast.en}</div>
+      {line.length > 0 && (
+        <div style={{ display: 'flex', gap: 18, justifyContent: right ? 'flex-end' : 'flex-start', marginTop: 8, fontFamily: F.en, fontSize: 23, fontWeight: 600, flexWrap: 'wrap' }}>
+          {line.map(([w, t]) => <span key={w} style={{ whiteSpace: 'nowrap' }}><span style={{ color: 'var(--dim)', fontWeight: 500 }}>{w} </span><span className="tt-num">{t}</span></span>)}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function Rail({
   clock, cache = {}, settings = {}, customDays, notes = [], upNext = null, session = null, weather, credit, portrait = false, side = 'left', now = new Date(),
 }) {
   const { graphics } = useDesign();
   const vis = settings.visibility || {};
-  const busy = !!upNext || !!session || notes.length > 0;
+  const fast = vis.fastDay !== false ? fastCardFor(now, pickZmanimDays(cache.zmanim, now)) : null;
+  const busy = !!upNext || !!session || !!fast || notes.length > 0;
   const align = side === 'right' && !portrait ? 'right' : 'left';
   const hd = vis.hebrewDate !== false ? hebrewDateText(cache.hebrewDate) : '';
   const parsha = vis.parsha !== false && (cache.parsha?.hebrew || cache.parsha?.name) ? cache.parsha : null;
@@ -222,6 +260,7 @@ export default function Rail({
   const wx = showWeather ? <WeatherReadout weather={weather} busy={busy} compact={portrait} align={align} /> : null;
   const cards = (
     <>
+      <FastCard fast={fast} align={align} />
       <SessionBadge item={session} align={align} />
       <UpNextCard item={upNext} align={align} />
       <PinnedNotes pinned={notes} visibility={vis} align={align} max={sideNotesLimits(settings).max} seconds={sideNotesLimits(settings).seconds} />
@@ -235,7 +274,7 @@ export default function Rail({
         <div style={{ gridColumn: 2, gridRow: 1, textAlign: 'right' }}>{dates}</div>
         <div style={{ gridColumn: 1, gridRow: 2, marginTop: 28, alignSelf: 'center' }}>{wx}</div>
         <div style={{ gridColumn: 2, gridRow: 2, marginTop: 28, alignSelf: 'center' }}>{parshaEl}</div>
-        {(upNext || session || notes.length > 0) && <div style={{ gridColumn: '1 / -1', marginTop: 22 }}>{cards}</div>}
+        {(upNext || session || fast || notes.length > 0) && <div style={{ gridColumn: '1 / -1', marginTop: 22 }}>{cards}</div>}
       </div>
     );
   }
