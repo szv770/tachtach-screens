@@ -6,6 +6,7 @@ import { Router } from 'express';
 import { boundedInt, boundedText } from '../../shared/readBounds.js';
 import users, { StoreError, validatePassword } from '../users.js';
 import activity from '../activity.js';
+import { isViewMode } from '../../shared/simpleMode.js';
 import { ROLES, isAssignablePreset, accessLabel } from '../../shared/permissions.js';
 
 const router = Router();
@@ -76,7 +77,8 @@ router.post('/team/:id/signin-link', async (req, res) => {
 
 router.patch('/team/:id', async (req, res) => {
   try {
-    const { name, role, username, email, preset, overrides } = req.body || {};
+    const { name, role, username, email, preset, overrides, view } = req.body || {};
+    if (view !== undefined && view !== null && !isViewMode(view)) return res.status(400).json({ error: 'Unknown view. Pick Simple or Full.' });
     if (role !== undefined && !ROLES.includes(role)) return res.status(400).json({ error: 'Unknown role.' });
     if (preset !== undefined && !isAssignablePreset(preset)) return res.status(400).json({ error: 'Unknown access level.' });
     if (overrides !== undefined && (overrides === null || typeof overrides !== 'object' || Array.isArray(overrides))) return res.status(400).json({ error: 'Unknown access tweaks.' });
@@ -84,14 +86,14 @@ router.patch('/team/:id', async (req, res) => {
       return res.status(400).json({ error: 'You can’t change your own role. Ask another admin.' });
     }
     const before = await users.getPublicUser(req.params.id);
-    const user = await users.updateUser(req.params.id, { name, role, username, email, preset, overrides });
+    const user = await users.updateUser(req.params.id, { name, role, username, email, preset, overrides, view });
     const accessChanged = before && (before.role !== user.role || before.preset !== user.preset || JSON.stringify(before.overrides) !== JSON.stringify(user.overrides));
     if (accessChanged) {
       const o = user.overrides || {};
       const tweaks = [...(o.grant || []).map((c) => `+${c}`), ...(o.deny || []).map((c) => `-${c}`)].join(' ');
       log(req, `Changed ${user.name}'s permissions`, `${accessLabel(user)}${tweaks ? `: ${tweaks}` : ''}`);
     }
-    if (name !== undefined || username !== undefined || email !== undefined) log(req, `Updated ${user.name}`);
+    if (name !== undefined || username !== undefined || email !== undefined || view !== undefined) log(req, `Updated ${user.name}`);
     res.json({ user });
   } catch (e) { fail(res, e, 'PATCH /team/:id'); }
 });
@@ -149,6 +151,8 @@ router.get('/me', async (req, res) => {
 router.patch('/account', async (req, res) => {
   try {
     const b = req.body || {};
+    // 'simple' | 'full' (or null = the default for your access): presentation only, so any signed-in person may set their own.
+    if (b.view !== undefined && b.view !== null && !isViewMode(b.view)) return res.status(400).json({ error: 'Unknown view. Pick Simple or Full.' });
     // Changing your own sign-in email needs your current password (a borrowed session alone cannot take over the login).
     if (b.email !== undefined) {
       const me = await users.getUser(req.user.id);
@@ -161,7 +165,7 @@ router.patch('/account', async (req, res) => {
         await users.clearFailures(guessKey(req, 'password'));
       }
     }
-    const user = await users.updateUser(req.user.id, { name: b.name, email: b.email });
+    const user = await users.updateUser(req.user.id, { name: b.name, email: b.email, view: b.view });
     if (b.email !== undefined) log(req, 'Changed their sign-in email');
     res.json({ user });
   } catch (e) { fail(res, e, 'PATCH /account'); }

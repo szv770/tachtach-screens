@@ -15,6 +15,7 @@ import { authenticator } from 'otplib';
 import QRCode from 'qrcode';
 import { readJSON, writeJSON } from './storage.js';
 import { ROLES, DEFAULT_PRESET, isAssignablePreset, sanitizeOverrides, effectiveCaps, AI_MODES } from '../shared/permissions.js';
+import { isViewMode, effectiveView } from '../shared/simpleMode.js';
 import { ACCESS_TTL_MS, REFRESH_TTL_MS, REFRESH_MAX_MS } from '../shared/oauth.js';
 
 const USERS_FILE = 'users.json';
@@ -94,6 +95,8 @@ export function publicUser(u, links = [], now = Date.now()) {
     preset: u.role === 'admin' ? 'admin' : u.preset,
     overrides: u.role === 'admin' ? { grant: [], deny: [] } : u.overrides,
     caps: effectiveCaps(u),
+    view: isViewMode(u.view) ? u.view : null, // their own choice, or null = the default for their access
+    viewMode: effectiveView(u), // 'simple' | 'full', what the admin menu shows (presentation only)
     hasPassword: !!u.passwordHash,
     totpEnabled: !!u.totpEnabled,
     createdAt: u.createdAt,
@@ -301,7 +304,7 @@ export function createUserStore({
     });
   }
 
-  async function updateUser(id, { name, role, username, email, preset, overrides }) {
+  async function updateUser(id, { name, role, username, email, preset, overrides, view }) {
     return tx(async (d) => {
       const u = byId(d, id);
       if (!u) throw new StoreError('not_found', 'No such person.');
@@ -320,6 +323,10 @@ export function createUserStore({
         const mail = normalizeEmail(email);
         if (mail && d.users.some((x) => x.id !== id && x.email === mail)) throw new StoreError('email_taken', 'Someone already has that email.');
         u.email = mail;
+      }
+      if (view !== undefined) {
+        if (view !== null && !isViewMode(view)) throw new StoreError('bad_view', 'Unknown view. Pick Simple or Full.');
+        if (view === null) delete u.view; else u.view = view;
       }
       if (role !== undefined && role !== u.role) {
         if (!ROLES.includes(role)) throw new StoreError('bad_role', 'Unknown role.');
