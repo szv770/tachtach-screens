@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { getTokens } from './styles/tokens.js';
 import DesignRoot from './design/DesignRoot.jsx';
 import Rail from './components/Rail.jsx';
+import PerfMeter, { PERF_ON } from './components/PerfMeter.jsx';
 import { resolveActiveTheme, dayPhase } from '../shared/dayNight.js';
 import { toMinutes } from './design/time.js';
 import { useSSE } from './hooks/useSSE.js';
@@ -904,8 +905,18 @@ function AppContent() {
     />
   ) : null;
 
+  // ?perf=1 only (TV-stick speed test): which page is up now, for the meter's table
+  const perfLabel = !PERF_ON ? null
+    : freezeOn ? 'Frozen / blank'
+      : annTakeover ? `Full screen: ${annTakeover.look?.style || 'default'}`
+        : occTakeover ? 'Countdown full screen'
+          : momentOn ? 'Countdown moment'
+            : countdown?.mode === 'takeover' ? 'Countdown overlay'
+              : `${curType || '?'}${slideRotation.currentSlide?.fullscreen ? ' (full)' : ''}`;
+
   return (
     <>
+    {PERF_ON && <PerfMeter label={perfLabel} />}
     <ScreenScaler portrait={isPortrait}>
       <DesignRoot
         settings={settings}
