@@ -51,3 +51,13 @@ test('each kind needs the same capability the route checks', () => {
   assert.equal(EDIT_CAP.announcement, 'announcements.edit');
   assert.equal(can(effectiveCaps({ role: 'admin' }), 'announcements.edit'), true);
 });
+
+test('Countdown / Spotlight text edit -> PUT the one occasion field; only the four explanation fields are editable', () => {
+  const p = planCommit({ kind: 'occasion', id: 's-yud-shvat', field: 'explainShortEn', value: ' A line\nbroken ' });
+  assert.deepEqual(p.request, { method: 'PUT', path: '/api/occasions/s-yud-shvat', body: { occasion: { explainShortEn: 'A line broken' } } });
+  const story = planCommit({ kind: 'occasion', id: 'x', field: 'explainEn', value: 'a\n\nb' });
+  assert.equal(story.request.body.occasion.explainEn, 'a\n\nb');
+  assert.equal(planCommit({ kind: 'occasion', id: 'x', field: 'explainShortEn', value: 'x'.repeat(161) }).ok, false);
+  for (const field of ['nameEn', 'on', 'rule', 'source']) assert.equal(planCommit({ kind: 'occasion', id: 'x', field, value: 'x' }).ok, false, field);
+  assert.equal(EDIT_CAP.occasion, 'occasions.edit');
+});

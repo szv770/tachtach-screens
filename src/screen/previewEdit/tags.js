@@ -22,3 +22,7 @@ export const editField = (item, path) => (EDIT_ENABLED && item?._edit ? { 'data-
 
 /** The same as an HTML-string fragment (takeover layouts are strings). */
 export const editFieldHtml = (item, path) => (EDIT_ENABLED && item?._edit ? ` data-edit-field="${esc(path)}" data-edit-value="${esc(getPath(item, path) ?? '')}"` : '');
+
+/** Root / field props for things that are not an announcement item (the Countdown's occasion text). */
+export const editRootOf = (kind, id) => (EDIT_ENABLED && id ? { 'data-edit-kind': kind, 'data-edit-id': String(id) } : {});
+export const editFieldOf = (field, value) => (EDIT_ENABLED ? { 'data-edit-field': field, 'data-edit-value': String(value ?? '') } : {});

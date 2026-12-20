@@ -404,7 +404,7 @@ const WORD_END = /[.!?:;\u05C3]["'\u05F4\u201D)]?$/;
  * Measured once per text / box / font change in a hidden copy (never per frame). `cols` = English and Hebrew side by side.
  * `onPages(n, at)` tells the caller (for its 'page 1 / 3' mark).
  */
-export function StoryText({ en = '', he: heT = '', cols = false, max, min = 28, holdMs = 20000, onPages, enStyle, heStyle, ...rest }) {
+export function StoryText({ en = '', he: heT = '', cols = false, max, min = 28, holdMs = 20000, onPages, enStyle, heStyle, editEn, editHe, ...rest }) {
   const [boxRef, w, h] = useBox();
   const measRef = useRef(null);
   const [plan, setPlan] = useState(null);
@@ -479,9 +479,9 @@ export function StoryText({ en = '', he: heT = '', cols = false, max, min = 28, 
   return (
     <div ref={boxRef} {...rest} style={{ position: 'relative', flex: '1 1 0', minHeight: 0, minWidth: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center', fontSize: pg.size, visibility: plan ? 'visible' : 'hidden' }}>
       <div key={at} className={at ? 'tt-page-in' : undefined} style={wrap(two)}>
-        {pg.en && <div dir={textDir(pg.en)} style={{ ...eS, ...(two ? null : { flex: 'none' }), ...(textDir(pg.en) === 'rtl' ? { fontFamily: READ.he } : null) }}>{bidiNodes(pg.en)}</div>}
+        {pg.en && <div {...editEn} dir={textDir(pg.en)} style={{ ...eS, ...(two ? null : { flex: 'none' }), ...(textDir(pg.en) === 'rtl' ? { fontFamily: READ.he } : null) }}>{bidiNodes(pg.en)}</div>}
         {two && <span aria-hidden style={{ flex: 'none', alignSelf: 'stretch', width: 2, background: 'var(--line)', margin: '0 -28px' }} />}
-        {pg.he && <div className="tt-he" dir="rtl" style={{ ...hS, ...(two ? null : { flex: 'none' }) }}>{bidiNodes(pg.he)}</div>}
+        {pg.he && <div {...editHe} className="tt-he" dir="rtl" style={{ ...hS, ...(two ? null : { flex: 'none' }) }}>{bidiNodes(pg.he)}</div>}
       </div>
       <div ref={measRef} aria-hidden style={{ ...wrap(false), position: 'absolute', left: 0, top: 0, visibility: 'hidden', pointerEvents: 'none' }}>
         <div style={eS} />

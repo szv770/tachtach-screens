@@ -11,6 +11,7 @@ import { hypeOf } from '../../../shared/occasionHype.js';
 import { Stage } from '../../stage/Stage.jsx';
 import { recipeOf } from '../../stage/styles.js';
 import { actsFor, readSecs } from '../../stage/acts.js';
+import { editRootOf, editFieldOf } from '../../previewEdit/tags.js';
 import SpotlightSlide, { modelAt } from './SpotlightSlide.jsx';
 
 /**
@@ -476,10 +477,10 @@ function WhyAct({ m, L, lang, portrait, long, holdMs }) {
   if (!hasText(w)) return null;
   const src = m.why.source && shows(L, 'whySource') ? String(m.why.source) : '';
   return (
-    <div data-occ-col="" data-occ-why="" data-occ-block="why" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 20 }}>
+    <div data-occ-col="" data-occ-why="" data-occ-block="why" {...editRootOf('occasion', m.id)} style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 20 }}>
       <ActHead en={lang === 'hebrew' ? '' : WHY_LABEL.en} heText={lang === 'hebrew' ? WHY_LABEL.he : ''} />
       {long && shows(L, 'actName') && <NameLine name={m.name} L={L} lang={lang} compact />}
-      <StoryText key={`w|${m.key}|${lang}`} en={w.en} he={w.he} cols={!portrait} max={Math.round(58 * (L.k || 1))} min={28} holdMs={holdMs} onPages={(n, at) => setPg((o) => (o.n === n && o.at === at ? o : { n, at }))} data-occ-why-text="" data-s="" />
+      <StoryText key={`w|${m.key}|${lang}`} en={w.en} he={w.he} editEn={editFieldOf('explainShortEn', w.en)} editHe={editFieldOf('explainShortHe', w.he)} cols={!portrait} max={Math.round(58 * (L.k || 1))} min={28} holdMs={holdMs} onPages={(n, at) => setPg((o) => (o.n === n && o.at === at ? o : { n, at }))} data-occ-why-text="" data-s="" />
       <ReadFoot source={src} pg={pg} attr={{ 'data-occ-why-source': '' }} />
     </div>
   );
@@ -489,10 +490,10 @@ function WhyAct({ m, L, lang, portrait, long, holdMs }) {
 function VortAct({ m, ex, L, lang, portrait, long, holdMs }) {
   const [pg, setPg] = useState({ n: 1, at: 0 });
   return (
-    <div data-occ-col="" data-occ-explain="" data-occ-block="story" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 20 }}>
+    <div data-occ-col="" data-occ-explain="" data-occ-block="story" {...(ex === m.explain ? editRootOf('occasion', m.id) : null)} style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 20 }}>
       <ActHead en={lang === 'hebrew' ? '' : STORY.en} heText={lang === 'hebrew' ? STORY.he : ''} />
       {long && shows(L, 'actName') && <NameLine name={m.name} L={L} lang={lang} compact />}
-      <StoryText key={`x|${m.key}|${ex.en ? 'e' : ''}${ex.he ? 'h' : ''}`} en={ex.en} he={ex.he} cols={!portrait} max={Math.round(46 * (L.k || 1))} min={28} holdMs={holdMs} onPages={(n, at) => setPg((o) => (o.n === n && o.at === at ? o : { n, at }))} enStyle={{ whiteSpace: 'pre-line' }} heStyle={{ whiteSpace: 'pre-line' }} data-s="" />
+      <StoryText key={`x|${m.key}|${ex.en ? 'e' : ''}${ex.he ? 'h' : ''}`} en={ex.en} he={ex.he} editEn={ex === m.explain ? editFieldOf('explainEn', ex.en) : undefined} editHe={ex === m.explain ? editFieldOf('explainHe', ex.he) : undefined} cols={!portrait} max={Math.round(46 * (L.k || 1))} min={28} holdMs={holdMs} onPages={(n, at) => setPg((o) => (o.n === n && o.at === at ? o : { n, at }))} enStyle={{ whiteSpace: 'pre-line' }} heStyle={{ whiteSpace: 'pre-line' }} data-s="" />
       <ReadFoot source={ex.source} pg={pg} attr={{ 'data-occ-source': '' }} />
     </div>
   );

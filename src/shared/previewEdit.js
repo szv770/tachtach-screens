@@ -32,15 +32,15 @@ const ALLOWED = {
     /^content\.list\.(heading|headingHe)$/,
     new RegExp(`^content\\.letter\\.${LETTER_FIELDS}$`),
   ],
-  occasion: [/^(why|whyHe|story|storyHe)$/],
+  occasion: [/^(explainShortEn|explainShortHe|explainEn|explainHe)$/], // the Countdown's one-line 'why it is special' and its longer story
   schedule: [],
 };
 
 /** Fields that keep their line breaks (a letter, a body); every other field is one line. */
-export const MULTILINE = /(^|\.)(body|to|story|storyHe|why|whyHe)$/;
+export const MULTILINE = /(^|\.)(body|to|explainEn|explainHe)$/;
 export const isMultiline = (field) => MULTILINE.test(String(field || ''));
 
-const MAX = { 'content.letter.body': 30000, 'content.sicha.body': 30000 };
+const MAX = { 'content.letter.body': 30000, 'content.sicha.body': 30000, explainShortEn: 160, explainShortHe: 160, explainEn: 600, explainHe: 600 };
 export const maxLengthFor = (field) => MAX[field] || (isMultiline(field) ? 4000 : 400);
 
 export function isEditable(kind, field) {
@@ -99,7 +99,7 @@ export function planCommit(commit, data) {
     return { ok: true, value, request: { method: 'PUT', path: '/api/daily-letters', body: { order: data.order, stories: next } } };
   }
   if (kind === 'occasion') {
-    return { ok: true, value, request: { method: 'PUT', path: `/api/occasions/${encodeURIComponent(id)}`, body: { [field]: value } } };
+    return { ok: true, value, request: { method: 'PUT', path: `/api/occasions/${encodeURIComponent(id)}`, body: { occasion: { [field]: value } } } };
   }
   if (kind === 'schedule') {
     if (!DATE.test(String(commit.date || ''))) return { ok: false, error: 'A schedule change needs a day.' };

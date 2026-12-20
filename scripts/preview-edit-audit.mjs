@@ -22,7 +22,7 @@ if (process.argv[2] === '--seed') {
   const now = Date.now(); const iso = (h) => new Date(now + h * 3600000).toISOString();
   fs.writeFileSync(`${dir}/users.json`, JSON.stringify({ version: 1, users: [{ id: 'u1', username: 'admin', name: 'Admin', role: 'admin', passwordHash: '$2b$12$abcdefghijklmnopqrstuuJ6zv8q6v5sM0fQz2kM7c0vD6q3P0o1y', totpSecret: null, totpEnabled: false, lastTotpStep: 0, trustedDevices: [], sessions: [{ hash: sha('testtoken123'), createdAt: iso(0), expiresAt: iso(24 * 20), lastSeen: iso(0) }], createdAt: iso(0), lastLoginAt: null }], links: [], preauth: [], lockouts: {} }));
   fs.writeFileSync(`${dir}/announcements.json`, JSON.stringify({ version: 1, items: [{ id: 'm1', createdAt: iso(-1), updatedAt: iso(-1), status: 'published', display: 'slide', hold: false, enabled: true, createdBy: 'Admin', createdById: 'u1', content: { headlineEn: 'Original title', bodyEn: 'Original body' }, look: { layout: 'bigwords', fit: 'auto' }, slide: { duration: 30, label: 'Edit me' }, when: { startsAt: null, expiresAt: null, recurrence: null } }] }));
-  fs.writeFileSync(`${dir}/slides.json`, JSON.stringify([{ id: 'daily-letter', type: 'DAILY_LETTER', label: 'Daily Letter', duration: 30, enabled: true, order: 0 }]));
+  fs.writeFileSync(`${dir}/slides.json`, JSON.stringify([{ id: 'daily-letter', type: 'DAILY_LETTER', label: 'Daily Letter', duration: 30, enabled: true, order: 0 }, { id: 'occ', type: 'OCCASION', label: 'Countdown', duration: 60, enabled: true, order: 1 }]));
   fs.writeFileSync(`${dir}/daily-letters.json`, JSON.stringify({ order: 'shuffle', stories: [{ id: 'L1', kind: 'letter', title: 'Test letter', text: 'x', letter: { date: 'Cheshvan, 5738', salutation: 'Greeting and Blessing:', body: 'First line of the letter.\n\nSecond paragraph here.', signature: 'With esteem', to: 'To the Students' } }], history: {} }));
   console.log('seeded', dir);
   process.exit(0);
@@ -110,11 +110,27 @@ check('saves are in the history', JSON.stringify(hist || '').includes('Daily Let
 check('the preview itself shows the saved letter text', await until(async () => (await fr.evaluate(() => document.querySelector('[data-edit-field="content.letter.salutation"]')?.textContent || '')).includes('Dear Students')), 'preview still shows the old text');
 if (SHOTS) await page.screenshot({ path: `${SHOTS}/preview-edit-letter.png` });
 
-// 3. closing the big preview turns edit mode off
+// 3. the Countdown's 'why it is special' line (its act comes round on its own: wait for it)
+const csrf = () => page.evaluate(() => (document.cookie.match(/(?:^|; )_csrf=([^;]+)/) || [])[1]);
+const occ = await api('/api/occasions');
+const nearest = (occ.occasions || []).find((o) => o.id === 's-yud-shvat') || (occ.occasions || []).find((o) => o.on !== false && o.id); // the one the Countdown shows in the middle of winter
+await page.evaluate(async ({ id, tok }) => fetch('/api/occasions/' + id, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': decodeURIComponent(tok) }, body: JSON.stringify({ occasion: { explainShortEn: 'Original why line', explainEn: 'Original story text', source: 'A source' } }) }).then((r) => r.text()), { id: nearest.id, tok: await csrf() });
+await jump(/Countdown/);
+const hasWhy = await fr.waitForSelector('[data-edit-field="explainShortEn"]', { timeout: 90000 }).then(() => true).catch(() => false);
+check('Countdown why line is editable on the preview', hasWhy);
+if (hasWhy) {
+  await fr.click('[data-edit-field="explainShortEn"]');
+  await fr.waitForSelector('#tt-edit-ov textarea');
+  await fr.fill('#tt-edit-ov textarea', 'Edited why line');
+  await fr.press('#tt-edit-ov textarea', 'Enter');
+  check('Countdown why line saved', await until(async () => (await api('/api/occasions')).occasions.find((o) => o.id === nearest.id)?.explainShortEn === 'Edited why line'));
+}
+
+// 4. closing the big preview turns edit mode off
 await page.click('[data-testid="big-close"]');
 check('big preview closes', (await page.locator('[data-testid="big-preview"]').count()) === 0);
 
-// 4. the real TV page: no edit tags, ignores edit-mode, no overlay
+// 5. the real TV page: no edit tags, ignores edit-mode, no overlay
 const tv = await ctx.newPage();
 await tv.goto(BASE + '/screen', { waitUntil: 'load' });
 await tv.waitForTimeout(2500);
