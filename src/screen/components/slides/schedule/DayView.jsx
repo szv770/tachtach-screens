@@ -1,4 +1,5 @@
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { editRootSched, editFieldSched } from '../../../previewEdit/tags.js';
 import { F, Bidi } from '../../../design/ui.jsx';
 import { DAY_FIT, dayColumnCandidates, searchLargest, pickDayFit, dayScrollSeconds, showAmPm } from '../../../../shared/scheduleLayout.js';
 import { READER, readerPlan, readerKeyframesCss } from '../../../../shared/longText.js';
@@ -23,7 +24,7 @@ export function DayRow({ s, state, now, showAp, hasEnd, light, hebrew }) {
   const bar = isNow ? 'var(--fillInk)' : isNext ? 'var(--accentText)' : isPast ? 'var(--past)' : 'var(--catDot)';
   const tpl = `${T.start}em ${T.ap}em ${hasEnd ? `${T.end}em ` : ''}${T.bar}em minmax(0, 1fr)`;
   return (
-    <div data-row={s.id} data-state={state || 'later'} style={{
+    <div data-row={s.id} data-state={state || 'later'} {...editRootSched(s)} style={{
       ...catVars(s, light), breakInside: 'avoid', display: 'grid', gridTemplateColumns: tpl, alignItems: 'baseline',
       padding: '.1em .3em', borderRadius: '.32em', position: 'relative', lineHeight: 1.13,
       color: isNow ? 'var(--fillInk)' : isPast ? 'var(--past)' : 'var(--ink)',
@@ -31,14 +32,14 @@ export function DayRow({ s, state, now, showAp, hasEnd, light, hebrew }) {
       boxShadow: isNow ? '0 .12em .5em color-mix(in srgb, var(--fill) 30%, transparent)'
         : isNext ? 'inset 0 0 0 .07em color-mix(in srgb, var(--accentText) 60%, transparent)' : 'none',
     }}>
-      <span className="tt-num" data-cell="start" style={{ textAlign: 'right', fontWeight: 650, letterSpacing: '-.03em', whiteSpace: 'nowrap', color: isNext ? 'var(--accentText)' : undefined }}>{hm(s.v)}</span>
+      <span className="tt-num" data-cell="start" {...editFieldSched(s, 'time')} style={{ textAlign: 'right', fontWeight: 650, letterSpacing: '-.03em', whiteSpace: 'nowrap', color: isNext ? 'var(--accentText)' : undefined }}>{hm(s.v)}</span>
       <span data-cell="ap" data-ap="" style={{ fontFamily: F.en, fontSize: '.56em', fontWeight: 700, letterSpacing: '.02em', paddingLeft: '.38em', color: isNext ? 'var(--accentText)' : dim, whiteSpace: 'nowrap' }}>{showAp ? ap(s.v) : ''}</span>
       {hasEnd && (
         <span className="tt-num" data-cell="end" style={{ fontSize: '.66em', fontWeight: 600, color: dim, whiteSpace: 'nowrap', letterSpacing: '-.01em' }}>{s.end != null ? `–${hm(s.end)}` : ''}</span>
       )}
       <i aria-hidden="true" style={{ alignSelf: 'start', marginTop: '.16em', justifySelf: 'center', width: '.2em', height: '.86em', borderRadius: '.1em', background: bar }} />
       <span data-cell="name" style={{ display: 'flex', alignItems: 'baseline', gap: '.55em', minWidth: 0 }}>
-        <span style={{ flex: '0 1 auto', minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+        <span {...editFieldSched(s, 'name')} style={{ flex: '0 1 auto', minWidth: 0, display: 'flex', flexDirection: 'column' }}>
           <Bidi text={s.primary} fallback={s.primaryHe ? 'rtl' : 'ltr'} style={{ fontFamily: s.primaryHe ? F.heD : F.enD, fontWeight: 600, letterSpacing: s.primaryHe ? 0 : '-.01em' }} />
           {s.split && <SplitTimes split={s.split} now={now} color={dim} onColor={isNow ? 'var(--fillInk)' : isPast ? 'var(--past)' : 'var(--ink)'} size=".6em" />}
         </span>

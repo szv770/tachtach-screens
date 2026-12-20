@@ -25,4 +25,10 @@ export const editFieldHtml = (item, path) => (EDIT_ENABLED && item?._edit ? ` da
 
 /** Root / field props for things that are not an announcement item (the Countdown's occasion text). */
 export const editRootOf = (kind, id) => (EDIT_ENABLED && id ? { 'data-edit-kind': kind, 'data-edit-id': String(id) } : {});
+/** A schedule block (row root) and its fields: `s.eid` is the entry's id, `s.raw` the stored text (not the formatted display). */
+export const editRootSched = (s) => (EDIT_ENABLED && s?.eid ? { 'data-edit-kind': 'schedule', 'data-edit-id': s.eid } : {});
+export const editFieldSched = (s, field) => (EDIT_ENABLED && s?.eid && s.raw ? { 'data-edit-field': field, 'data-edit-value': String(s.raw[field] ?? '') } : {});
+/** The day the schedule on screen is for (set once on the schedule page). */
+export const editDate = (dateISO) => (EDIT_ENABLED && dateISO ? { 'data-edit-date': dateISO } : {});
+
 export const editFieldOf = (field, value) => (EDIT_ENABLED ? { 'data-edit-field': field, 'data-edit-value': String(value ?? '') } : {});

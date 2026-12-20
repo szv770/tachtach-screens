@@ -61,3 +61,51 @@ test('Countdown / Spotlight text edit -> PUT the one occasion field; only the fo
   for (const field of ['nameEn', 'on', 'rule', 'source']) assert.equal(planCommit({ kind: 'occasion', id: 'x', field, value: 'x' }).ok, false, field);
   assert.equal(EDIT_CAP.occasion, 'occasions.edit');
 });
+
+test('schedule edit is JUST THAT DAY: the date gets its own entries, the weekly timetable is never written', () => {
+  const schedule = { categories: [], entries: [
+    { id: 'a', name: 'Shacharis', time: '08:50', days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], enabled: true },
+    { id: 'b', name: 'Lunch', time: '12:30', days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], enabled: true },
+  ] };
+  const c = { kind: 'schedule', id: 'b', field: 'name', value: 'Early lunch', date: '2026-12-21' };
+  assert.equal(planCommit(c).needs, 'schedule');
+  const p = planCommit(c, { schedule, dates: {} });
+  assert.equal(p.ok, true);
+  assert.equal(p.request.method, 'PUT');
+  assert.equal(p.request.path, '/api/schedule/dates/2026-12-21'); // never /api/schedule/weekly
+  assert.deepEqual(p.request.body.entries.map((e) => [e.id, e.name, 'days' in e]), [['a', 'Shacharis', false], ['b', 'Early lunch', false]]);
+  // a date that already has its own schedule is edited in place, keeping its label and its cancelled blocks
+  const dates = { '2026-12-21': { label: 'Siyum day', entries: [{ id: 'x', name: 'A', time: '09:00', enabled: false }, { id: 'y', name: 'B', time: '10:00', enabled: true }] } };
+  const q = planCommit({ ...c, id: 'y', field: 'time', value: '10:15 AM' }, { schedule, dates });
+  assert.equal(q.request.body.label, 'Siyum day');
+  assert.deepEqual(q.request.body.entries.map((e) => [e.id, e.time, e.enabled]), [['x', '09:00', false], ['y', '10:15 AM', true]]);
+  // refusals
+  assert.equal(planCommit({ ...c, date: 'tomorrow' }).ok, false);
+  assert.equal(planCommit({ ...c, field: 'time', value: 'soon' }).ok, false);
+  assert.equal(planCommit({ ...c, field: 'time', value: '' }).ok, false);
+  assert.equal(planCommit({ ...c, field: 'category', value: 'x' }).ok, false);
+  assert.equal(planCommit({ ...c, id: 'nope' }, { schedule, dates: {} }).ok, false);
+  assert.equal(EDIT_CAP.schedule, 'schedule.edit');
+});
+
+test('edit tags exist ONLY in the admin preview frame: the TV and the public /live view get none', async () => {
+  const load = async (search, pathname, tag) => {
+    globalThis.window = { location: { search, pathname } };
+    const t = await import(`../src/screen/previewEdit/tags.js?${tag}`);
+    return t;
+  };
+  try {
+    const item = { _edit: { kind: 'announcement', id: 'a' }, content: { headlineEn: 'x' } };
+    const tv = await load('', '/screen', 'tv');
+    assert.equal(tv.EDIT_ENABLED, false);
+    assert.deepEqual(tv.editRoot(item), {}); assert.deepEqual(tv.editField(item, 'content.headlineEn'), {});
+    assert.equal(tv.editFieldHtml(item, 'content.headlineEn'), ''); assert.equal(tv.withEdit(item, 'announcement', 'a'), item);
+    const live = await load('?preview=true', '/live/abc', 'live');
+    assert.equal(live.EDIT_ENABLED, false);
+    assert.deepEqual(live.editRootOf('occasion', 'x'), {}); assert.deepEqual(live.editFieldOf('explainEn', 'v'), {});
+    const adminFrame = await load('?preview=true', '/screen', 'frame');
+    assert.equal(adminFrame.EDIT_ENABLED, true);
+    assert.equal(adminFrame.editField(item, 'content.headlineEn')['data-edit-value'], 'x');
+    assert.match(adminFrame.editFieldHtml({ _edit: { kind: 'a', id: 'a' }, content: { headlineEn: '<b>"x"' } }, 'content.headlineEn'), /data-edit-value="&lt;b&gt;&quot;x&quot;"/);
+  } finally { delete globalThis.window; }
+});

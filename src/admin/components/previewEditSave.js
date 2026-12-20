@@ -16,6 +16,11 @@ export async function savePreviewEdit(commit, caps) {
     plan = planCommit(commit, await apiFetch('/api/daily-letters'));
     if (!plan.ok) return plan;
   }
+  if (plan.needs === 'schedule') {
+    const [schedule, dates] = await Promise.all([apiFetch('/api/schedule'), apiFetch('/api/schedule/dates')]);
+    plan = planCommit(commit, { schedule, dates });
+    if (!plan.ok) return plan;
+  }
   await apiFetch(plan.request.path, { method: plan.request.method, body: JSON.stringify(plan.request.body) });
   return { ok: true };
 }

@@ -56,7 +56,7 @@ function openEditor(el) {
   closeEditor();
   const ctx = {
     kind: root.getAttribute('data-edit-kind'), id: root.getAttribute('data-edit-id'), field,
-    date: root.getAttribute('data-edit-date') || undefined, original: el.getAttribute('data-edit-value') || '',
+    date: el.closest('[data-edit-date]')?.getAttribute('data-edit-date') || undefined, original: el.getAttribute('data-edit-value') || '',
   };
   const multi = isMultiline(field);
   const r = el.getBoundingClientRect();

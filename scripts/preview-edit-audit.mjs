@@ -22,7 +22,9 @@ if (process.argv[2] === '--seed') {
   const now = Date.now(); const iso = (h) => new Date(now + h * 3600000).toISOString();
   fs.writeFileSync(`${dir}/users.json`, JSON.stringify({ version: 1, users: [{ id: 'u1', username: 'admin', name: 'Admin', role: 'admin', passwordHash: '$2b$12$abcdefghijklmnopqrstuuJ6zv8q6v5sM0fQz2kM7c0vD6q3P0o1y', totpSecret: null, totpEnabled: false, lastTotpStep: 0, trustedDevices: [], sessions: [{ hash: sha('testtoken123'), createdAt: iso(0), expiresAt: iso(24 * 20), lastSeen: iso(0) }], createdAt: iso(0), lastLoginAt: null }], links: [], preauth: [], lockouts: {} }));
   fs.writeFileSync(`${dir}/announcements.json`, JSON.stringify({ version: 1, items: [{ id: 'm1', createdAt: iso(-1), updatedAt: iso(-1), status: 'published', display: 'slide', hold: false, enabled: true, createdBy: 'Admin', createdById: 'u1', content: { headlineEn: 'Original title', bodyEn: 'Original body' }, look: { layout: 'bigwords', fit: 'auto' }, slide: { duration: 30, label: 'Edit me' }, when: { startsAt: null, expiresAt: null, recurrence: null } }] }));
-  fs.writeFileSync(`${dir}/slides.json`, JSON.stringify([{ id: 'daily-letter', type: 'DAILY_LETTER', label: 'Daily Letter', duration: 30, enabled: true, order: 0 }, { id: 'occ', type: 'OCCASION', label: 'Countdown', duration: 60, enabled: true, order: 1 }]));
+  fs.writeFileSync(`${dir}/slides.json`, JSON.stringify([{ id: 'daily-letter', type: 'DAILY_LETTER', label: 'Daily Letter', duration: 30, enabled: true, order: 0 }, { id: 'occ', type: 'OCCASION', label: 'Countdown', duration: 60, enabled: true, order: 1 }, { id: 'sched', type: 'SCHEDULE', label: 'Schedule', duration: 30, enabled: true, order: 2 }]));
+  const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  fs.writeFileSync(`${dir}/schedule.json`, JSON.stringify({ entries: [{ id: 'e1', name: 'Shacharis', nameHe: 'שחרית', time: '08:50', endTime: '', category: 'davening', days, enabled: true, alertBefore: 0 }, { id: 'e2', name: 'Lunch', nameHe: '', time: '12:30', endTime: '', category: 'davening', days, enabled: true, alertBefore: 0 }], categories: [{ id: 'davening', name: 'Davening', color: '#D4A84B', icon: 'star' }] }));
   fs.writeFileSync(`${dir}/daily-letters.json`, JSON.stringify({ order: 'shuffle', stories: [{ id: 'L1', kind: 'letter', title: 'Test letter', text: 'x', letter: { date: 'Cheshvan, 5738', salutation: 'Greeting and Blessing:', body: 'First line of the letter.\n\nSecond paragraph here.', signature: 'With esteem', to: 'To the Students' } }], history: {} }));
   console.log('seeded', dir);
   process.exit(0);
@@ -126,11 +128,39 @@ if (hasWhy) {
   check('Countdown why line saved', await until(async () => (await api('/api/occasions')).occasions.find((o) => o.id === nearest.id)?.explainShortEn === 'Edited why line'));
 }
 
-// 4. closing the big preview turns edit mode off
+// 4. a schedule name and time: JUST TODAY (the date's own schedule), the weekly timetable stays as it was
+await jump(/Schedule/);
+await fr.waitForSelector('[data-edit-field="name"]', { timeout: 15000 });
+const today = await fr.evaluate(() => document.querySelector('[data-edit-date]').getAttribute('data-edit-date'));
+const weeklyBefore = JSON.stringify((await api('/api/schedule')).entries);
+await fr.click('[data-edit-id="e2"] [data-edit-field="name"]');
+await fr.waitForSelector('#tt-edit-ov textarea');
+await fr.fill('#tt-edit-ov textarea', 'Early lunch');
+await fr.press('#tt-edit-ov textarea', 'Enter');
+check('schedule name saved for today only', await until(async () => (await api('/api/schedule/dates'))[today]?.entries?.find((e) => e.id === 'e2')?.name === 'Early lunch'), JSON.stringify(await api('/api/schedule/dates')).slice(0, 200));
+await fr.click('[data-edit-id="e2"] [data-edit-field="time"]');
+await fr.waitForSelector('#tt-edit-ov textarea');
+check('schedule time opens with the stored time', (await fr.inputValue('#tt-edit-ov textarea')) === '12:30');
+await fr.fill('#tt-edit-ov textarea', '12:15 PM');
+await fr.press('#tt-edit-ov textarea', 'Enter');
+check('schedule time saved for today', await until(async () => /12:15|^12:15/.test((await api('/api/schedule/dates'))[today]?.entries?.find((e) => e.id === 'e2')?.time || '')));
+const dayEntries = (await api('/api/schedule/dates'))[today].entries;
+check('the other block of the day kept', dayEntries.length === 2 && dayEntries.find((e) => e.id === 'e1').name === 'Shacharis');
+check('weekly timetable untouched', JSON.stringify((await api('/api/schedule')).entries) === weeklyBefore);
+// a bad time is refused with a message and nothing changes
+await fr.click('[data-edit-id="e1"] [data-edit-field="time"]');
+await fr.waitForSelector('#tt-edit-ov textarea');
+await fr.fill('#tt-edit-ov textarea', 'soon');
+await fr.press('#tt-edit-ov textarea', 'Enter');
+check('a bad time shows an error in the editor', await until(async () => /time/i.test(await fr.locator('#tt-edit-ov .msg').textContent().catch(() => ''))));
+await fr.press('#tt-edit-ov textarea', 'Escape');
+check('bad time not saved', (await api('/api/schedule/dates'))[today].entries.find((e) => e.id === 'e1').time === '08:50');
+
+// 5. closing the big preview turns edit mode off
 await page.click('[data-testid="big-close"]');
 check('big preview closes', (await page.locator('[data-testid="big-preview"]').count()) === 0);
 
-// 5. the real TV page: no edit tags, ignores edit-mode, no overlay
+// 6. the real TV page: no edit tags, ignores edit-mode, no overlay
 const tv = await ctx.newPage();
 await tv.goto(BASE + '/screen', { waitUntil: 'load' });
 await tv.waitForTimeout(2500);

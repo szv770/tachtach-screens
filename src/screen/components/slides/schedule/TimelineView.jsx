@@ -1,3 +1,4 @@
+import { editRootSched, editFieldSched } from '../../../previewEdit/tags.js';
 import { fitsOnRow } from '../../../../shared/chazanView.js';
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { F, Bidi } from '../../../design/ui.jsx';
@@ -76,9 +77,9 @@ export default function TimelineView({ items, states, now, light, portrait, moti
           const ink = isNow ? 'var(--fillInk)' : isPast ? 'var(--past)' : 'var(--ink)';
           const dim = isNow ? 'color-mix(in srgb, var(--fillInk) 74%, transparent)' : isPast ? 'var(--past)' : 'var(--inkDim)';
           return (
-            <div key={s.id || i} data-row={s.id} data-state={st || 'later'} style={{ ...catVars(s, light), position: 'absolute', left: 0, right: 0, top, height: R, display: 'grid', gridTemplateColumns: `${timeW}px ${axisW}px minmax(0, 1fr)` }}>
+            <div key={s.id || i} data-row={s.id} data-state={st || 'later'} {...editRootSched(s)} style={{ ...catVars(s, light), position: 'absolute', left: 0, right: 0, top, height: R, display: 'grid', gridTemplateColumns: `${timeW}px ${axisW}px minmax(0, 1fr)` }}>
               {/* time */}
-              <div className="tt-num" data-cell="start" style={{ height: nameY * 2, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', fontSize: timeSize, fontWeight: 650, letterSpacing: '-.03em', whiteSpace: 'nowrap', color: isNext ? 'var(--accentText)' : isPast ? 'var(--past)' : 'var(--ink)' }}>
+              <div className="tt-num" data-cell="start" {...editFieldSched(s, 'time')} style={{ height: nameY * 2, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', fontSize: timeSize, fontWeight: 650, letterSpacing: '-.03em', whiteSpace: 'nowrap', color: isNext ? 'var(--accentText)' : isPast ? 'var(--past)' : 'var(--ink)' }}>
                 {hm(s.v)}<small data-ap="" style={{ fontFamily: F.en, fontSize: Math.max(16, Math.round(timeSize * 0.5)), fontWeight: 700, marginLeft: '.3em', letterSpacing: '.02em', color: isNext ? 'var(--accentText)' : isPast ? 'var(--past)' : 'var(--inkDim)' }}>{ap(s.v)}</small>
               </div>
               {/* axis segment + node */}
@@ -90,7 +91,7 @@ export default function TimelineView({ items, states, now, light, portrait, moti
               {/* block */}
               <div style={{ minWidth: 0, margin: `${Math.round(R * 0.04)}px 0 ${Math.round(R * 0.08)}px`, padding: `0 ${Math.round(R * 0.22)}px`, borderRadius: Math.round(R * 0.2), background: isNow ? 'var(--fill)' : 'transparent', color: ink, display: 'flex', flexDirection: 'column', justifyContent: 'center', boxShadow: isNow ? '0 6px 22px color-mix(in srgb, var(--fill) 30%, transparent)' : 'none' }}>
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: Math.round(nameSize * 0.5), minWidth: 0 }}>
-                  <Fit max={nameSize} min={Math.max(20, Math.round(nameSize * 0.62))} dir={s.primaryHe ? 'rtl' : 'ltr'} style={{ flex: '1 1 auto', fontFamily: s.primaryHe ? F.heD : F.enD, fontWeight: 600, lineHeight: 1.2, letterSpacing: s.primaryHe ? 0 : '-.012em', textAlign: 'left', height: Math.round(nameSize * 1.25) }}>
+                  <Fit {...editFieldSched(s, 'name')} max={nameSize} min={Math.max(20, Math.round(nameSize * 0.62))} dir={s.primaryHe ? 'rtl' : 'ltr'} style={{ flex: '1 1 auto', fontFamily: s.primaryHe ? F.heD : F.enD, fontWeight: 600, lineHeight: 1.2, letterSpacing: s.primaryHe ? 0 : '-.012em', textAlign: 'left', height: Math.round(nameSize * 1.25) }}>
                     {s.primary}
                   </Fit>
                   {s.chazan && fitsOnRow(s.primary, s.chazan, portrait) && <span data-ch="" style={{ flex: 'none', fontFamily: F.en, fontSize: Math.round(nameSize * 0.62), fontWeight: 600, color: dim, whiteSpace: 'nowrap' }}>· {s.chazan}</span>}

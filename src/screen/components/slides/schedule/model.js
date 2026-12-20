@@ -32,6 +32,7 @@ export function useScheduleItems(schedule, rowsFor, chazanNames = null, shiurTag
         const heName = String(e.nameHe || '').trim();
         const primary = en || heName;
         return {
+          eid: e.id || null, raw: { name: e.name || '', nameHe: e.nameHe || '', time: e.time || '', endTime: e.endTime || '' },
           id: e.id || `${e.time}-${en}`, en, he: heName, primary, primaryHe: isHebrew(primary) && !/[A-Za-z]/.test(primary),
           secondary: en && heName ? heName : '',
           v: first.v, end: first.end, slots: sl, split: split && split.length > 1 ? split : null,
