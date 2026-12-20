@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { colors, adminFonts } from '../styles/admin-tokens.js';
 import { canOpenSection, ROLE_LABEL } from '../../shared/permissions.js';
-import { navItems, AREAS, LOOK_GROUPS, SCREEN_GROUPS, areaOfSection, areaInfo, sectionInfo, sectionsOfArea, sectionsOfGroup, firstSectionOfArea, areasFor, sidebarSections, sidebarKeyOf } from '../nav.js';
+import { navItems, AREAS, LOOK_GROUPS, SCREEN_GROUPS, areaOfSection, areaInfo, sectionInfo, sectionsOfArea, sectionsOfGroup, firstSectionOfArea, areasFor, sidebarSections, sidebarKeyOf, everythingElseGroups } from '../nav.js';
 import Icon from './ui/Icon.jsx';
 import SegmentedControl from './ui/SegmentedControl.jsx';
-import SectionPicker from './SectionPicker.jsx';
+import SectionPicker, { PickerSheet } from './SectionPicker.jsx';
+import { simpleSections, SIMPLE_LABEL } from '../../shared/simpleMode.js';
 import ThemeSwitch from './ThemeSwitch.jsx';
 import FreezeBanner from './FreezeBanner.jsx';
 import UpdateBanner from './ops/UpdateBanner.jsx';
@@ -119,8 +120,9 @@ function PreviewDrawer({ open, onClose, children, side }) {
 }
 
 /** Title shown big at the top of a page. */
-function pageTitle(section, area, siteName) {
+function pageTitle(section, area, siteName, simpleKeys = []) {
   if (section === 'home') return siteName;
+  if (simpleKeys.includes(section)) return SIMPLE_LABEL[section] || sectionInfo(section)?.en || '';
   // Always the page's own name, the same words as the menu and the page picker (it used to say 'Screen' on all 12 Screen pages).
   return sectionInfo(section)?.en || areaInfo(area)?.en || '';
 }
@@ -129,7 +131,7 @@ const isAdminUser = (me) => !!me && me.role === 'admin';
 
 export default function AdminLayout({
   activeSection, onSectionChange, children, preview, me, siteName = 'My screen',
-  onOpenSearch, onOpenNew, onOpenPreviewTab, canPost = true, hasSavebar = false,
+  onOpenSearch, onOpenNew, onOpenPreviewTab, canPost = true, hasSavebar = false, onSetView,
 }) {
   const sysInfo = useSystemInfo(isAdminUser(me));
   const wide = useMedia('(min-width: 900px)');
@@ -140,9 +142,14 @@ export default function AdminLayout({
   const siblings = area ? sectionsOfArea(area, role) : [];
   const areas = areasFor(role);
   const lookFirst = firstSectionOfArea('look', role);
-  const title = pageTitle(activeSection, area, siteName);
+  // Simple view (presentation only): the few pages this person uses, everything else behind one entry. Their capabilities are unchanged.
+  const simple = me?.viewMode === 'simple';
+  const simpleKeys = simple ? simpleSections(me) : [];
+  const [elseOpen, setElseOpen] = useState(false);
+  const elseGroups = simple ? everythingElseGroups(role, simpleKeys) : [];
+  const title = pageTitle(activeSection, area, siteName, simpleKeys);
   // Sections that are not a tab (Look & Settings pages, account, help) get a back arrow.
-  const showBack = !wide && activeSection !== 'home' && !['screen', 'schedule', 'announce'].includes(area);
+  const showBack = !wide && activeSection !== 'home' && (simple ? !simpleKeys.includes(activeSection) : !['screen', 'schedule', 'announce'].includes(area));
   const go = (key) => { if (key) onSectionChange(key); };
   const goArea = (a) => go(firstSectionOfArea(a, role));
 
@@ -164,6 +171,10 @@ export default function AdminLayout({
   // Desktop sidebar accordion: only one area is open; it follows the page you are on.
   const [openArea, setOpenArea] = useState(sidebarKeyOf(activeSection));
   useEffect(() => { setOpenArea(sidebarKeyOf(activeSection)); }, [activeSection]);
+
+  // Simple view on a computer: 'Everything else' is a fold-out of the usual sidebar; it opens by itself when you are on a page inside it.
+  const [elseSideOpen, setElseSideOpen] = useState(false);
+  useEffect(() => { if (simple && activeSection !== 'home' && !simpleKeys.includes(activeSection)) setElseSideOpen(true); }, [simple, activeSection]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Close the drawer when the layout changes or a section changes.
   useEffect(() => { setPreviewOpen(false); }, [activeSection, wide, roomForPreview]);
@@ -189,6 +200,13 @@ export default function AdminLayout({
     />
   ) : null;
 
+  const fullViewLink = simple && onSetView ? (
+    <button type="button" data-testid="switch-full-view" onClick={() => { setElseOpen(false); onSetView('full'); }} style={{
+      minHeight: '48px', borderRadius: 'var(--r-md)', border: `1px dashed ${colors.border}`, background: 'transparent', color: colors.dim,
+      fontFamily: adminFonts.englishBody, fontSize: '14px', fontWeight: 700, cursor: 'pointer',
+    }}>Show me everything (Full view)</button>
+  ) : null;
+
   const heading = (
     <h1 data-testid="page-title" style={{
       fontFamily: 'var(--f-display)', fontWeight: 600, fontSize: wide ? '30px' : '32px', letterSpacing: '-.01em',
@@ -199,9 +217,12 @@ export default function AdminLayout({
   // ------------------------------------------------------------------ mobile
   if (!wide) {
     // Only the tabs this person can use (a 'Messages only' person sees Home, +, Announce: no blank gaps).
-    const tabs = [
-      { area: 'home' }, { area: 'screen' }, { fab: true }, { area: 'schedule' }, { area: 'announce' },
-    ].filter((t) => (t.fab ? canPost : areas.some((x) => x.key === t.area)));
+    const SIMPLE_ICON = { announcements: 'megaphone', schedule: 'calendar', images: 'image', menu: 'list', averages: 'star', 'daily-word': 'word', shiurim: 'users', chazan: 'users', occasions: 'clock', shabbos: 'star', slides: 'screen' };
+    const sTabs = simpleKeys.slice(0, 3).map((k) => ({ section: k }));
+    const tabs = (simple
+      ? [{ area: 'home' }, ...sTabs.slice(0, 2), { fab: true }, ...sTabs.slice(2), { more: true }]
+      : [{ area: 'home' }, { area: 'screen' }, { fab: true }, { area: 'schedule' }, { area: 'announce' }]
+    ).filter((t) => (t.fab ? canPost : t.area && !simple ? areas.some((x) => x.key === t.area) : true));
     return (
       <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100dvh', background: colors.bg }}>
         <div ref={headerRef} style={{
@@ -253,6 +274,21 @@ export default function AdminLayout({
                 </div>
               );
             }
+            if (t.more || t.section) {
+              const key = t.section || 'more';
+              const on = t.more ? activeSection !== 'home' && !simpleKeys.includes(activeSection) : activeSection === t.section;
+              return (
+                <button key={key} type="button" data-testid={t.more ? 'tab-more' : `tab-${key}`} aria-current={on ? 'page' : undefined}
+                  onClick={() => (t.more ? setElseOpen(true) : go(t.section))} style={{
+                    display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '3px',
+                    background: 'transparent', border: 'none', cursor: 'pointer', color: on ? colors.accent : colors.muted,
+                    fontFamily: adminFonts.englishBody, fontSize: '12px', fontWeight: 700, padding: 0, minWidth: 0,
+                  }}>
+                  <Icon name={t.more ? 'list' : SIMPLE_ICON[t.section] || 'screen'} size={24} />
+                  <span style={{ maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.more ? 'Everything else' : SIMPLE_LABEL[t.section] || sectionInfo(t.section)?.en}</span>
+                </button>
+              );
+            }
             const a = areaInfo(t.area);
             if (!areas.some((x) => x.key === a.key)) return <span key={a.key + i} />;
             const on = area === a.key;
@@ -268,6 +304,7 @@ export default function AdminLayout({
           })}
         </nav>
 
+        {simple && <PickerSheet open={elseOpen} onClose={() => setElseOpen(false)} title="Everything else" current={activeSection} groups={elseGroups} onGo={go} footer={fullViewLink} testid="everything-else-list" />}
         <PreviewDrawer open={previewOpen} onClose={() => setPreviewOpen(false)}>{previewOpen && preview}</PreviewDrawer>
       </div>
     );
@@ -295,7 +332,17 @@ export default function AdminLayout({
 
         <nav style={{ flex: 1 }}>
           <SideItem label="Home" icon="home" active={activeSection === 'home'} onClick={() => go('home')} />
-          {sidebarSections(role).map((sec) => {
+          {simple && simpleKeys.map((k) => <SideItem key={k} testid={`side-${k}`} label={SIMPLE_LABEL[k] || sectionInfo(k)?.en} active={activeSection === k} onClick={() => go(k)} />)}
+          {simple && (
+            <button type="button" aria-expanded={elseSideOpen} data-testid="side-everything-else" onClick={() => setElseSideOpen(!elseSideOpen)} style={{
+              display: 'flex', alignItems: 'center', gap: '10px', width: '100%', minHeight: '40px', padding: '0 10px', marginTop: '10px', borderRadius: 'var(--r-sm)',
+              border: 'none', background: 'transparent', cursor: 'pointer', textAlign: 'left', fontFamily: adminFonts.englishBody, fontSize: '14px', fontWeight: 800, color: colors.dim,
+            }}>
+              <span style={{ flex: 1 }}>Everything else</span>
+              <span aria-hidden="true" style={{ display: 'inline-block', color: colors.muted, transition: 'transform .2s', transform: elseSideOpen ? 'rotate(90deg)' : 'none' }}>›</span>
+            </button>
+          )}
+          {(!simple || elseSideOpen) && sidebarSections(role).map((sec) => {
             const open = openArea === sec.key;
             return (
               <div key={sec.key} style={{ marginTop: '6px' }}>
@@ -319,6 +366,12 @@ export default function AdminLayout({
         </nav>
 
         <div style={{ borderTop: `1px solid ${colors.line}`, paddingTop: '12px', display: 'grid', gap: '10px' }}>
+          {simple && onSetView && (
+            <button type="button" data-testid="switch-full-view" onClick={() => onSetView('full')} style={{
+              minHeight: '40px', borderRadius: 'var(--r-sm)', border: 'none', background: 'transparent', color: colors.dim, textAlign: 'left', padding: '0 10px',
+              fontFamily: adminFonts.englishBody, fontSize: '13px', fontWeight: 700, cursor: 'pointer',
+            }}>Show me everything (Full view)</button>
+          )}
           <ThemeSwitch fill style={{ width: '100%' }} />
           <button type="button" onClick={handleLogout} style={{
             display: 'flex', alignItems: 'center', gap: '8px', minHeight: '40px', padding: '0 10px', borderRadius: 'var(--r-sm)',
@@ -381,9 +434,9 @@ export default function AdminLayout({
   );
 }
 
-function SideItem({ label, icon, active, onClick }) {
+function SideItem({ label, icon, active, onClick, testid }) {
   return (
-    <button type="button" onClick={onClick} aria-current={active ? 'page' : undefined} style={{
+    <button type="button" data-testid={testid} onClick={onClick} aria-current={active ? 'page' : undefined} style={{
       display: 'flex', alignItems: 'center', gap: '10px', width: '100%', minHeight: '38px', padding: '0 10px', borderRadius: 'var(--r-sm)',
       border: 'none', cursor: 'pointer', textAlign: 'left', fontFamily: adminFonts.englishBody, fontSize: '14px',
       fontWeight: active ? 800 : 600, background: active ? colors.accentSoft : 'transparent', color: active ? colors.accent : colors.text,

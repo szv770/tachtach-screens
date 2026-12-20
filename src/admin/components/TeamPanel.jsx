@@ -208,6 +208,7 @@ function EditPerson({ person, isSelf, onSaved, onCancel }) {
   const [username, setUsername] = useState(person.username);
   const [email, setEmail] = useState(person.email || '');
   const [role, setRole] = useState(person.role);
+  const [view, setView] = useState(person.view || 'default'); // 'default' = Simple for most, Full for admins and Full editors
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const roleChanged = role !== person.role;
@@ -219,6 +220,7 @@ function EditPerson({ person, isSelf, onSaved, onCancel }) {
     if (username.trim() !== person.username) body.username = username.trim();
     if (email.trim().toLowerCase() !== (person.email || '')) body.email = email.trim() || null;
     if (roleChanged) body.role = role;
+    if (view !== (person.view || 'default')) body.view = view === 'default' ? null : view;
     if (!Object.keys(body).length) { onCancel(); return; }
     setBusy(true);
     setError('');
@@ -249,6 +251,13 @@ function EditPerson({ person, isSelf, onSaved, onCancel }) {
           <select value={role} onChange={(e) => setRole(e.target.value)} disabled={isSelf} style={{ ...inputStyle, ...touch, opacity: isSelf ? 0.6 : 1 }}>
             <option value="editor">Editor</option>
             <option value="admin">Admin</option>
+          </select>
+        </label>
+        <label style={label}>What they see in the menu
+          <select value={view} onChange={(e) => setView(e.target.value)} data-testid="edit-view" style={{ ...inputStyle, ...touch }}>
+            <option value="default">Automatic ({person.role === 'admin' || !person.preset || person.preset === 'full' ? 'Full' : 'Simple'} for this access level)</option>
+            <option value="simple">Simple: just the pages they use</option>
+            <option value="full">Full: every page they may open</option>
           </select>
         </label>
       </div>

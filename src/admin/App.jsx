@@ -23,6 +23,8 @@ import QuickAnnounceSheet from './components/QuickAnnounceSheet.jsx';
 import PostManageSheet from './components/announcements/PostManageSheet.jsx';
 import { POST_OPEN_EVENT, openPost as openPostPopup } from './components/announcements/postOpen.js';
 import PostSheet from './components/PostSheet.jsx';
+import AddPhotoSheet from './components/AddPhotoSheet.jsx';
+import { recommendedSize } from '../shared/screenSize.js';
 import { postStyle } from '../shared/postDefaults.js';
 import CustomDaysEditor from './components/CustomDaysEditor.jsx';
 import ThemesPage from './components/look/ThemesPage.jsx';
@@ -96,6 +98,8 @@ export default function App() {
   const [quickOpen, setQuickOpen] = useState(false);
   const [quickStart, setQuickStart] = useState(null); // a template to open straight into its fill step
   const [newOpen, setNewOpen] = useState(false);
+  const [postSeed, setPostSeed] = useState(null); // words to start the Post sheet with (Home 'Mazel tov')
+  const [photoOpen, setPhotoOpen] = useState(false); // Home 'Add a photo'
   const [postOpen, setPostOpen] = useState(false); // the one Post sheet (settings.post.style = 'sheet')
   const [changeDay, setChangeDay] = useState(null); // null | 'today' | 'tomorrow': the one-day schedule sheet (Home and Schedule)
   const [searchOpen, setSearchOpen] = useState(false);
@@ -123,12 +127,17 @@ export default function App() {
     refresh, screenCommand,
   } = useAdminState();
 
+  // Simple view / Full view for me (presentation only, saved on my own login).
+  const setMyView = (view) => apiFetch('/api/account', { method: 'PATCH', body: JSON.stringify({ view }) })
+    .then(() => { refreshMe(); notify(view === 'simple' ? 'Simple view: just what you use.' : 'Full view: everything you can open.', 'success'); })
+    .catch((e) => notify(e.message, 'error'));
   const siteName = state?.settings?.siteName || 'My screen';
   const canPost = canOpenSection(role, 'announcements');
   const myCaps = me ? (me.caps || []) : effectiveCaps({ role: 'editor' });
   // The + button, New on a computer, the home-screen shortcut and search 'Quick message': one door, or the classic cards (Look & Settings > What shows > Post button).
   const sheetStyle = postStyle(state?.settings) === 'sheet';
-  const openPost = () => { if (sheetStyle) setPostOpen(true); else setQuickOpen(true); };
+  const openPost = () => { setPostSeed(null); if (sheetStyle) setPostOpen(true); else setQuickOpen(true); };
+  const openMazelTov = () => { setPostSeed({ text: 'Mazel tov to ' }); if (sheetStyle) setPostOpen(true); else setQuickOpen(true); };
   // Home-screen icon shortcuts (public/manifest.webmanifest): /admin/?action=post | tomorrow.
   useEffect(() => {
     if (!meReady || !state) return; // wait for the settings too: the Post button style decides which door opens
@@ -239,7 +248,7 @@ export default function App() {
         return (
           <Home
             state={state} me={me} siteName={siteName}
-            onGo={setActiveSection} onQuick={openPost} onCommand={screenCommand}
+            onGo={setActiveSection} onQuick={openPost} onMazelTov={openMazelTov} onAddPhoto={() => setPhotoOpen(true)} onCommand={screenCommand}
             onEndPost={(a) => updateAnnouncement(a.id, { when: { expiresAt: new Date().toISOString() } }, 'Ended: it is off the screen')}
             onExtendPost={(a, minutes) => {
               const from = Math.max(Date.now(), a.when?.expiresAt ? Date.parse(a.when.expiresAt) : Date.now());
@@ -422,6 +431,7 @@ export default function App() {
         onSectionChange={setActiveSection}
         preview={previewSlot}
         me={me}
+        onSetView={setMyView}
         siteName={siteName}
         canPost={canPost && !tourOpen}
         onOpenSearch={() => setSearchOpen(true)}
@@ -445,6 +455,7 @@ export default function App() {
           caps={myCaps} settings={state?.settings || {}} announcements={state?.announcements || []} slides={state?.slides || []}
           cache={state?.cache || null} freeze={state?.freeze || null} meId={me?.id || null}
           fetchShabbosEnd={fetchShabbosEnd}
+          seed={postSeed}
           onClose={() => setPostOpen(false)}
           onPost={(body, opts) => postFromSheet(body, { ...opts, onEdit: can(myCaps, 'announcements.edit') ? setComposer : null })}
           onDraft={(body) => createAnnouncement(body, 'Draft saved')}
@@ -453,6 +464,8 @@ export default function App() {
           onGoHome={() => { setPostOpen(false); setActiveSection('home'); }}
         />
       )}
+      <AddPhotoSheet open={photoOpen} onClose={() => setPhotoOpen(false)} caps={myCaps}
+        rec={recommendedSize(state?.screenDisplay || null, state?.settings?.orientation)} onCreateSlide={createSlide} />
       {managePostId && (
         <PostManageSheet
           item={(state?.announcements || []).find((a) => a.id === managePostId) || null}

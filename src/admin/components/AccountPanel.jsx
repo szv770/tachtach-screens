@@ -80,6 +80,36 @@ function NameSection({ me, onChanged }) {
   );
 }
 
+/** Simple view / Full view: how much of the menu you see. Presentation only: it never changes what you are allowed to do. */
+function ViewSection({ me, onChanged }) {
+  const { busy, msg, run } = useAction();
+  const mode = me.viewMode || 'full';
+  const pick = async (view) => {
+    if (view === mode) return;
+    if (await run(() => apiFetch('/api/account', { method: 'PATCH', body: JSON.stringify({ view }) }), view === 'simple' ? 'Simple view is on.' : 'Full view is on.')) onChanged();
+  };
+  const opt = (value, title, text) => (
+    <button type="button" data-testid={`view-${value}`} aria-pressed={mode === value} disabled={busy} onClick={() => pick(value)} style={{
+      textAlign: 'left', padding: '12px 14px', minHeight: '64px', borderRadius: 'var(--r-md)', cursor: 'pointer', fontFamily: adminFonts.englishBody, color: colors.text,
+      border: `2px solid ${mode === value ? colors.accent : colors.line}`, background: mode === value ? colors.accentSoft : colors.card,
+    }}>
+      <span style={{ display: 'block', fontSize: '15px', fontWeight: 800 }}>{title}{mode === value ? ' ✓' : ''}</span>
+      <span style={{ display: 'block', fontSize: '13px', color: colors.dim, marginTop: '2px', lineHeight: 1.4 }}>{text}</span>
+    </button>
+  );
+  return (
+    <section style={card} data-testid="account-view">
+      <h3 style={h3}>How much you see</h3>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px' }}>
+        {opt('simple', 'Simple view', 'Just the pages you use. Everything else is one tap away.')}
+        {opt('full', 'Full view', 'Every page you are allowed to open, in the menu.')}
+      </div>
+      <p style={{ ...body, fontSize: '13px', marginTop: '10px' }}>This only changes the menu. What you are allowed to do stays the same.</p>
+      <Note msg={msg} />
+    </section>
+  );
+}
+
 function EmailSection({ me, onChanged }) {
   const [email, setEmail] = useState(me.email || '');
   const [current, setCurrent] = useState('');
@@ -360,6 +390,7 @@ export default function AccountPanel({ me, onChanged }) {
       <h2 style={h2}>My account</h2>
       <p style={{ ...body, marginBottom: '16px' }}>Your own login. Changes here only affect you.</p>
       <NameSection key={me.name} me={me} onChanged={onChanged} />
+      <ViewSection key={`view-${me.viewMode}`} me={me} onChanged={onChanged} />
       <EmailSection key={`email-${me.email || ""}`} me={me} onChanged={onChanged} />
       <PasswordSection me={me} onChanged={onChanged} />
       <TwoStepSection me={me} onChanged={onChanged} />

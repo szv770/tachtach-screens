@@ -46,7 +46,7 @@ function lastOwnPost(announcements, meId) {
  * `onPost(body)` -> created item | null (App shows the Undo/Edit toast); `onMore(draftItem)` opens the composer.
  */
 export default function PostSheet({
-  onClose, onPost, onDraft, onMore, onManage, onGoHome, fetchShabbosEnd, caps = [], settings = {}, announcements = [], meId = null, cache = null, freeze = null, slides = [],
+  onClose, onPost, onDraft, onMore, onManage, onGoHome, fetchShabbosEnd, caps = [], settings = {}, announcements = [], meId = null, cache = null, freeze = null, slides = [], seed = null,
 }) {
   const qt = useQuickTemplates();
   const isMobile = useIsMobile();
@@ -57,7 +57,7 @@ export default function PostSheet({
   const [now] = useState(() => new Date());
   const [shabbosEndIso, setShabbosEndIso] = useState(null);
   const initial = useMemo(() => defaultsFor(prefs, { canTakeover }), []); // eslint-disable-line react-hooks/exhaustive-deps
-  const [text, setText] = useState('');
+  const [text, setText] = useState(seed?.text || ''); // a seed (Home 'Mazel tov') starts the message for them
   const [textHe, setTextHe] = useState('');
   const [showHe, setShowHe] = useState(false);
   const [display, setDisplay] = useState(initial.display);
@@ -72,6 +72,8 @@ export default function PostSheet({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const areaRef = useRef(null);
+
+  useEffect(() => { const el = areaRef.current; if (seed?.text && el?.setSelectionRange) el.setSelectionRange(el.value.length, el.value.length); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     let alive = true;

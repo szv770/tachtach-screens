@@ -1,6 +1,7 @@
 // Admin navigation model: 5 areas, each owning some of the existing /admin/<section> URLs.
 // Pure data (no React) so the shell, Home, search and tests share it.
 import { canOpenSection } from '../shared/permissions.js';
+import { SIMPLE_LABEL } from '../shared/simpleMode.js';
 
 /** Every section that has its own URL. `area` null = reached from the header (account, help, home). */
 export const navItems = [
@@ -148,4 +149,18 @@ export function firstSectionOfArea(area, role) {
 /** Areas this role can open anything in. */
 export function areasFor(role) {
   return AREAS.filter((a) => sectionsOfArea(a.key, role).length > 0);
+}
+
+/**
+ * Simple view's 'Everything else': every page this person may open that is not already in their short menu, grouped like the full
+ * sidebar, in plain words (SIMPLE_LABEL renames e.g. Occasions -> Countdowns; ids never change). Help is added at the end.
+ */
+export function everythingElseGroups(role, shownKeys = []) {
+  const skip = new Set(['home', ...shownKeys]);
+  const plain = (it) => ({ key: it.key, en: SIMPLE_LABEL[it.key] || it.en, desc: it.desc });
+  const groups = sidebarSections(role)
+    .map((g) => ({ key: g.key, en: g.en, items: g.items.filter((it) => !skip.has(it.key)).map(plain) }))
+    .filter((g) => g.items.length);
+  groups.push({ key: 'help', en: 'Help', items: [plain(sectionInfo('help'))] });
+  return groups;
 }

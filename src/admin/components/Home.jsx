@@ -7,6 +7,7 @@ import { nextScheduleItems, awayLabel, zonedNow } from '../../shared/scheduleNex
 import { healthHeadline, ago } from '../../shared/health.js';
 import { slideLabel, announcementTitle, formatTime12 } from '../search/labels.js';
 import { opsApi } from '../api/ops.js';
+import { notify } from '../hooks/useAdminState.js';
 import usePolled from '../hooks/usePolled.js';
 import Icon from './ui/Icon.jsx';
 import StatusChip from './ops/StatusChip.jsx';
@@ -14,6 +15,7 @@ import TvStatusLine from './TvStatusLine.jsx';
 import { timesFor, groupLabel, sanitizeGroups } from '../../shared/scheduleGroups.js';
 import { RoleChip } from './AdminLayout.jsx';
 import FreezeControl from './FreezeControl.jsx';
+import HomeJobs from './HomeJobs.jsx';
 import ScreenRestartCard from './ScreenRestartCard.jsx';
 import ChazanTodayCard from './chazan/ChazanTodayCard.jsx';
 import useIsMobile from '../hooks/useIsMobile.js';
@@ -41,7 +43,7 @@ function whenLabel(at, now, tz) {
  * health, and one tile per area with a live status. Everything is capability-aware: a person only gets
  * the buttons their access includes, and View-only sees it read-only.
  */
-export default function Home({ state, me, siteName, onGo, onQuick, onNew, onCommand, onRefreshData, onChangeDay, onEndPost, onExtendPost }) {
+export default function Home({ state, me, siteName, onGo, onQuick, onMazelTov, onAddPhoto, onNew, onCommand, onRefreshData, onChangeDay, onEndPost, onExtendPost }) {
   const role = me; // the whole person: tabs come from their capabilities (permissions.js), not just admin/editor
   const caps = me ? (me.caps || []) : effectiveCaps({ role: 'editor' });
   const tz = state?.settings?.location?.timezone;
@@ -111,7 +113,7 @@ export default function Home({ state, me, siteName, onGo, onQuick, onNew, onComm
   const readOnly = !canPost && !canControl && !canSchedule;
 
   const status = {
-    screen: `${plural(info.on.length, 'slide', 'slides')} in the rotation`,
+    screen: `${plural(info.on.length, 'slide', 'slides')} in the slideshow`,
     schedule: info.next ? `Next: ${info.next.entry.name || info.next.entry.nameHe} ${info.next.isToday ? formatTime12(info.next.entry.time) : `tomorrow ${formatTime12(info.next.entry.time)}`}` : 'Nothing more scheduled',
     announce: info.live.length || info.scheduled.length
       ? `${info.live.length} live${info.scheduled.length ? ` · ${info.scheduled.length} scheduled` : ''}`
@@ -119,6 +121,13 @@ export default function Home({ state, me, siteName, onGo, onQuick, onNew, onComm
     look: `Theme: ${state?.settings?.theme || 'default'}${state?.settings?.location?.zip || state?.settings?.zipCode ? ` · ${state?.settings?.location?.zip || state?.settings?.zipCode}` : ''}`,
   };
 
+  // 'Something's wrong with the TV': take them to the restart card below (it has Reload the TV page / Restart the screen).
+  const showTvCard = () => {
+    const el = document.querySelector('[data-testid="screen-restart"]');
+    if (!el) { notify('Can’t reach the screen box right now. Try again in a minute.', 'error'); return; }
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el.animate?.([{ boxShadow: `0 0 0 3px ${colors.accent}` }, { boxShadow: '0 0 0 0 transparent' }], { duration: 1600 });
+  };
   const online = !!st?.online;
   const lastSeen = st?.lastSeenAt ? Date.now() - Date.parse(st.lastSeenAt) : null;
   // Live messages: end now, or give them one more hour, right from Home (needs 'Edit existing announcements').
@@ -151,34 +160,7 @@ export default function Home({ state, me, siteName, onGo, onQuick, onNew, onComm
       {/* Two columns on a wide screen, one on a phone. */}
       <div style={{ display: 'grid', gap: '16px', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))', alignItems: 'start', minWidth: 0 }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: '16px', minWidth: 0 }}>
-          {(canPost || canSchedule) && (
-            <section data-testid="home-do" style={{ display: 'grid', gap: '10px', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 150px), 1fr))' }}>
-              {canPost && (
-                <button type="button" onClick={onQuick} data-testid="home-post-message" style={{
-                  gridColumn: '1 / -1', display: 'flex', alignItems: 'center', gap: '14px', width: '100%', minHeight: '76px', padding: '14px 16px', borderRadius: 'var(--r-lg)', border: 'none',
-                  background: colors.accent, color: colors.accentInk, textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit',
-                }}>
-                  <span style={{ width: 44, height: 44, borderRadius: 13, background: 'rgba(255,255,255,.18)', display: 'grid', placeItems: 'center', flexShrink: 0 }}><Icon name="megaphone" size={24} /></span>
-                  <span>
-                    <span style={{ display: 'block', fontSize: '18px', fontWeight: 800 }}>Post a message</span>
-                    <span style={{ display: 'block', fontSize: '13px', opacity: 0.85, marginTop: '2px' }}>On the screen in a few taps</span>
-                  </span>
-                </button>
-              )}
-              {canSchedule && ['today', 'tomorrow'].map((when) => (
-                <button key={when} type="button" data-testid={`home-change-${when}`} onClick={() => onChangeDay?.(when)} style={{
-                  display: 'flex', alignItems: 'center', gap: '12px', minHeight: '64px', padding: '10px 14px', borderRadius: 'var(--r-lg)', textAlign: 'left',
-                  border: `1px solid ${colors.line}`, background: colors.card, boxShadow: 'var(--e1)', color: colors.text, cursor: 'pointer', fontFamily: 'inherit',
-                }}>
-                  <span style={{ width: 38, height: 38, borderRadius: 11, background: colors.sunken, color: 'var(--area-schedule)', display: 'grid', placeItems: 'center', flexShrink: 0 }}><Icon name="calendar" size={20} /></span>
-                  <span>
-                    <span style={{ display: 'block', fontSize: '16px', fontWeight: 800 }}>Change {when}</span>
-                    <span style={{ display: 'block', fontSize: '12px', color: colors.dim }}>Cancel or move a time</span>
-                  </span>
-                </button>
-              ))}
-            </section>
-          )}
+          <HomeJobs caps={caps} onPost={onQuick} onMazelTov={onMazelTov} onChangeDay={onChangeDay} onAddPhoto={onAddPhoto} onAi={() => onGo('ai')} onTvWrong={showTvCard} />
           {can(caps, 'chazan.edit') && state?.chazan && <ChazanTodayCard chazan={state.chazan} onOpen={() => onGo('chazan')} />}
           {readOnly && (
             <p data-testid="home-readonly" style={{ margin: 0, fontSize: '13px', color: colors.dim, lineHeight: 1.5 }}>You can look at everything here. To change something, ask an admin for editor access.</p>
@@ -209,7 +191,7 @@ export default function Home({ state, me, siteName, onGo, onQuick, onNew, onComm
             {canOpenSection(role, 'announcements') && (info.live.length + info.scheduled.length > 0) && (
               <Row icon="megaphone" label="All posts" testid="home-all-posts" text={`${info.live.length} live${info.scheduled.length ? ` · ${info.scheduled.length} scheduled` : ''} · see, find and manage every post`} onClick={() => onGo('announcements')} />
             )}
-            <Row icon="screen" label="Rotation" text={`${info.on.slice(0, 4).map(slideLabel).join(' · ') || 'No slides on'}${info.on.length > 4 ? ` +${info.on.length - 4} more` : ''}${totalSec ? ` · about ${Math.round(totalSec / 60)} min per round` : ''}`} onClick={() => onGo('slides')} last />
+            <Row icon="screen" label="Slideshow" text={`${info.on.slice(0, 4).map(slideLabel).join(' · ') || 'No slides on'}${info.on.length > 4 ? ` +${info.on.length - 4} more` : ''}${totalSec ? ` · about ${Math.round(totalSec / 60)} min per round` : ''}`} onClick={() => onGo('slides')} last />
           </section>
 
           {canControl && st && (
@@ -272,7 +254,7 @@ export default function Home({ state, me, siteName, onGo, onQuick, onNew, onComm
         </div>
       </div>
 
-      {!isMobile && <div style={{ display: 'grid', gap: '12px', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 160px), 1fr))', minWidth: 0 }}>
+      {!isMobile && me?.viewMode !== 'simple' && <div style={{ display: 'grid', gap: '12px', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 160px), 1fr))', minWidth: 0 }}>
         {AREAS.filter((a) => a.key !== 'home' && sectionsOfArea(a.key, role).length).map((a) => (
           <Tile key={a.key} testid={`tile-${a.key}`} icon={a.icon} color={a.color} title={a.en} text={status[a.key]} onClick={() => onGo(firstSectionOfArea(a.key, role))} />
         ))}
