@@ -17,7 +17,7 @@ import Sheet from './ui/Sheet.jsx';
 import LetterEditor from './letters/LetterEditor.jsx';
 import { useSnackbar, useCopy } from './schedule/scheduleShared.jsx';
 import useIsMobile from '../hooks/useIsMobile.js';
-import { pickDailyStory, normalizeStory, upcomingStories, archiveRows, pinStory, DAILY_LETTER_PROMPT, LIMITS } from '../../shared/dailyStories.js';
+import { pickDailyLetter, normalizeStory, upcomingLetters, archiveRows, pinStory, DAILY_LETTER_PROMPT, LIMITS } from '../../shared/dailyStories.js';
 import { NEW_LETTER_LOOK } from '../../shared/letterhead.js';
 import { parseLetter } from '../../shared/letterParse.js';
 import { toISODate } from '../../shared/scheduleResolution.js';
@@ -57,7 +57,7 @@ function LetterForm({ initial, settings, onSave, onCancel, busy }) {
         </div>
       </div>
       <LetterEditor value={s} onChange={(n) => setS((p) => ({ ...p, ...n }))} settings={settings} />
-      <label style={{ ...label, margin: '10px 0', maxWidth: '260px' }}>Show on this date (optional: leave empty and the system picks the day)
+      <label style={{ ...label, margin: '10px 0', maxWidth: '260px' }}>Show on this date (optional: leave empty and it shows once, on the next free day)
         <input type="date" value={s.showOn} onChange={(e) => setS((p) => ({ ...p, showOn: e.target.value }))} style={inputStyle} />
       </label>
       <div style={{ ...small, color: body.length > LIMITS.letterBody ? colors.danger : colors.dim, textAlign: 'right' }}>{body.length.toLocaleString()} / {LIMITS.letterBody.toLocaleString()} characters</div>
@@ -100,8 +100,8 @@ export default function DailyLetterPanel({ settings = {}, slides = [], onUpdateS
   };
 
   const letters = file?.stories || [];
-  const today = useMemo(() => pickDailyStory(file, todayStr), [file, todayStr]);
-  const upcoming = useMemo(() => (file ? upcomingStories(file, todayStr, 28) : []), [file, todayStr]);
+  const today = useMemo(() => pickDailyLetter(file, todayStr), [file, todayStr]);
+  const upcoming = useMemo(() => (file ? upcomingLetters(file, todayStr, 28) : []), [file, todayStr]);
   const archive = useMemo(() => (file ? archiveRows(file) : []), [file]);
   const slide = slides.find((x) => x.type === 'DAILY_LETTER');
   const prompt = DAILY_LETTER_PROMPT.replace('{N}', String(promptN)).replace('{EXISTING}', letters.map((x) => x.title).filter(Boolean).join('; ') || 'none yet');
@@ -125,18 +125,20 @@ export default function DailyLetterPanel({ settings = {}, slides = [], onUpdateS
   if (!file) return <div style={small}>Loading…</div>;
 
   const row = { display: 'flex', alignItems: 'center', gap: '12px', padding: '10px 0', borderTop: `1px solid ${colors.muted}`, flexWrap: isMobile ? 'wrap' : 'nowrap' };
-  const summary = (s, extra) => (
+  const summary = (s, extra) => (!s ? (
+    <div style={{ flex: 1, minWidth: '170px', ...small }}>No letter: the Daily Letter slide skips this day.</div>
+  ) : (
     <div style={{ flex: 1, minWidth: '170px' }}>
       <div style={{ ...small, color: colors.text, fontSize: '14px', fontWeight: 600 }}>{s?.title || 'Untitled letter'}{extra}</div>
       <div style={{ ...small, marginTop: '2px' }}>{preview(s?.text, 110)}</div>
     </div>
-  );
+  ));
   const enabledCount = letters.filter((x) => x.enabled !== false).length;
 
   return (
     <div>
       <h2 style={{ fontFamily: adminFonts.englishBody, fontSize: '24px', fontWeight: 600, color: colors.gold, margin: '0 0 6px' }}>Daily Letter</h2>
-      <p style={{ ...small, margin: '0 0 12px' }}>A letter of the Rebbe, typed out on a sheet of letterhead, one a day. Add them any time, set a date for any letter to plan weeks ahead, or leave it and the system picks a day. {enabledCount} on the list.</p>
+      <p style={{ ...small, margin: '0 0 12px' }}>A letter of the Rebbe, typed out on a sheet of letterhead, one a day. Add them any time, set a date and it shows on that day only, or leave the date empty and it shows once, on the next free day. A letter never comes back by itself; on a day with no letter the slide is skipped. {enabledCount} on the list.</p>
 
       <div style={{ ...card, display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
         <div style={{ flex: 1, minWidth: '220px' }}>
@@ -227,7 +229,7 @@ export default function DailyLetterPanel({ settings = {}, slides = [], onUpdateS
           {archive.map((r) => (
             <div key={r.date} style={row}>
               <div style={{ width: '92px', ...small }}>{dayName(r.date, { month: 'short', day: 'numeric' })}</div>
-              {summary(r.story)}
+              {summary(r.story || r.entry)}
               {r.live && (showAgain?.id === r.live.id
                 ? <span style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
                   <input type="date" value={showAgain.date || ''} min={todayStr} onChange={(e) => setShowAgain({ ...showAgain, date: e.target.value })} style={{ ...inputStyle, width: 'auto' }} />

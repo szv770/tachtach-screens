@@ -163,7 +163,13 @@ export function normalizeDailyStoriesFile(file, seed = [], pool = 'story') {
  */
 export function lettersForKiosk(file, keep = 3) {
   const k = forKiosk(file, keep);
-  return { ...k, stories: (k.stories || []).filter((s) => s.enabled !== false) };
+  const stories = (k.stories || []).filter((s) => s.enabled !== false);
+  // The kiosk gets only a few days of history, so it is also told when each letter on the list FIRST showed
+  // (owner 2026-12-20: a letter shows once, never again), to pick the same letter the server records.
+  const ids = new Set(stories.map((s) => s.id));
+  const shown = {};
+  for (const [d, rec] of Object.entries(file?.history || {})) if (rec && ids.has(rec.id) && (!shown[rec.id] || d < shown[rec.id])) shown[rec.id] = d;
+  return { ...k, stories, shown };
 }
 
 /** The most the letter list may weigh as JSON (the server refuses a save or import that would pass it; the parser takes 1 MB). */
@@ -231,7 +237,7 @@ export function pickDailyStory(file, iso) {
 }
 
 /** Record today's story in history the first time the day is seen; a pin whose day has come is cleared. */
-export function recordShownStory(file, iso) {
+export function recordShownStory(file, iso, pick = pickFromRotation) {
   if (!ISO.test(String(iso || ''))) return { file, changed: false };
   let changed = false;
   let stories = file.stories;
@@ -241,7 +247,7 @@ export function recordShownStory(file, iso) {
   if (pinnedNow && history[iso]?.id !== pinnedNow.id) {
     history[iso] = { ...snapshotOf(pinnedNow), manual: true }; changed = true;
   } else if (!history[iso]) {
-    const s = pickFromRotation(file, iso);
+    const s = pick(file, iso);
     if (s) { history[iso] = snapshotOf(s); changed = true; }
   }
   if (stories.some((s) => s.showOn && s.showOn <= iso)) {
@@ -262,7 +268,7 @@ export const STORY_ADAPTER = Object.freeze({
 /** The Daily Letter list's adapter: every entry is forced to be a letter, and the cap is the letter cap (not the story one). */
 export const LETTER_ADAPTER = Object.freeze({
   listKey: 'stories', itemKey: 'story', normalize: (raw) => normalizeStory(raw && typeof raw === 'object' ? { ...raw, kind: 'letter' } : raw),
-  snapshotOf, pickFromRotation, cap: LIMITS.letters,
+  snapshotOf, pickFromRotation: (file, iso) => pickLetterFromRotation(file, iso), cap: LIMITS.letters,
 });
 
 /** Change today's story (or letter, with `adapter: LETTER_ADAPTER` in opts): op = 'pick' | 'random' | 'oneoff' | 'hide' | 'automatic' (see dailyToday.js). */
@@ -348,4 +354,56 @@ export function readingSeconds(story, speed = 'normal') {
   const k = wpmFor(speed, 'en') / wpmFor('normal', 'en');
   const words = (t, wpm) => (String(t || '').trim() ? String(t).trim().split(/\s+/).length * (60 / (wpm * k)) : 0);
   return Math.round(Math.min(90, 4 + words(story?.text, 140) + words(story?.textHe, 110) * 0.5));
+}
+
+// ── Daily Letter: only on its day, and each undated letter once (owner 2026-12-20) ────────────────────────────
+
+/** Has this letter already shown on a day before `iso`? (history, plus the kiosk's `shown` map) */
+function letterShownBefore(file, id, iso) {
+  const first = file?.shown?.[id];
+  if (first && first < iso) return true;
+  for (const [d, rec] of Object.entries(file?.history || {})) if (d < iso && rec?.id === id) return true;
+  return false;
+}
+
+/**
+ * The letter for a day that has no record yet. A letter planned for a date shows ONLY on that date; a letter with
+ * no date shows once (the first open day after it is added, in list order or shuffled) and never again. No letter
+ * for the day = null, and the Daily Letter slide leaves the rotation.
+ */
+export function pickLetterFromRotation(file, iso) {
+  const all = (file?.stories || []).filter((s) => s && s.enabled !== false);
+  if (!all.length || !ISO.test(String(iso || ''))) return null;
+  const pinned = all.find((s) => s.showOn === iso);
+  if (pinned) return pinned;
+  const pool = all.filter((s) => !s.showOn && !letterShownBefore(file, s.id, iso));
+  if (!pool.length) return null;
+  if (file?.order === 'sequential') return pool[0];
+  const n = pool.length;
+  return pool[((dayNumber(iso) % n) + n) % n];
+}
+
+/** Today's letter, or null: a day already recorded keeps what was shown. */
+export function pickDailyLetter(file, iso) {
+  if (!ISO.test(String(iso || ''))) return null;
+  const rec = file?.history?.[iso];
+  if (rec) return (file.stories || []).find((s) => s.id === rec.id) || { ...rec, enabled: true, tags: [] };
+  return pickLetterFromRotation(file, iso);
+}
+
+/** Record today's letter in history (letters' rules). */
+export function recordShownLetter(file, iso) {
+  return recordShownStory(file, iso, pickLetterFromRotation);
+}
+
+/** The next `days` days for the letter list: each future day assumes the days before it showed what they will. */
+export function upcomingLetters(file, startISO, days = 28) {
+  let sim = file;
+  return Array.from({ length: days }, (_, i) => {
+    const date = addDaysISO(startISO, i);
+    const story = pickDailyLetter(sim, date);
+    const locked = !!file?.history?.[date];
+    if (story && !sim?.history?.[date]) sim = { ...sim, history: { ...(sim.history || {}), [date]: { id: story.id } } };
+    return { date, story, pinned: !!(story && story.showOn === date), locked };
+  });
 }

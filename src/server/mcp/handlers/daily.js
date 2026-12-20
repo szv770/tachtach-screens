@@ -4,13 +4,13 @@
  * 30,000-character letter limit, duplicates, caps all live in src/shared/daily*.js and the routes.
  */
 import { apiOk, ToolError, clip, result } from './common.js';
-import { parseStoriesText, pickDailyStory, DAILY_STORY_PROMPT, DAILY_LETTER_PROMPT, LIMITS as STORY_LIMITS } from '../../../shared/dailyStories.js';
+import { parseStoriesText, pickDailyStory, pickDailyLetter, DAILY_STORY_PROMPT, DAILY_LETTER_PROMPT, LIMITS as STORY_LIMITS } from '../../../shared/dailyStories.js';
 import { parseWordsText, pickDailyWord, DAILY_WORD_PROMPT, LIMITS as WORD_LIMITS } from '../../../shared/dailyWords.js';
 
 const KINDS = {
   story: { path: '/api/daily-stories', listKey: 'stories', noun: 'Daily Story', parse: (t) => parseStoriesText(t, 'story'), pick: pickDailyStory, listOf: (r) => r.stories, title: (e) => e.title || e.titleHe || clip(e.text, 40) || '(no title)' },
   word: { path: '/api/daily-words', listKey: 'words', noun: 'Daily Word', parse: (t) => { const r = parseWordsText(t); return { stories: r.words, errors: r.errors }; }, pick: pickDailyWord, listOf: (r) => r.words, title: (e) => e.word || e.transliteration || '(no word)' },
-  letter: { path: '/api/daily-letters', listKey: 'stories', noun: 'Daily Letter', parse: (t) => parseStoriesText(t, 'letter'), pick: pickDailyStory, listOf: (r) => r.stories, title: (e) => e.title || e.letter?.salutation || '(untitled letter)' },
+  letter: { path: '/api/daily-letters', listKey: 'stories', noun: 'Daily Letter', parse: (t) => parseStoriesText(t, 'letter'), pick: pickDailyLetter, listOf: (r) => r.stories, title: (e) => e.title || e.letter?.salutation || '(untitled letter)' },
 };
 const kindOf = (k) => KINDS[k] || (() => { throw new ToolError('kind must be story, word or letter.'); })();
 const q = (s) => `“${clip(s, 80)}”`;

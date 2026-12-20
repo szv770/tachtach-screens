@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import AnnouncementSlide from './AnnouncementSlide.jsx';
-import { pickDailyStory } from '../../../shared/dailyStories.js';
+import { pickDailyLetter } from '../../../shared/dailyStories.js';
 import { letterEntryItem } from '../../../shared/letterhead.js';
 
 /**
@@ -11,7 +11,7 @@ import { letterEntryItem } from '../../../shared/letterhead.js';
  * type and read (a number is a minimum). A long letter shows its next lines on a new page; it is never cut.
  */
 export default function DailyLetterSlide({ dailyLetters, dateISO, onRequestDuration, slide }) {
-  const entry = pickDailyStory(dailyLetters, dateISO);
+  const entry = pickDailyLetter(dailyLetters, dateISO);
   const base = Number(slide?.duration) || 0;
   const item = useMemo(() => (entry ? letterEntryItem(entry, base) : null), [entry, base]);
   if (!item) return null;

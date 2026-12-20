@@ -8,7 +8,7 @@
 import express, { Router } from 'express';
 import { readJSON, writeJSON } from '../storage.js';
 import { broadcast } from '../sse.js';
-import { normalizeDailyStoriesFile, normalizeStories, parseStoriesText, recordShownStory, changeTodaysStory, syncTodaysStory, lettersForKiosk, LETTER_FILE_MAX_BYTES, LETTER_ADAPTER, LIMITS } from '../../shared/dailyStories.js';
+import { normalizeDailyStoriesFile, normalizeStories, parseStoriesText, recordShownLetter, changeTodaysStory, syncTodaysStory, lettersForKiosk, LETTER_FILE_MAX_BYTES, LETTER_ADAPTER, LIMITS } from '../../shared/dailyStories.js';
 import { FILE as STORIES_FILE } from './daily-stories.js';
 import { randomFrom } from '../../shared/dailyToday.js';
 import { todayISO } from './daily-words.js';
@@ -42,7 +42,7 @@ async function save(file) {
 export async function recordTodaysLetter() {
   return withLock(async () => {
     const cur = await readDailyLetters();
-    const { file, changed } = recordShownStory(cur, await todayISO());
+    const { file, changed } = recordShownLetter(cur, await todayISO());
     if (changed) await save(file);
     return changed;
   });
@@ -90,7 +90,7 @@ router.put('/daily-letters', async (req, res) => {
     const { stories, errors } = normalizeStories(body.stories, 'letter');
     if (errors.length) return res.status(400).json({ error: `Letter ${errors[0].index + 1}: ${errors[0].error}`, errors });
     const today = await todayISO();
-    res.json({ ...(await withLock(async () => save(recordShownStory(syncTodaysStory({ order: body.order, stories, history: (await readDailyLetters()).history }, today), today).file))), today });
+    res.json({ ...(await withLock(async () => save(recordShownLetter(syncTodaysStory({ order: body.order, stories, history: (await readDailyLetters()).history }, today), today).file))), today });
   } catch (e) { if (e instanceof TooBig) return res.status(400).json({ error: e.message }); res.status(500).json({ error: 'Failed to save the letter list.' }); }
 });
 

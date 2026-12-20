@@ -10,7 +10,7 @@ import { useClock } from './hooks/useClock.js';
 import { useSlideRotation } from './hooks/useSlideRotation.js';
 import { useAnnouncements } from './hooks/useAnnouncements.js';
 import Layout from './components/Layout.jsx';
-import { pickDailyStory } from '../shared/dailyStories.js';
+import { pickDailyStory, pickDailyLetter } from '../shared/dailyStories.js';
 import { menuVisible } from '../shared/menu.js';
 import { board as averagesBoard } from '../shared/averages.js';
 import { shiurimVisible, guestsActive, scheduleTagMap } from '../shared/shiurim.js';
@@ -174,7 +174,7 @@ function AppContent() {
   // Daily Story: out of the rotation when every story is hidden.
   const hasStory = React.useMemo(() => !!pickDailyStory(state?.dailyStories, scheduleDateISO), [state?.dailyStories, scheduleDateISO]);
   // Daily Letter: likewise, only on a day that has a letter.
-  const hasLetter = React.useMemo(() => !!pickDailyStory(state?.dailyLetters, scheduleDateISO), [state?.dailyLetters, scheduleDateISO]);
+  const hasLetter = React.useMemo(() => !!pickDailyLetter(state?.dailyLetters, scheduleDateISO), [state?.dailyLetters, scheduleDateISO]);
   // Menu (src/shared/menu.js): in the rotation only when there is a menu to show AND it is inside the admin's schedule
   // window ('always', around the meals, or fixed hours). Re-checked each minute; the admin preview's ?previewAt= moves it.
   const menuTz = state?.settings?.location?.timezone;
