@@ -14,9 +14,10 @@ import * as read from './handlers/read.js';
 import { postMessage, editPost, setPostState, deletePost } from './handlers/posts.js';
 import { scheduleReplaceWeek, scheduleSetDays, scheduleClearDay, scheduleChangeDay, scheduleChangeWeek } from './handlers/schedule.js';
 import { screenControl, freezeScreen, resumeScreen } from './handlers/screen.js';
-import { setSlideEnabled, reorderSlides, setSlideDuration, undoChange } from './handlers/slides.js';
+import { setSlideEnabled, reorderSlides, setSlideDuration, setSlideFullscreen, undoChange } from './handlers/slides.js';
 import { listDaily, addDaily, removeDaily, setDailyToday } from './handlers/daily.js';
 import { updateLook } from './handlers/look.js';
+import { addPicture } from './handlers/pictures.js';
 
 const READS = {
   get_capabilities: read.getCapabilities,
@@ -47,6 +48,8 @@ export const CHANGES = {
   set_slide_enabled: setSlideEnabled,
   reorder_slides: reorderSlides,
   set_slide_duration: setSlideDuration,
+  set_slide_fullscreen: setSlideFullscreen,
+  add_picture: addPicture,
   add_daily_content: addDaily,
   remove_daily_content: removeDaily,
   set_daily_today: setDailyToday,
