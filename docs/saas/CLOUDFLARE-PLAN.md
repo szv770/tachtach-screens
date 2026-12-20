@@ -104,9 +104,32 @@ the headless browser for PDF slides / Chabad.org pages behind a challenge / long
 | CF6 | Android wrapper app for Google TV / Fire TV (store or sideload) | Starts on boot, recovers from hangs on its own |
 | CF7 | Move hot paths into Workers (device API, state reads) as cost/speed needs | Optional |
 
-## Open questions
+## Owner answers (2026-12-20, second round)
 
-1. Domain name for the service (e.g. `tachtach.app`) and whether schools get `<name>.tachtach.app`.
-2. Free for friends, or a monthly price per school (decides whether billing is ever built).
-3. Do any schools refuse names in the cloud even encrypted? (Then a Pi-only "names on site" option comes back.)
-4. Who may see a school's data for support (CLOUD-PLAN D8 "support visits") — confirm it is still wanted.
+| # | Answer | What it means |
+|---|---|---|
+| C6 | **Domain later; test first.** | CF0-CF3 run on Cloudflare's free test address (`*.workers.dev`) and a test-only zone; buy the real domain before the first outside school (CF5). Nothing may hard-code the domain (FIT-RULES: no hard-coded site values). |
+| C7 | **Charge, with cheaper deals for some.** | A plan per school with a price set per school by the owner (discount = a lower price on that school, no coupon system). Billing (e.g. Stripe) is a later phase; until then the owner invoices by hand and the dashboard shows each school's plan and paid-until date. |
+| C8 | **Names are optional.** Most will accept encrypted cloud storage; a school that does not simply does not enter names (birthdays / roster / chazan slides stay off). | No local "names box" is built. Onboarding says plainly what is stored and how. |
+| C9 | **Support access: yes, for now** (open any school's admin, every visit logged where the school can see it). Later maybe only with a code the school gives. | Build CLOUD-PLAN D8 support visits; design it so a per-school "needs our code" switch can be added without a rewrite. |
+
+## Why a $25 stick needs care (and what we do about it)
+
+A stick plays Netflix easily because video is decoded by a **dedicated video chip**: the main processor barely works.
+Our screen is not a video. It is a **live web page** the stick's browser draws itself every frame: Hebrew and English
+text laid out and fitted, a ticking clock, slide transitions, photos scaled, letters typed out. That work runs on the
+stick's main processor and graphics, which are roughly 3x slower than a Pi 5's, with half the memory or less.
+It will very likely run fine at **1080p with calm motion**; the heavy parts are 4K, many moving layers at once, and big
+photos scaled on the device.
+
+What we do:
+1. **Do the heavy work in the cloud, once.** Photos are resized for each screen size in the cloud (R2), fonts are
+   trimmed, takeover/countdown art can be pre-made as images or short looping videos (which the video chip plays for
+   free), schedules and zmanim arrive already computed. The stick only shows them.
+2. **Light mode** per device (1080p, fewer simultaneous animations), picked automatically from a quick speed test on
+   pairing, changeable in admin.
+3. **Measure first** (CF0): run today's screen on the two test sticks and fix what stutters before promising sticks.
+
+Not chosen: rendering the whole screen in the cloud and streaming it to the TV as live video. It would run on any TV,
+but it needs a browser running 24/7 per screen in the cloud (real money per screen per month), and the TV goes blank
+whenever the internet drops (no offline copy). Kept as a last resort for very weak TVs only.
