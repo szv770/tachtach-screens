@@ -120,8 +120,8 @@ export function UpNextCard({ item, align = 'left' }) {
 }
 
 /**
- * "Now in session: Night Seder · ends 9:45 AM" (attention stage 3). A quiet raised card with an
- * accent bar (the up-next card is the loud accent-filled one); static, no animation.
+ * "Now in session: Night Seder · ends 9:45 AM" (attention stage 3). A quiet raised card, no side bar (owner
+ * 2026-12-20: a thick side border looks machine-made); the up-next card is the loud accent-filled one. Static.
  */
 export function SessionBadge({ item, align = 'left' }) {
   if (!item) return null;
@@ -133,7 +133,6 @@ export function SessionBadge({ item, align = 'left' }) {
     <div data-stage="session" style={{
       background: 'var(--raised)', borderRadius: 22, width: '100%', marginBottom: 14, flex: 'none', boxSizing: 'border-box',
       padding: '14px 22px 16px', textAlign: align,
-      [right ? 'borderRight' : 'borderLeft']: '8px solid var(--accent)',
     }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, justifyContent: right ? 'flex-end' : 'flex-start', color: 'var(--accent)' }}>
         <span style={{ fontFamily: F.en, fontSize: 19, fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase' }}>{kicker.en}</span>
@@ -170,7 +169,7 @@ export function FastCard({ fast, align = 'left' }) {
   return (
     <div data-rail-fast={fast.id} style={{
       background: 'var(--raised)', borderRadius: 22, width: '100%', marginBottom: 14, flex: 'none', boxSizing: 'border-box',
-      padding: '14px 22px 16px', textAlign: align, [right ? 'borderRight' : 'borderLeft']: '8px solid var(--accent)',
+      padding: '14px 22px 16px', textAlign: align,
     }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, justifyContent: right ? 'flex-end' : 'flex-start', color: 'var(--accent)', flexWrap: 'wrap' }}>
         <span style={{ fontFamily: F.en, fontSize: 19, fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase' }}>{k.en}</span>
