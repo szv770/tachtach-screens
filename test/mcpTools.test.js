@@ -96,7 +96,8 @@ test('get_capabilities tells each person the truth about what they can do, and w
   assert.match(area(full_, 'roster').reason, /names/i);
   assert.equal(area(full_, 'team').status, 'not-possible');
   assert.equal(area(full_, 'averages').status, 'not-possible');
-  assert.equal(area(full_, 'images').status, 'not-yet');
+  assert.equal(area(full_, 'images').status, 'available');
+  assert.ok(area(full_, 'images').can.some((c) => c.tool === 'add_picture'));
   const msg = (await call(msgClient, 'get_capabilities')).json;
   assert.equal(area(msg, 'announcements').status, 'available');
   assert.equal(area(msg, 'schedule').status, 'available', 'it can still READ the schedule');

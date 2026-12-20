@@ -13,7 +13,7 @@ import { internalHeaders } from '../middleware.js';
  * @returns {(method: string, path: string, body?: any) => Promise<{ status: number, body: any, text: string }>}
  */
 export function createExecutor({ port, key, clientIp = '' }) {
-  return function callApi(method, path, body) {
+  function callApi(method, path, body) {
     return new Promise((resolve, reject) => {
       const data = body === undefined ? '' : JSON.stringify(body);
       const headers = { host: `127.0.0.1:${port}`, authorization: `Bearer ${key}`, ...internalHeaders() };
@@ -33,5 +33,30 @@ export function createExecutor({ port, key, clientIp = '' }) {
       req.on('error', reject);
       req.end(data);
     });
+  }
+
+  /** One file as multipart/form-data to the screen's own upload route (the same route the admin's Media page uses). */
+  callApi.upload = function upload(path, { field = 'media', filename, contentType, buffer }) {
+    return new Promise((resolve, reject) => {
+      const boundary = `----ttk${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`;
+      const head = Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${field}"; filename="${String(filename).replace(/[^\w.-]/g, '_')}"\r\nContent-Type: ${contentType}\r\n\r\n`);
+      const data = Buffer.concat([head, buffer, Buffer.from(`\r\n--${boundary}--\r\n`)]);
+      const headers = { host: `127.0.0.1:${port}`, authorization: `Bearer ${key}`, ...internalHeaders(), 'content-type': `multipart/form-data; boundary=${boundary}`, 'content-length': data.length };
+      if (clientIp) headers['x-forwarded-for'] = clientIp;
+      const req = http.request({ host: '127.0.0.1', port, path, method: 'POST', headers }, (res) => {
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => {
+          const text = Buffer.concat(chunks).toString('utf8');
+          let json = null;
+          try { json = JSON.parse(text); } catch { /* not JSON */ }
+          resolve({ status: res.statusCode, body: json, text });
+        });
+      });
+      req.setTimeout(90_000, () => req.destroy(new Error('The screen took too long to answer.')));
+      req.on('error', reject);
+      req.end(data);
+    });
   };
+  return callApi;
 }

@@ -72,6 +72,27 @@ export const setSlideDuration = {
   },
 };
 
+async function planFullscreen(ctx, { id, fullscreen }) {
+  const { slide } = await load(ctx, id);
+  if (slide.type === 'ANNOUNCEMENT') return { ok: false, warnings: [], sentence: '', errors: ['That slide is a posted message. Make it use the whole screen with edit_post (changes.look.fullscreen: true), or make the message a full-screen takeover (changes.display: "takeover").'] };
+  const now = slide.fullscreen === true;
+  return {
+    ok: true, errors: [],
+    warnings: now === fullscreen ? [`It already ${fullscreen ? 'uses' : 'does not use'} the whole screen; nothing will change.`] : [],
+    sentence: `${nameOf(slide)} ${fullscreen ? 'will use the WHOLE screen while it shows (the clock and date side column is hidden). The other slides keep their side column and the rotation keeps going' : 'will show with the usual side column again'}.`,
+  };
+}
+export const setSlideFullscreen = {
+  plan: planFullscreen,
+  async apply(ctx, args) {
+    const plan = await planFullscreen(ctx, args);
+    if (!plan.ok) throw new ToolError(plan.errors.join(' '));
+    const { list } = await load(ctx, args.id);
+    await apiOk(ctx, 'PUT', '/api/slides', list.map((s) => (s.id === args.id ? { ...s, fullscreen: args.fullscreen } : s)));
+    return result({ done: true, what: plan.sentence, undo: 'To go back: read_history, then undo_change.' });
+  },
+};
+
 // ── undo ────────────────────────────────────────────────────────────────────
 
 async function rowFor(ctx, undoId) {

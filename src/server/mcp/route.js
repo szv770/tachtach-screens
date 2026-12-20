@@ -9,7 +9,7 @@
  *   3. Only POST (there is nothing to stream): anything else is 405. A browser's OPTIONS check is answered (CORS, no cookies involved).
  *   4. Not on a TLS port (the tool layer talks to this server over plain loopback HTTP).
  *   5. Per-key request limit (looking things up is free of the CHANGE limit, but not unlimited).
- * Only after that is the body read (256 kB), so nobody unauthenticated can make the server buffer it.
+ * Only after that is the body read (256 kB normally, up to 11 MB so add_picture can carry a small picture), so nobody unauthenticated can make the server buffer it.
  * The key's person and ceiling come from middleware.js userForApiKey: the same rules as the REST chain.
  */
 import express from 'express';
@@ -59,12 +59,14 @@ export function createMcpRouter({ dispatch = createDispatcher() } = {}) {
     }
   });
 
-  router.use(express.json({ limit: '256kb' }));
+  router.use(express.json({ limit: '11mb' }));
 
   router.post('/', async (req, res) => {
     const { secret, user, access } = req.mcp;
+    const execApi = createExecutor({ port: req.socket.localPort, key: secret, clientIp: req.ip });
     const ctx = {
-      api: createExecutor({ port: req.socket.localPort, key: secret, clientIp: req.ip }),
+      api: execApi,
+      upload: execApi.upload,
       user,
       caps: effectiveCaps(user),
       mode: user.ai.mode,

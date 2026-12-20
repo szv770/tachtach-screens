@@ -34,6 +34,14 @@ export const DISPLAY_INFO = Object.freeze({
   takeover: { label: 'Full-screen takeover', what: 'Fills the WHOLE screen and pauses the slides until it ends.', pausesRotation: true, bestFor: 'Urgent or special moments only: a drill, an emergency, a big simcha.' },
 });
 
+/** What "full screen" can mean, so an AI never says it cannot when it can (and says exactly why when it cannot). */
+export const FULL_SCREEN_WORDS = Object.freeze([
+  'A message that covers the WHOLE screen and pauses everything ("full screen" in the admin, "takeover" in the tools): post_message with post.display "takeover" (needs the "Use full-screen takeovers" access).',
+  'A message or slide that hides the clock/date side column but still takes its turn: post.look.fullscreen true (post_message / edit_post), or set_slide_fullscreen for any other slide.',
+  'A blank or notice over the whole TV for a set time: freeze_screen.',
+]);
+export const TAKEOVER_BLOCKED = 'This connection cannot post full-screen takeovers: the person who made it does not have the "Use full-screen takeovers" access (the Messages-only and Messages-and-schedule access levels leave it out on purpose). A banner, a message slide or a message with the side column hidden (look.fullscreen) are still possible. An admin can give that person the access in Team.';
+
 const ASK = {
   announcements: [
     'What should it say? English, Hebrew, or both?',
@@ -108,7 +116,7 @@ function announcementsOptions(ctx) {
       },
       fineTuning: {
         fit: 'post.look.fit: "auto" (text sized to fit, the default) or "fixed" with post.look.maxFontPx (12-400) as the biggest size.',
-        fullscreen: 'post.look.fullscreen: true hides the side column so the post uses the whole screen (side notes and plain takeovers).',
+        fullscreen: 'post.look.fullscreen: true hides the clock/date side column so a message SLIDE or side note uses the whole screen. It still takes its turn and pauses nothing. That is different from display "takeover" (what the admin calls "Full screen"), which covers everything and pauses the slides.',
         sideNoteIcon: 'post.note.icon: a small icon name for a side note.',
         takeTurns: `post.takeover.group: "${TAKEOVER_TURNS_GROUP}" lets takeovers take turns full screen, each for post.takeover.rotateSec seconds (3-300).`,
         target: 'post.content.target / targetHe: a small "for whom" line.',
@@ -124,6 +132,8 @@ function announcementsOptions(ctx) {
     },
     limits: { textCharacters: 4000, listItems: 8, slideSeconds: `${SECONDS_MIN}-${SECONDS_MAX} (0 = automatic)`, endsInHours: `0-${END_HOURS_MAX}` },
     youCanTakeover: canTakeover,
+    ...(canTakeover ? {} : { takeoverNotAllowed: TAKEOVER_BLOCKED }),
+    fullScreenWords: FULL_SCREEN_WORDS,
     questionsToAsk: ASK.announcements,
     rules: [
       'A banner never pauses the rotation; a takeover always does. That is how the screen is meant to work.',
@@ -177,9 +187,27 @@ function slidesOptions() {
   return {
     area: 'slides',
     summary: 'The rotation is the list of slides the TV plays one after another. You can switch a slide on or off, move it, and set how long it stays.',
-    choices: { operations: ['set_slide_enabled', 'reorder_slides', 'set_slide_duration'], seconds: `${SECONDS_MIN}-${SECONDS_MAX}; 0 = automatic for slides that allow it`, positions: '1 = first' },
+    choices: { operations: ['set_slide_enabled', 'reorder_slides', 'set_slide_duration', 'set_slide_fullscreen (hide the side column so one slide uses the whole screen)', 'add_picture (see describe_options("images"))'], seconds: `${SECONDS_MIN}-${SECONDS_MAX}; 0 = automatic for slides that allow it`, positions: '1 = first' },
     questionsToAsk: ASK.slides,
-    rules: ['Turning a slide off removes it from the TV; say so plainly and confirm.', 'Adding new slides, pictures and web pages is not available through the connector yet.'],
+    rules: ['Turning a slide off removes it from the TV; say so plainly and confirm.', 'Adding a picture: add_picture. Adding videos, web pages and albums is not available through the connector yet.'],
+  };
+}
+
+function imagesOptions(ctx) {
+  const may = ['media.upload', 'slides.edit'].every((c) => (ctx.caps || []).includes(c));
+  return {
+    area: 'images',
+    summary: 'add_picture puts a picture on the TV as a slide in the rotation. The picture comes from a public https address (the screen downloads it) or is sent as base64 data (small ones).',
+    choices: {
+      source: 'imageUrl (https only, public addresses only) OR imageBase64 (up to about 6 MB; a data: URL also works). JPEG, PNG, WebP or GIF. Very large pictures (over 40 megapixels, 100 for JPEG) are refused; the screen shrinks the rest to its own size.',
+      seconds: `${SECONDS_MIN}-${SECONDS_MAX}, default 10`,
+      displayMode: 'fit (whole picture, soft edges; default), fill (crop to cover), stretch',
+      fullscreen: 'true hides the clock/date side column so the picture uses the whole screen',
+      position: 'first (shows next) or last (default)',
+    },
+    youCanAddPictures: may,
+    questionsToAsk: ['Where is the picture (an https address, or will you send the picture itself)?', 'How many seconds should it stay each time?', 'Should it use the whole screen, hiding the clock and date?', 'Should it show next (first) or at the end of the rotation?', 'Should it be a one-off? A picture stays until it is switched off; offer to switch it off later (set_slide_enabled).'],
+    rules: ['Only use a picture the person gave you or clearly approved. Never search for or invent a picture.', 'The picture joins the TV immediately after the change. Preview first and read it back.', 'It can be undone with undo_change; a picture in the rotation can be switched off with set_slide_enabled.', 'Videos, PDFs and photo albums are not available here: say so and point to the admin Media page.'],
   };
 }
 
@@ -278,7 +306,7 @@ function lookOptions(area, ctx) {
   };
 }
 
-const BUILDERS = { announcements: announcementsOptions, schedule: scheduleOptions, slides: slidesOptions, history: historyOptions, home: homeOptions,
+const BUILDERS = { announcements: announcementsOptions, schedule: scheduleOptions, slides: slidesOptions, images: imagesOptions, history: historyOptions, home: homeOptions,
   'daily-story': (c) => dailyOptions('daily-story', c), 'daily-word': (c) => dailyOptions('daily-word', c), 'daily-letter': (c) => dailyOptions('daily-letter', c),
   themes: (c) => lookOptions('themes', c), style: (c) => lookOptions('style', c), layout: (c) => lookOptions('layout', c), motion: (c) => lookOptions('motion', c), shows: (c) => lookOptions('shows', c), 'this-screen': (c) => lookOptions('this-screen', c) };
 export const DESCRIBED_AREAS = Object.freeze(Object.keys(BUILDERS));
@@ -313,12 +341,16 @@ export function buildCapabilities(ctx = {}) {
     const mine = a.tools.map((n) => TOOLS.find((t) => t.name === n)).filter(Boolean);
     const can = mine.filter((t) => visible.has(t.name)).map((t) => ({ tool: t.name, what: t.title, kind: t.risk }));
     const cannot = mine.filter((t) => !visible.has(t.name)).map((t) => ({ tool: t.name, what: t.title, because: whyHidden(t, { caps, mode }) }));
-    return { area: key, name: a.en, status: can.length ? 'available' : 'not-for-you', canChange: can.some((c) => c.kind !== 'read'), summary: a.blurb, can, ...(cannot.length ? { cannot } : {}), ...(DESCRIBED_AREAS.includes(key) ? { moreDetail: `describe_options("${key}")` } : {}) };
+    return { area: key, name: a.en, status: can.length ? 'available' : 'not-for-you', canChange: can.some((c) => c.kind !== 'read'), summary: a.blurb, ...(key === 'announcements' && can.length && !caps.includes('announcements.takeover') ? { limitedByYourAccess: TAKEOVER_BLOCKED } : {}), can, ...(cannot.length ? { cannot } : {}), ...(DESCRIBED_AREAS.includes(key) ? { moreDetail: `describe_options("${key}")` } : {}) };
   });
   return {
     youAre: { mode: mode === 'change' ? 'can change things (the person still taps Allow)' : 'look only', canChange: mode === 'change' },
     limits: { changesPerMinute: access.changesPerMinute, changesPerDay: access.changesPerDay, note: 'Only changes count; looking things up is free. One bulk action counts once.' },
     areas,
+    fullScreen: {
+      takeovers: caps.includes('announcements.takeover') ? 'allowed: post_message with post.display "takeover".' : TAKEOVER_BLOCKED,
+      meanings: FULL_SCREEN_WORDS,
+    },
     howToWork: [
       'Before a change: call describe_options for that area, ASK the person about each choice, call preview_change, read the sentence back, and only then make the change with the previewId.',
       'Never invent facts, names, times or sources.',

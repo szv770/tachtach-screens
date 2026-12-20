@@ -18,6 +18,7 @@ import { MODES as FREEZE_MODES, STYLES as FREEZE_STYLES, MAX_MESSAGE as FREEZE_M
 import { STYLE_IDS, ANIMATIONS } from '../takeoverStyles.js';
 import { SECONDS_MIN, SECONDS_MAX, END_HOURS_MAX } from '../postList.js';
 import { LOOK_CHANGES_SCHEMA } from './lookSettings.js';
+import { MAX_BASE64_CHARS } from '../pictureLimits.js';
 
 /** Layouts a post can use through the connector. sicha / letter need long structured text: that is Daily Letter, a later wave. */
 export const NOT_YET_LAYOUTS = Object.freeze({ sicha: 'long excerpt layouts come with the Daily Story / Letter tools', letter: 'letters come with the Daily Letter tools' });
@@ -48,7 +49,7 @@ const CONTENT = obj({
 });
 
 const POST = obj({
-  display: { type: 'string', enum: DISPLAYS, description: 'slide = a message in the rotation; banner = a strip along the screen that never pauses the slides; note = a small side note; takeover = fills the WHOLE screen and pauses everything.' },
+  display: { type: 'string', enum: DISPLAYS, description: 'slide = a message in the rotation; banner = a strip along the screen that never pauses the slides; note = a small side note; takeover = fills the WHOLE screen and pauses everything (the admin calls this "Full screen"; when a person says "full screen", "takeover", "take over the screen" or "emergency", this is it).' },
   status: { type: 'string', enum: ['published', 'draft'], description: 'published = goes live; draft = saved but never shown.' },
   hold: { type: 'boolean', description: 'A slide that holds the screen (pauses the rotation while it is live).' },
   content: CONTENT,
@@ -58,7 +59,7 @@ const POST = obj({
     animation: { type: 'string', enum: ANIMATIONS, description: 'Takeover motion: full, entrance only, or off.' },
     fit: { type: 'string', enum: ['auto', 'fixed'], description: 'auto = the text is sized to fit the screen (default); fixed = use maxFontPx as is.' },
     maxFontPx: { type: 'integer', minimum: 12, maximum: 400, description: 'The biggest the text may be (pixels).' },
-    fullscreen: { type: 'boolean', description: 'Hide the side column and use the whole screen (notes and plain takeovers).' },
+    fullscreen: { type: 'boolean', description: 'For a SLIDE or side note: hide the clock/date side column so this one message uses the whole screen (it still takes its turn in the rotation; it does not pause anything). Not the same as display "takeover", which is what the admin calls "Full screen".' },
   }),
   note: obj({ icon: S('A small icon name for a side note.', 40) }),
   slide: obj({ duration: { type: 'integer', minimum: 0, maximum: SECONDS_MAX, description: `Seconds a slide stays on screen (${SECONDS_MIN}-${SECONDS_MAX}); 0 = automatic.` } }),
@@ -113,10 +114,10 @@ const BLOCK_OPS = {
   } },
 };
 
-const CHANGE_TOOLS = ['schedule_replace_week', 'schedule_set_days', 'schedule_clear_day', 'schedule_change_day', 'schedule_change_week', 'screen_control', 'freeze_screen', 'resume_screen', 'post_message', 'edit_post', 'set_post_state', 'delete_post', 'set_slide_enabled', 'reorder_slides', 'set_slide_duration', 'add_daily_content', 'remove_daily_content', 'set_daily_today', 'update_look_and_settings', 'undo_change'];
+const CHANGE_TOOLS = ['schedule_replace_week', 'schedule_set_days', 'schedule_clear_day', 'schedule_change_day', 'schedule_change_week', 'screen_control', 'freeze_screen', 'resume_screen', 'post_message', 'edit_post', 'set_post_state', 'delete_post', 'set_slide_enabled', 'reorder_slides', 'set_slide_duration', 'set_slide_fullscreen', 'add_picture', 'add_daily_content', 'remove_daily_content', 'set_daily_today', 'update_look_and_settings', 'undo_change'];
 
 /** The areas describe_options can explain (describe.js builds one for each; a test keeps them equal). */
-export const DESCRIBE_AREAS = Object.freeze(['announcements', 'schedule', 'slides', 'history', 'home', 'daily-story', 'daily-word', 'daily-letter', 'themes', 'style', 'layout', 'motion', 'shows', 'this-screen']);
+export const DESCRIBE_AREAS = Object.freeze(['announcements', 'schedule', 'slides', 'images', 'history', 'home', 'daily-story', 'daily-word', 'daily-letter', 'themes', 'style', 'layout', 'motion', 'shows', 'this-screen']);
 export const DAILY_KINDS = Object.freeze(['story', 'word', 'letter']);
 const KIND = { type: 'string', enum: DAILY_KINDS, description: 'story = Daily Story (stories and thoughts), word = Daily Word, letter = Daily Letter.' };
 
@@ -172,7 +173,7 @@ export const TOOLS = Object.freeze([
 
   // ── Posts ───────────────────────────────────────────────────────────────────
   { name: 'post_message', title: 'Post a message', area: 'announcements', risk: 'change', needs: ['announcements.post'], privacy: 'none',
-    description: 'Post a message slide, banner, side note or full-screen takeover. FIRST call describe_options("announcements") and ASK the person: what kind (slide, banner, side note, takeover), the text (English, Hebrew or both), how long it should stay up, and whether it repeats. A takeover fills the whole screen and pauses everything, so confirm it clearly. Preview, read it back, then post.',
+    description: 'Post a message slide, banner, side note or full-screen takeover (display "takeover" = what the admin calls "Full screen"; it covers everything and pauses the slides; needs the "Use full-screen takeovers" access, get_capabilities says whether this connection has it). FIRST call describe_options("announcements") and ASK the person: what kind (slide, banner, side note, takeover), the text (English, Hebrew or both), how long it should stay up, and whether it repeats. A takeover fills the whole screen and pauses everything, so confirm it clearly. Preview, read it back, then post.',
     inputSchema: obj({ post: POST, ...TIMING, ifTakeoverConflict: { type: 'string', enum: ['replace', 'share', 'queue'], description: 'If another takeover is live or scheduled at the same time: replace = pause the other one(s); share = they take turns full screen; queue = this one starts when the other ends (the other needs an end time). Ask the person.' }, previewId: PREVIEW_ID }, ['post', 'previewId']) },
   { name: 'edit_post', title: 'Change a post', area: 'announcements', risk: 'change', needs: ['announcements.edit'], privacy: 'none',
     description: 'Change fields of an existing post (use list_posts for the id). Only the fields you give are changed.',
@@ -191,6 +192,21 @@ export const TOOLS = Object.freeze([
   { name: 'reorder_slides', title: 'Move a slide', area: 'slides', risk: 'change', needs: ['slides.edit'], privacy: 'none',
     description: 'Move one slide to a position in the rotation (1 = first).',
     inputSchema: obj({ id: S('The slide id.', 80), toPosition: { type: 'integer', minimum: 1, maximum: 200 }, previewId: PREVIEW_ID }, ['id', 'toPosition', 'previewId']) },
+  { name: 'set_slide_fullscreen', title: 'Make a slide use the whole screen', area: 'slides', risk: 'change', needs: ['slides.edit'], privacy: 'none',
+    description: 'Make one slide in the rotation use the WHOLE screen (hide the clock/date side column) or go back to the normal layout. The slide still takes its turn; nothing is paused. For a posted message use edit_post (changes.look.fullscreen); for a message that should cover everything and pause the slides use display "takeover" in post_message.',
+    inputSchema: obj({ id: S('The slide id.', 80), fullscreen: { type: 'boolean', description: 'true = whole screen, false = normal layout.' }, previewId: PREVIEW_ID }, ['id', 'fullscreen', 'previewId']) },
+  { name: 'add_picture', title: 'Put a picture on the TV', area: 'images', risk: 'change', needs: ['media.upload'], privacy: 'none',
+    description: 'Add a picture (JPEG, PNG, WebP or GIF) to the TV as a slide. Give EITHER imageUrl (a public https address; the screen downloads it itself) OR imageBase64 (the picture data, for small pictures up to about 6 MB). ASK the person: where the picture comes from, how many seconds it should stay, whether it should use the whole screen, and whether it goes first or last in the rotation. Large pictures are shrunk to the screen size. It stays until it is switched off (set_slide_enabled) or undone. Videos, PDFs and photo albums are not available here.',
+    inputSchema: obj({
+      imageUrl: S('A public https:// address of the picture. Private and local addresses are refused.', 2000),
+      imageBase64: { type: 'string', description: 'The picture itself as base64 (a data: URL also works). At most about 6 MB of picture; use imageUrl for anything bigger.', maxLength: MAX_BASE64_CHARS },
+      label: S('A short name for the slide so people can find it (shown in the admin only).', 120),
+      seconds: { type: 'integer', minimum: SECONDS_MIN, maximum: SECONDS_MAX, description: `Seconds it stays on screen each time (${SECONDS_MIN}-${SECONDS_MAX}, default 10).` },
+      displayMode: { type: 'string', enum: ['fit', 'fill', 'stretch'], description: 'fit = the whole picture with soft edges (default); fill = crop to cover the screen; stretch = stretch to the screen.' },
+      fullscreen: { type: 'boolean', description: 'true = hide the clock/date side column so the picture uses the whole screen.' },
+      position: { type: 'string', enum: ['first', 'last'], description: 'first = right at the start of the rotation (shows next); last = at the end (default).' },
+      previewId: PREVIEW_ID,
+    }, ['previewId']) },
   { name: 'set_slide_duration', title: 'Set how long a slide stays', area: 'slides', risk: 'change', needs: ['slides.edit'], privacy: 'none',
     description: `How many seconds one slide stays on screen (${SECONDS_MIN}-${SECONDS_MAX}; 0 = automatic for slides that allow it).`,
     inputSchema: obj({ id: S('The slide id.', 80), seconds: { type: 'integer', minimum: 0, maximum: SECONDS_MAX }, previewId: PREVIEW_ID }, ['id', 'seconds', 'previewId']) },
