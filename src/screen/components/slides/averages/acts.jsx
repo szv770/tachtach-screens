@@ -13,8 +13,8 @@ import { Avatar, Chip, CountUp, Crown, History, Laurel, Sparkles, Star, TierChip
  *   ImprovedAct  the climbers, with how far they climbed
  *   TracksAct    the top of each track side by side
  * The top-3 / improved / tracks acts are off until the school turns them on.
- * Every act takes { act, s (settings), portrait, delay (ms before its own motion starts) }. Names are always in a <Fit wrap>
- * box, so they shrink and wrap but are never cut.
+ * Every act takes { act, s (settings), portrait, delay (ms before its own motion starts) }. Names in the list are always ONE
+ * line (shrunk to fit, never cut); the big spotlight/podium/improved names may balance onto two lines inside their box.
  */
 
 const CAPS = { fontFamily: F.en, fontWeight: 700, letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--inkDim)', whiteSpace: 'nowrap' };
@@ -104,9 +104,6 @@ export function PodiumAct({ act, s, portrait, delay }) {
 
 /* ───────────────────────────── the list (the main act) ───────────────────────────── */
 
-/** A single word too long to ever fit a column on one line: it shrinks like any name and, as the last resort, breaks (never cut). */
-const LONG_WORD = /\S{19,}/;
-
 /** The row height the columns really got (measured), so the type scales with it and every row stays the same. */
 function useRowHeight(perCol, gap, guess, cap) {
   const ref = useRef(null);
@@ -122,22 +119,17 @@ function useRowHeight(perCol, gap, guess, cap) {
 }
 
 /**
- * A name in a list row. Every name on a page is the SAME size: first each name is measured on its own (it shrinks from `max`
- * to `floor`) and reports the size it needs; the page then uses the smallest of those (names that cannot fit one line even at
- * `floor` do not count: they wrap, two lines, at the page size, and a very long word goes smaller, down to 10 px). Never cut.
+ * A name in a list row: ALWAYS one line, never wrapped, never cut. Every name on a page is the SAME size: first each name is
+ * measured on its own (it shrinks from `max` toward 10 px) and reports the size it needs; the page then uses the smallest of
+ * those, but never below `floor` (so one extreme name cannot shrink the whole page). A name that needs less than the page size
+ * shrinks alone, to exactly what it needs.
  */
 function Name({ id, children, max, floor, pageSize, mine, report }) {
-  const box = useRef(null);
-  const onSize = (size) => {
-    const el = box.current?.firstChild; const inner = el?.firstChild;
-    report(id, el && inner && size <= floor && inner.scrollWidth > el.clientWidth + 1 ? null : size); // null = needs two lines
-  };
   const style = { flex: '1 1 0', minWidth: 0, height: '100%', lineHeight: 1.16, fontFamily: F.en, fontWeight: 600, color: 'var(--ink)', justifyContent: 'flex-start', textAlign: 'left' };
   let inner;
-  if (pageSize == null) inner = <Fit key="m" vcenter data-av-name="" max={max} min={floor} onSize={onSize} style={style}>{children}</Fit>;
-  else if (mine === null) inner = <Fit key="w" wrap vcenter data-av-name="" max={pageSize} min={10} style={{ ...style, lineHeight: 1.1, ...(LONG_WORD.test(children) ? { overflowWrap: 'anywhere' } : null) }}>{children}</Fit>;
-  else inner = <div key="f" dir={textDir(children, 'ltr')} data-av-name="" style={{ ...style, display: 'flex', alignItems: 'center', whiteSpace: 'nowrap', overflow: 'hidden', fontSize: pageSize }}>{bidiNodes(children)}</div>;
-  return <div ref={box} style={{ flex: '1 1 0', minHeight: 0, minWidth: 0, display: 'flex' }}>{inner}</div>;
+  if (pageSize == null) inner = <Fit key="m" vcenter data-av-name="" max={max} min={10} onSize={(size) => report(id, size)} style={style}>{children}</Fit>;
+  else inner = <div key="f" dir={textDir(children, 'ltr')} data-av-name="" style={{ ...style, display: 'flex', alignItems: 'center', whiteSpace: 'nowrap', overflow: 'hidden', fontSize: Math.min(pageSize, mine ?? pageSize) }}>{bidiNodes(children)}</div>;
+  return <div style={{ flex: '1 1 0', minHeight: 0, minWidth: 0, display: 'flex' }}>{inner}</div>;
 }
 
 /**
@@ -159,16 +151,17 @@ export function ListAct({ act, s, portrait, top, perCol: fill }) {
   const tiers = (s.prizes || []).length > 0;    // a small line under the percentage (same)
   const wide = cols === 2 && !portrait;
   const nameMax = Math.round(Math.min(wide ? 30 : portrait ? 28 : 26, rowH * 0.46));
-  const nameFloor = Math.max(14, Math.round(nameMax * 0.7));
+  const nameFloor = Math.max(14, Math.round(nameMax * 0.6));
   // one name size for the whole page (see Name): collect what each name needs, then settle on the smallest that keeps one line
   const [reports, setReports] = useState({});
   const report = useCallback((id, size) => setReports((p) => (p[id] === size ? p : { ...p, [id]: size })), []);
   useEffect(() => { let alive = true; document.fonts?.ready?.then(() => alive && setReports({})).catch(() => {}); return () => { alive = false; }; }, [nameMax]);
   const ready = rows.every((r) => r.id in reports);
   const fitted = Object.values(reports).filter((v) => v != null);
-  const pageSize = ready ? (fitted.length ? Math.min(nameMax, ...fitted) : nameMax) : null;
+  const pageSize = ready ? Math.max(Math.min(nameFloor, nameMax), Math.min(nameMax, ...fitted)) : null;
   const avgSize = Math.round(Math.min(wide ? 34 : portrait ? 30 : 28, rowH * (tiers ? 0.4 : 0.5)));
-  const small = Math.round(Math.max(13, Math.min(18, rowH * 0.2)));
+  // the small lines (grade · tests, tier) stay clearly smaller than the names, whatever size the page's names settled on
+  const small = Math.round(Math.max(12, Math.min(18, rowH * 0.2, (pageSize ?? nameMax) * 0.85)));
   const rankW = Math.round(Math.min(wide ? 60 : portrait ? 52 : 44, Math.max(36, rowH * 0.74)));
   const pad = wide ? 16 : 12;                   // inside a card: the gap between its parts and its right edge
   const disc = Math.round(Math.min(rankW - (wide ? 18 : 12), rowH - 16));
