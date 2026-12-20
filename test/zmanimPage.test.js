@@ -59,3 +59,42 @@ test('stale zmanim (days old): no Shabbos ends row (fail safe)', () => {
   assert.ok(!rows.some((r) => r.key === 'restEnds'));
   assert.equal(restEndsRow(at(2026, 12, 18, 20), fri, sat, { fresh: false }), null);
 });
+
+// Real Chabad.org feed lines (Miami Beach) on special days, as the parser now reads them.
+import { parseZmanimRSS } from '../src/fetchers/chabad.js';
+import { nightMinutes } from '../src/shared/shabbosMode.js';
+const feed = (lines) => `<?xml version="1.0"?><rss><channel>${lines.map(([t, c]) => `<item><title>${t} - ${c} -- (x)</title><category>${c}</category></item>`).join('')}</channel></rss>`;
+
+test('parser: fast day, Shabbos, Yom Kippur and Tisha B\'Av lines are kept', () => {
+  const fast = parseZmanimRSS(feed([['Dawn (Alot Hashachar) | Fast Begins', '5:45 AM'], ['Sunset (Shkiah)', '5:34 PM'], ['Nightfall (Tzeit Hakochavim) | Fast Ends', '6:00 PM']]));
+  assert.equal(fast.alotHaShachar, '5:45 AM'); assert.equal(fast.tzeit7083deg, '6:00 PM');
+  assert.equal(fast.fastBegins, '5:45 AM'); assert.equal(fast.fastEnds, '6:00 PM');
+  const shab = parseZmanimRSS(feed([['Sunset (Shkiah)', '5:34 PM'], ['Shabbat Ends', '6:11 PM']]));
+  assert.equal(shab.restEnds, '6:11 PM'); assert.equal(nightMinutes(shab), 18 * 60 + 11, 'Shabbos ends at 6:11, not the 7:30 fallback');
+  const ykEve = parseZmanimRSS(feed([['Candle Lighting | Fast Begins', '7:01 PM']]));
+  assert.equal(ykEve.candleLighting, '7:01 PM'); assert.equal(ykEve.fastBegins, '7:01 PM');
+  const yk = parseZmanimRSS(feed([['Holiday/Fast Ends', '7:52 PM']]));
+  assert.equal(yk.restEnds, '7:52 PM'); assert.equal(yk.fastEnds, '7:52 PM');
+  const av = parseZmanimRSS(feed([['Sunset (Shkiah) | Fast Begins', '8:00 PM']]));
+  assert.equal(av.sunset, '8:00 PM'); assert.equal(av.fastBegins, '8:00 PM');
+});
+
+test('fast day page: alos and tzeis rows carry Fast begins / Fast ends', () => {
+  const asara = { alotHaShachar: '5:45 AM', sunrise: '7:02 AM', sunset: '5:34 PM', tzeit7083deg: '6:00 PM', fastBegins: '5:45 AM', fastEnds: '6:00 PM' };
+  const { rows } = zmanimPageRows({ today: asara, tomorrow: sun, fetchedAt: at(2026, 12, 20, 6).toISOString() }, at(2026, 12, 20, 9), {});
+  assert.equal(rows.find((r) => r.key === 'alotHaShachar').en, 'Alos Hashachar · Fast begins');
+  assert.equal(rows.find((r) => r.key === 'tzeit7083deg').he, 'צאת הכוכבים · סוף הצום');
+});
+
+test('Shabbos day with the real feed (no nightfall line, Shabbat Ends instead): Shabbos ends row is added', () => {
+  const satFeed = { alotHaShachar: '5:44 AM', sunrise: '7:02 AM', sunset: '5:34 PM', restEnds: '6:11 PM' };
+  const { rows } = zmanimPageRows({ today: satFeed, tomorrow: sun, fetchedAt: at(2026, 12, 19, 6).toISOString() }, at(2026, 12, 19, 11), {});
+  const end = rows.find((r) => r.restEnds);
+  assert.equal(end.en, 'Shabbos ends'); assert.equal(end.v, 18 * 60 + 11);
+});
+
+test('Friday night with the real feed: Shabbos ends uses tomorrow\'s Shabbat Ends time', () => {
+  const satFeed = { sunset: '5:34 PM', restEnds: '6:11 PM' };
+  const { rows } = zmanimPageRows({ today: fri, tomorrow: satFeed, fetchedAt: at(2026, 12, 18, 6).toISOString() }, at(2026, 12, 18, 20), {});
+  assert.equal(rows.find((r) => r.key === 'restEnds').v, 1440 + 18 * 60 + 11);
+});

@@ -60,18 +60,40 @@ export function pickZmanimDays(zmanim, nowD) {
   return { today, tomorrow, fresh: zmanimFresh(zmanim?.fetchedAt, nowD, { assumeFresh: true }) };
 }
 
-/** Today's rows plus the 'Shabbos ends' row when it applies. Pure, for tests. */
+export const FAST_WORDS = Object.freeze({
+  begins: { he: 'תחילת הצום', en: 'Fast begins' },
+  ends: { he: 'סוף הצום', en: 'Fast ends' },
+});
+
+const withTimed = (rows, extra) => {
+  const timed = [...rows.filter((r) => !r.info), extra].sort((a, b) => a.v - b.v);
+  return [...timed, ...rows.filter((r) => r.info)];
+};
+
+/**
+ * Today's rows, plus:
+ *   - 'Shabbos ends' / 'Yom Tov ends' (from candle lighting on the eve, and all of the last rest day);
+ *   - 'Fast begins' / 'Fast ends' on a fast day (Chabad.org tags the zman they fall on: alos, shkia, candle lighting,
+ *     nightfall). The tag is added to that zman's row ('Tzeis Hakochavim · Fast ends'); when that zman is not shown on
+ *     this screen, the fast time gets its own row. Pure, for tests.
+ */
 export function zmanimPageRows(zmanim, nowD, settings) {
   const { today, tomorrow, fresh } = pickZmanimDays(zmanim, nowD);
   let rows = zmanRows(today, settings?.zmanimVisible);
   const end = rows.length ? restEndsRow(nowD, today, tomorrow, { fresh, spelling: shabbosOptions(settings).spelling }) : null;
   if (end) {
-    const row = { key: end.key, he: end.he, en: end.en, v: end.v, raw: '' };
+    const row = { key: end.key, he: end.he, en: end.en, v: end.v, raw: '', restEnds: true };
     const tz = rows.findIndex((r) => r.key === 'tzeit7083deg');
-    if (end.replacesTzeis && tz >= 0) rows = rows.map((r, k) => (k === tz ? { ...r, ...row, key: r.key, restEnds: true } : r));
-    else if (!end.replacesTzeis) {
-      const timed = [...rows.filter((r) => !r.info), { ...row, restEnds: true }].sort((a, b) => a.v - b.v);
-      rows = [...timed, ...rows.filter((r) => r.info)];
+    if (end.replacesTzeis && tz >= 0) rows = rows.map((r, k) => (k === tz ? { ...r, ...row, key: r.key } : r));
+    else rows = withTimed(rows, row);
+  }
+  if (rows.length && today) {
+    for (const [field, w] of [['fastBegins', FAST_WORDS.begins], ['fastEnds', FAST_WORDS.ends]]) {
+      const v = toMinutes(today[field]);
+      if (v == null) continue;
+      const hit = rows.findIndex((r) => !r.info && r.v === v);
+      if (hit >= 0) rows = rows.map((r, k) => (k === hit ? { ...r, he: `${r.he} · ${w.he}`, en: `${r.en} · ${w.en}`, fast: field } : r));
+      else rows = withTimed(rows, { key: field, he: w.he, en: w.en, v, raw: today[field], fast: field });
     }
   }
   return { rows, today };

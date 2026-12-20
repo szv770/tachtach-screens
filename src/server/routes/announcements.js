@@ -323,14 +323,14 @@ router.get('/announcements/shabbos-end', async (_req, res) => {
     const p = zonedParts(now, tz);
     const resolveFor = async (dateISO, offsetDays) => {
       let time = null;
-      if (offsetDays === 0) time = cache?.zmanim?.today?.tzeit7083deg;
-      else if (offsetDays === 1) time = cache?.zmanim?.tomorrow?.tzeit7083deg;
+      if (offsetDays === 0) time = cache?.zmanim?.today?.restEnds || cache?.zmanim?.today?.tzeit7083deg;
+      else if (offsetDays === 1) time = cache?.zmanim?.tomorrow?.restEnds || cache?.zmanim?.tomorrow?.tzeit7083deg;
       const src = (await import('../../fetchers/dataSource.js')).sourceFor(settings, cache);
       const memoKey = shabbosMemoKey(dateISO, settings?.location, src.name);
       if (!time) time = shabbosEndMemo.get(memoKey);
       if (!time && (settings?.location?.locationId || src.name === 'local')) {
         const z = await src.fetchZmanim(settings.location?.locationId, dateISO);
-        time = z?.tzeit7083deg || null;
+        time = z?.restEnds || z?.tzeit7083deg || null;
         if (time) shabbosEndMemo.set(memoKey, time);
       }
       const hm = parse12h(time);

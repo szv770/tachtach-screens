@@ -37,8 +37,21 @@ export function parseZmanimRSS(xml) {
     // The feed now writes the quotes in Mincha Ketanah / Plag HaMincha as curly quotes; RSS_MAP has straight ones.
     const m = title.replace(/[\u201C\u201D]/g, '"').replace(/[\u2018\u2019]/g, "'").match(/^(.+?) - \d+:/);
     if (m && cat && !cat.includes("min.")) {
-      const key = RSS_MAP[m[1].trim()] || (/candle/i.test(m[1]) ? "candleLighting" : null);
+      // On special days the feed tags a line: "Dawn (Alot Hashachar) | Fast Begins", "Nightfall (Tzeit Hakochavim) | Fast
+      // Ends", "Candle Lighting | Fast Begins", or replaces it: "Shabbat Ends", "Holiday Ends", "Holiday/Fast Ends".
+      // Before 2026-12-20 those lines were dropped (no alos / tzeis on fast days, no nightfall on Shabbos at all).
+      const [base, ...tags] = m[1].split("|").map((x) => x.trim());
+      const key = RSS_MAP[base] || (/candle/i.test(base) ? "candleLighting" : null);
       if (key) res[key] = cat;
+      const ends = base.match(/^(Shabbat|Shabbos|Holiday|Yom Tov|Holiday\/Fast)\s+Ends$/i);
+      if (ends) { res.restEnds = cat; if (/fast/i.test(ends[1])) res.fastEnds = cat; }
+      else if (/^Fast Ends$/i.test(base)) res.fastEnds = cat;
+      else if (/^Fast Begins$/i.test(base)) res.fastBegins = cat;
+      for (const t of tags) {
+        if (/^Fast Begins$/i.test(t)) res.fastBegins = cat;
+        else if (/Fast Ends$/i.test(t)) res.fastEnds = cat;
+        else if (/(Shabbat|Shabbos|Holiday|Yom Tov) Ends$/i.test(t)) res.restEnds = cat;
+      }
     }
   }
   return res;

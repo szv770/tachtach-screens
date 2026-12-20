@@ -25,7 +25,8 @@ export function candleMinutes(z) {
   return s != null ? s - 18 : FALLBACK_CANDLES;
 }
 export function nightMinutes(z) {
-  return zmanMinutes(z?.tzeit7083deg) ?? FALLBACK_NIGHT;
+  // On Shabbos / the last day of Yom Tov Chabad.org gives 'Shabbat Ends' (restEnds) INSTEAD of nightfall.
+  return zmanMinutes(z?.restEnds) ?? zmanMinutes(z?.tzeit7083deg) ?? FALLBACK_NIGHT;
 }
 
 /** True from candle lighting before Shabbos/Yom Tov until nightfall at its end. */

@@ -161,7 +161,7 @@ export function phaseOf(now = new Date(), zmanim = {}, opts = {}) {
   const todayRest = isRest(today); const tomorrowRest = isRest(tomorrow);
   const cand = candleMinutes(z); const night = nightMinutes(z);
   const candleExact = fresh && zmanMinutes(z.candleLighting) != null;
-  const nightExact = fresh && zmanMinutes(z.tzeit7083deg) != null;
+  const nightExact = fresh && (zmanMinutes(z.restEnds) != null || zmanMinutes(z.tzeit7083deg) != null);
   const base = { kind: null, yomtov: null, exact: false, candleMin: candleExact ? cand : null, nightMin: nightExact ? night : null, startMin: null, endMin: null, chain: false, candlesAfterNightfall: false };
 
   if (isShabbosNow(now, z)) {
@@ -234,7 +234,7 @@ export function screenModeFor(now, zmanim, settings, { fresh = true } = {}) {
     // The eve (Friday evening): it began at today's REAL candle lighting (never the sunset-18 / 17:30 fallback).
     if (!todayRest && zmanMinutes(z.candleLighting) == null) return 'normal';
     // A rest day: its end (or the second night's start) is today's REAL nightfall.
-    if (todayRest && zmanMinutes(z.tzeit7083deg) == null) return 'normal';
+    if (todayRest && zmanMinutes(z.restEnds) == null && zmanMinutes(z.tzeit7083deg) == null) return 'normal';
     return o.during === 'sign' ? 'sign' : 'off';
   } catch {
     return 'normal';
@@ -409,14 +409,16 @@ export function restEndsRow(now = new Date(), today = {}, tomorrow = {}, opts = 
     return { he: c.he, en: sp(c.en, spelling) };
   };
   if (isRest(d0) && !isRest(d1)) {
-    const v = zmanMinutes(isObj(today) ? today.tzeit7083deg : null);
+    const z = isObj(today) ? today : {};
+    const v = zmanMinutes(z.restEnds) ?? zmanMinutes(z.tzeit7083deg);
     return v == null ? null : { key: 'restEnds', ...label(d0), v, replacesTzeis: true };
   }
   if (!isRest(d0) && isRest(d1) && !isRest(d2)) {
     const z = isObj(today) ? today : {};
     if (zmanMinutes(z.candleLighting) == null && zmanMinutes(z.sunset) == null) return null;
     if (mins < candleMinutes(z)) return null;
-    const v = zmanMinutes(isObj(tomorrow) ? tomorrow.tzeit7083deg : null);
+    const t = isObj(tomorrow) ? tomorrow : {};
+    const v = zmanMinutes(t.restEnds) ?? zmanMinutes(t.tzeit7083deg);
     return v == null ? null : { key: 'restEnds', ...label(d1), v: v + 1440, replacesTzeis: false };
   }
   return null;

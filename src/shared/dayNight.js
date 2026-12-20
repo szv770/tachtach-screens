@@ -73,7 +73,7 @@ export function dayPhase(zmanim, now = new Date()) {
   const alos = zmanMinutes(zmanim?.alotHaShachar) ?? 5 * 60 + 45;
   const netz = zmanMinutes(zmanim?.sunrise) ?? 6 * 60 + 45;
   const shkia = zmanMinutes(zmanim?.sunset) ?? 18 * 60 + 45;
-  const tzeis = zmanMinutes(zmanim?.tzeit7083deg) ?? shkia + 25;
+  const tzeis = zmanMinutes(zmanim?.tzeit7083deg) ?? zmanMinutes(zmanim?.restEnds) ?? shkia + 25;
   if (mins < alos || mins >= tzeis) return 'night';
   if (mins < netz + 30) return 'dawn';
   if (mins >= shkia - 30) return 'dusk';
