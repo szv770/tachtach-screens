@@ -2,6 +2,9 @@ import React, { useRef, useState, useEffect } from 'react';
 import { colors, adminFonts, buttonSecondary, inputStyle } from '../styles/admin-tokens.js';
 import useIsMobile from '../hooks/useIsMobile.js';
 import TvStatusLine from './TvStatusLine.jsx';
+import { can } from '../../shared/permissions.js';
+import { EDIT_CAP } from '../../shared/previewEdit.js';
+import BigPreview from './BigPreview.jsx';
 
 const FOLLOW_KEY = 'tt.preview.follow';
 const readFollow = () => { try { return window.localStorage.getItem(FOLLOW_KEY) !== 'off'; } catch { return true; } };
@@ -30,7 +33,9 @@ function slideName(s) {
  * The buttons under it only move THIS preview, through postMessage: the TV is
  * never touched (use Screen Controls for that).
  */
-export default function LivePreview({ state }) {
+const ANY_EDIT_CAP = Object.values(EDIT_CAP);
+
+export default function LivePreview({ state, caps = [] }) {
   const containerRef = useRef(null);
   const frameRef = useRef(null);
   const isMobile = useIsMobile();
@@ -38,6 +43,8 @@ export default function LivePreview({ state }) {
   const [info, setInfo] = useState({ index: 0, paused: false, slides: [] });
   const [follow, setFollow] = useState(readFollow);
   const [tvTick, setTvTick] = useState(0);
+  const [big, setBig] = useState(false);            // the big edit view
+  const canEdit = !isMobile && ANY_EDIT_CAP.some((c) => can(caps, c));
 
   // Tell the preview frame which mode it is in (also when it finishes loading).
   const sendFollow = (on) => frameRef.current?.contentWindow?.postMessage({ tachtach: 'preview-control', action: 'follow', on }, window.location.origin);
@@ -51,7 +58,8 @@ export default function LivePreview({ state }) {
   useEffect(() => {
     const onMessage = (e) => {
       const m = e.data;
-      if (e.origin !== window.location.origin || e.source !== frameRef.current?.contentWindow) return;
+      if (e.origin !== window.location.origin) return;
+      if (e.source !== frameRef.current?.contentWindow) return;
       if (m?.tachtach === 'tv-slide') { setTvTick((n) => n + 1); return; }
       if (m?.tachtach !== 'preview-state') return;
       setInfo({ index: m.index || 0, paused: !!m.paused, slides: Array.isArray(m.slides) ? m.slides : [] });
@@ -98,10 +106,18 @@ export default function LivePreview({ state }) {
           </span>
           Follow the TV
         </button>
+        {canEdit && (
+          <>
+            <button type="button" data-testid="open-big-preview" onClick={() => setBig(true)} style={{ ...buttonSecondary, minHeight: '44px', padding: '0 12px', fontSize: '13px' }}>
+              Big preview (click to edit)
+            </button>
+          </>
+        )}
         <span data-testid="preview-mode" style={{ fontFamily: adminFonts.englishBody, fontSize: '12px', fontWeight: 700, color: follow ? colors.success : colors.warn }}>
           {follow ? 'Following the TV' : 'Preview — not the TV'}
         </span>
       </div>
+      {big && <BigPreview caps={caps} startId={info.slides[info.index]?.id || null} startIndex={info.index} slideName={slideName} onClose={() => setBig(false)} />}
       {/* 16:9 aspect ratio container */}
       <div
         ref={containerRef}

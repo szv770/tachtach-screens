@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 import { modelLetterhead, planWithin, packPages, effectiveSpeed, SPEED_MUL, HOLD_MUL, TYPING } from '../../../shared/letterhead.js';
 import { wpmFor } from '../../../shared/longText.js';
 import { ensureLetterheadCss } from './css.js';
+import { editRoot, editField } from '../../previewEdit/tags.js';
 import sigRebbe from './rebbe-signature.png';
 
 /**
@@ -353,7 +354,7 @@ export default function LetterSheet({ item, w, h, anim = 'full', loop = false, s
 
   const h0 = hl || { date: [], to: [], greet: [] };
   return (
-    <div ref={rootRef} className={cls} style={{ '--k': k, '--c': c }} data-lhs data-pages={pageCount}>
+    <div ref={rootRef} className={cls} style={{ '--k': k, '--c': c }} data-lhs data-pages={pageCount} {...editRoot(item)}>
       <div className="cam"><div className="thud"><div ref={sheetRef} className="sheet">
         {(m.head.en.length || m.head.he.length) ? (
           <>
@@ -362,14 +363,14 @@ export default function LetterSheet({ item, w, h, anim = 'full', loop = false, s
           </>
         ) : null}
         <div className="meta tf">
-          <div className="to" style={{ flex: '1 1 0' }}>{h0.to.map((l, i) => <Tl key={i} text={l} h={20 + i} />)}</div>
-          <div className="dt">
+          <div className="to" style={{ flex: '1 1 0' }} {...editField(item, 'content.letter.to')}>{h0.to.map((l, i) => <Tl key={i} text={l} h={20 + i} />)}</div>
+          <div className="dt" {...editField(item, 'content.letter.date')}>
             {m.grace ? <div className="gr"><Tl text={m.grace} h={0} /></div> : null}
             {h0.date.map((l, i) => <Tl key={i} text={l} h={1 + i} />)}
           </div>
         </div>
-        {h0.greet.length ? <div className="greet tf">{h0.greet.map((l, i) => <Tl key={i} text={l} h={40 + i} />)}</div> : null}
-        <div ref={bodyRef} className="body tf" style={lay ? { '--fs': `${lay.fs}px`, '--lh': `${lay.lh}px` } : undefined}>
+        {h0.greet.length ? <div className="greet tf" {...editField(item, 'content.letter.salutation')}>{h0.greet.map((l, i) => <Tl key={i} text={l} h={40 + i} />)}</div> : null}
+        <div ref={bodyRef} className="body tf" {...editField(item, 'content.letter.body')} style={lay ? { '--fs': `${lay.fs}px`, '--lh': `${lay.lh}px` } : undefined}>
           <div className="band" />
           {lay ? lay.pages.map((pg, pi) => (
             <div key={pi} className="pg" data-p={pi} style={stillMode ? { opacity: pi === cur ? 1 : 0 } : undefined}>
@@ -381,7 +382,7 @@ export default function LetterSheet({ item, w, h, anim = 'full', loop = false, s
         </div>
         {showEnd ? (
           <div className="end tf">
-            <div className="cl">{m.close ? <Tl text={m.close} c /> : null}{sig ? <img className="sig" src={sig} alt="" /> : null}</div>
+            <div className="cl" {...editField(item, 'content.letter.signature')}>{m.close ? <Tl text={m.close} c /> : null}{sig ? <img className="sig" src={sig} alt="" /> : null}</div>
             <div className="mb">
               {m.mailed.length ? <div className="mail">{m.mailed.map((l, i) => <div key={i}>{l}</div>)}</div> : null}
               {m.stamp ? <Postmark top={m.stamp.top} bottom={m.stamp.bottom} /> : null}

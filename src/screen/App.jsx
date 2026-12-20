@@ -23,6 +23,7 @@ import { OccasionMomentLayer, momentShowing } from './takeover/OccasionMoment.js
 import { zonedTimeToUtc } from '../shared/announcements.js';
 import SlideCarousel from './components/SlideCarousel.jsx';
 import Banner from './components/messages/Banner.jsx';
+import { startPreviewEdit } from './previewEdit/editor.js';
 import { AnnouncementTakeover } from './components/slides/AnnouncementSlide.jsx';
 import { buildRotation, toRotationSlide, toBannerRow, toNoteRow } from './lib/announcementView.js';
 import CountdownOverlay from './components/CountdownOverlay.jsx';
@@ -625,6 +626,13 @@ function AppContent() {
     const onMessage = (e) => {
       const m = e.data;
       if (e.origin !== window.location.origin || e.source !== window.parent || m?.tachtach !== 'preview-control') return;
+      if (m.action === 'edit-mode') {
+        // click-to-edit (admin only): hold this PREVIEW on the slide being edited, put the old follow mode back afterwards
+        const f = followRef.current;
+        if (m.on === true) { if (f.editPrev === undefined) f.editPrev = f.on; f.on = false; slideRotationRef.current.setIsPaused(true); }
+        else if (f.editPrev !== undefined) { f.on = f.editPrev; f.editPrev = undefined; slideRotationRef.current.setIsPaused(false); if (f.on) applyFollowRef.current(); }
+        return;
+      }
       if (m.action === 'follow') {
         followRef.current.on = m.on !== false;
         if (followRef.current.on) applyFollowRef.current();
@@ -645,6 +653,9 @@ function AppContent() {
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
   }, []);
+
+  // Click-to-edit: only ever starts inside the admin preview frame (never the TV, never /live); see src/screen/previewEdit/.
+  useEffect(() => startPreviewEdit(), []);
 
   const previewSlideKey = slideRotation.enabledSlides.map((s) => s.id).join('|');
   useEffect(() => {

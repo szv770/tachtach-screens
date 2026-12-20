@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import AnnouncementSlide from './AnnouncementSlide.jsx';
 import { pickDailyStory } from '../../../shared/dailyStories.js';
+import { withEdit } from '../../previewEdit/tags.js';
 import { letterEntryItem } from '../../../shared/letterhead.js';
 
 /**
@@ -13,7 +14,7 @@ import { letterEntryItem } from '../../../shared/letterhead.js';
 export default function DailyLetterSlide({ dailyLetters, dateISO, onRequestDuration, slide }) {
   const entry = pickDailyStory(dailyLetters, dateISO);
   const base = Number(slide?.duration) || 0;
-  const item = useMemo(() => (entry ? letterEntryItem(entry, base) : null), [entry, base]);
+  const item = useMemo(() => (entry ? withEdit(letterEntryItem(entry, base), 'dailyLetter', entry.id) : null), [entry, base]);
   if (!item) return null;
   return <AnnouncementSlide item={item} onRequestDuration={onRequestDuration} />;
 }
