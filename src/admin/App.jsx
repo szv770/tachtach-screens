@@ -136,7 +136,8 @@ export default function App() {
   const myCaps = me ? (me.caps || []) : effectiveCaps({ role: 'editor' });
   // The + button, New on a computer, the home-screen shortcut and search 'Quick message': one door, or the classic cards (Look & Settings > What shows > Post button).
   const sheetStyle = postStyle(state?.settings) === 'sheet';
-  const openPost = () => { setPostSeed(null); if (sheetStyle) setPostOpen(true); else setQuickOpen(true); };
+  const openPost = () => { if (sheetStyle) setPostOpen(true); else setQuickOpen(true); };
+  useEffect(() => { if (!postOpen) setPostSeed(null); }, [postOpen]); // a seed lives for one opening only
   const openMazelTov = () => { setPostSeed({ text: 'Mazel tov to ' }); if (sheetStyle) setPostOpen(true); else setQuickOpen(true); };
   // Home-screen icon shortcuts (public/manifest.webmanifest): /admin/?action=post | tomorrow.
   useEffect(() => {
