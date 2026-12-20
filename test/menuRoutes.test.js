@@ -59,7 +59,12 @@ test('menu routes: import, edit a meal, change today, instant SSE, validation, l
     assert.ok(r.json.suggestions.some((s) => s.en === 'Oatmeal'));
 
     // the meal editor: only this date / every weekday
-    const date = '2026-11-18';
+    // dates near TODAY (a fixed date is pruned once it is 14 days old): next Wednesday, its Thursday and Sunday
+    const isoOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const now0 = new Date(); const wed = new Date(now0.getFullYear(), now0.getMonth(), now0.getDate() + ((3 - now0.getDay() + 7) % 7 || 7));
+    const date = isoOf(wed);
+    const thu = isoOf(new Date(wed.getFullYear(), wed.getMonth(), wed.getDate() + 1));
+    const sun = isoOf(new Date(wed.getFullYear(), wed.getMonth(), wed.getDate() - 3));
     r = await call('PUT', '/menu/meal', { scope: { kind: 'day', date }, mealId: 'lunch', meal: { items: [{ en: 'Pizza', tags: ['dairy'] }] } });
     assert.equal(r.status, 200); assert.equal(r.json.days[date].meals.lunch.items[0].en, 'Pizza');
     assert.equal(r.json.weekly.Wed.lunch.items[0].en, 'Schnitzel');
@@ -71,15 +76,15 @@ test('menu routes: import, edit a meal, change today, instant SSE, validation, l
     assert.equal((await call('PUT', '/menu/meal', { scope: { kind: 'usual', set: 3, day: 'Wed' }, mealId: 'lunch', meal: {} })).status, 400, 'rotation week that does not exist');
 
     // days / weeks
-    r = await call('PUT', '/menu/days/2026-11-19', { day: { closed: true, note: 'No meals - trip' } });
-    assert.equal(r.json.days['2026-11-19'].closed, true);
+    r = await call('PUT', `/menu/days/${thu}`, { day: { closed: true, note: 'No meals - trip' } });
+    assert.equal(r.json.days[thu].closed, true);
     assert.equal((await call('PUT', '/menu/days/2026-02-30', { day: {} })).status, 400);
-    r = await call('DELETE', '/menu/days/2026-11-19');
-    assert.ok(!r.json.days['2026-11-19']);
-    assert.equal((await call('PUT', '/menu/weeks/2026-11-18', { week: {} })).status, 400, 'a week starts on a Sunday');
-    r = await call('PUT', '/menu/weeks/2026-11-15', { week: { Mon: { lunch: { items: ['Only this week'] } } } });
-    assert.equal(r.status, 200); assert.equal(r.json.weeks['2026-11-15'].Mon.lunch.items[0].en, 'Only this week');
-    r = await call('DELETE', '/menu/weeks/2026-11-15'); assert.deepEqual(r.json.weeks, {});
+    r = await call('DELETE', `/menu/days/${thu}`);
+    assert.ok(!r.json.days[thu]);
+    assert.equal((await call('PUT', `/menu/weeks/${date}`, { week: {} })).status, 400, 'a week starts on a Sunday');
+    r = await call('PUT', `/menu/weeks/${sun}`, { week: { Mon: { lunch: { items: ['Only this week'] } } } });
+    assert.equal(r.status, 200); assert.equal(r.json.weeks[sun].Mon.lunch.items[0].en, 'Only this week');
+    r = await call('DELETE', `/menu/weeks/${sun}`); assert.deepEqual(r.json.weeks, {});
 
     // change today: only today's date changes
     r = await call('POST', '/menu/today', { op: 'closeMeal', mealId: 'breakfast' });
