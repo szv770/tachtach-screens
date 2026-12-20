@@ -66,8 +66,9 @@ the headless browser for PDF slides / Chabad.org pages behind a challenge / long
     reloads if it hangs) or, to start, an off-the-shelf kiosk browser (Fully Kiosk) pointed at the pairing URL.
   - Smart TV browser: open the URL; quality varies by TV (some sleep or block full screen).
   - Raspberry Pi: Chromium kiosk pointed at the same URL (the Pi stops being a server).
-- **Speed**: a $25 stick is far weaker than a Pi 5. The screen gets a **Light mode** (1080p, simpler motion, smaller
-  photos from R2) chosen automatically per device, adjustable in admin. Test on real sticks before promising them.
+- **Speed**: a $25 stick is far weaker than a Pi 5, but the look is **NOT simplified** (owner 2026-12-20: keep it
+  exactly as it is). Instead the heavy layers become videos made in the cloud (see "Same look on a stick" below);
+  only if a device still cannot keep up does it draw at 1080p (same design, fewer pixels). Test on real sticks first.
 - **Health**: the player reports "alive / painting" every minute (today's `/api/screen/alive` idea); the dashboard
   shows every TV; an alert goes out when one is silent for 15 minutes.
 
@@ -95,10 +96,10 @@ the headless browser for PDF slides / Chabad.org pages behind a challenge / long
 
 | Phase | What | Done when |
 |---|---|---|
-| CF0 | Accounts + domain on Cloudflare; buy 2 test sticks (Onn 4K, Fire TV Stick 4K); measure today's screen on them | Numbers for Light mode; domain live |
+| CF0 | Test zone on the owner's existing domain (already on Cloudflare, e.g. `screens.szvtech.org`; `tachtach.szvtech.org` stays on the Pi tunnel untouched); buy 2 test sticks (Onn 4K, Fire TV Stick 4K); measure today's screen on them | A list of which layers stutter on a stick |
 | CF1 | Finish "org-aware" prep (NEXT-STEPS N2, N4, N5, N7, N10-N13) on the Pi, no behaviour change | Tests green; MLMI unchanged |
 | CF2 | Store adapter for D1 + R2; the app runs in a Cloudflare Container against them; two test schools | Cross-school isolation tests green; admin works with no Pi at all |
-| CF3 | Player: `/play`, pairing, device tokens, Service Worker offline cache, Durable Object push, Light mode | Stick unplugged / offline 2 h / cold boot offline all pass |
+| CF3 | Player: `/play`, pairing, device tokens, Service Worker offline cache, Durable Object push, cloud-made video layers | Stick unplugged / offline 2 h / cold boot offline all pass |
 | CF4 | Move MLMI: copy data up, pair the existing Pi as a player, keep the old Pi app as a rollback for 2 weeks | MLMI on Cloudflare 2 weeks |
 | CF5 | Dashboard, alerts, backups, support visits, onboarding wizard | A second school set up from the wizard |
 | CF6 | Android wrapper app for Google TV / Fire TV (store or sideload) | Starts on boot, recovers from hangs on its own |
@@ -122,14 +123,40 @@ stick's main processor and graphics, which are roughly 3x slower than a Pi 5's, 
 It will very likely run fine at **1080p with calm motion**; the heavy parts are 4K, many moving layers at once, and big
 photos scaled on the device.
 
-What we do:
-1. **Do the heavy work in the cloud, once.** Photos are resized for each screen size in the cloud (R2), fonts are
-   trimmed, takeover/countdown art can be pre-made as images or short looping videos (which the video chip plays for
-   free), schedules and zmanim arrive already computed. The stick only shows them.
-2. **Light mode** per device (1080p, fewer simultaneous animations), picked automatically from a quick speed test on
-   pairing, changeable in admin.
-3. **Measure first** (CF0): run today's screen on the two test sticks and fix what stutters before promising sticks.
+What we do (owner 2026-12-20: same look as today, nothing simpler):
 
-Not chosen: rendering the whole screen in the cloud and streaming it to the TV as live video. It would run on any TV,
-but it needs a browser running 24/7 per screen in the cloud (real money per screen per month), and the TV goes blank
-whenever the internet drops (no offline copy). Kept as a last resort for very weak TVs only.
+## Same look on a stick: the TV runs the page, the cloud only sends changes
+
+This is exactly how the **live view link** (the "second screen" link, `/live`) already works: the screen is a web page
+running **on the TV**; the cloud only answers "here is the current content" and sends a small nudge when something
+changes. Nothing runs in the cloud per TV between changes, so it costs almost nothing per screen. (Only the rejected
+"stream the screen as live video" idea below would need the cloud running all the time.)
+
+To keep today's full look smooth on a weak stick, the work is split by weight:
+
+| Layer | Examples | Where it is made | How often |
+|---|---|---|---|
+| **Live and light** | clock, text, zmanim, schedule, messages, letters typing, slide changes, most takeovers | drawn on the TV, as today | every second |
+| **Heavy motion** | the rich takeover art (menorah, chassidic rays, confetti, particle/3D-looking art), Countdown hero backgrounds and stage scenes, big animated backgrounds | **recorded in the cloud into a short seamless video loop** (headless browser renders the exact same animation, saved as MP4/WebM in R2) | only when that item changes (a new takeover, a new countdown look) |
+| **Text on top of a video** | the countdown numbers, names, times over the art | drawn live on the TV over the video | every second |
+
+- A video loop is played by the stick's **video chip**, so the heavy art costs the stick almost nothing and looks
+  identical to today.
+- The cloud makes a video **once per change** (seconds of work), never per TV and never continuously.
+- Each item is marked **live** or **video** by a rule table (which styles/layers are heavy), checked on the real sticks
+  in CF0; the Pi and strong TVs can keep drawing everything live.
+- Photos are sized in the cloud for the TV's resolution; fonts are trimmed; schedules and zmanim arrive computed.
+- Offline: the videos are cached on the TV with everything else.
+
+Last resort only if a TV still cannot keep up: draw at 1080p (same design, fewer pixels).
+
+## Optional on-site box (later, if a school asks)
+
+A Raspberry Pi kit as a premium "on-site box" (about $200 more than a stick): a stronger player, and the place for
+anything that must stay in the building. Same player software; sticks remain the default because they are cheaper.
+
+## Not chosen: streaming the whole screen as live video
+
+The cloud would draw the screen and stream it to the TV like Netflix. It runs on any TV, but it needs a browser running
+24/7 per screen in the cloud (real money per screen per month), and the TV goes blank whenever the internet drops (no
+offline copy). Not needed: the page runs on the TV and only the heavy art becomes video (above).
