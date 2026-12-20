@@ -2,6 +2,11 @@
 
 Not urgent individually; pick these up when touching the area (next redesign/upgrade pass). Newest first. Move to the CLAUDE.md changelog when shipped.
 
+## Added 2026-12-20 (owner) — PARKED, do not build yet
+
+- **Multi-panel layout**: several things on screen at once (like other schools' screens). Owner will send photos/screenshots of screens they like first; do not design or build until then.
+- **Fast days, Local source**: Live (Chabad.org) gives tagged Fast Begins/Ends; the calculated source falls back to alos / shkia / candle lighting to nightfall (`src/shared/fastDays.js`). Confirm with the rav which nightfall the school uses for a fast's end.
+
 ## Added 2026-11-13 (owner) — NOT started, remember these
 
 - **Countdown, later passes (owner 2026-11-13):** more hype and graphics for MAJOR milestone years (the 40th of Hey Teves, the 50th year of Rosh Chodesh Kislev, 100 / 125 / 200 years), using the focus-view ideas of berel.me/ourdays (nine ways to show the same countdown, shuffled) in our own flat style; the Rebbe's own words per milestone number (the owner pastes real, sourced text into 'Vorts for milestone years'); more Dor Hashvii days (the seforim case dates, the wedding, arrival) once their years are confirmed.
