@@ -342,7 +342,7 @@ export default function AdminLayout({
               <span aria-hidden="true" style={{ display: 'inline-block', color: colors.muted, transition: 'transform .2s', transform: elseSideOpen ? 'rotate(90deg)' : 'none' }}>›</span>
             </button>
           )}
-          {(!simple || elseSideOpen) && sidebarSections(role).map((sec) => {
+          {(!simple || elseSideOpen) && sidebarSections(role).map((sec) => (simple ? { ...sec, items: sec.items.filter((it) => !simpleKeys.includes(it.key)) } : sec)).filter((sec) => sec.items.length).map((sec) => {
             const open = openArea === sec.key;
             return (
               <div key={sec.key} style={{ marginTop: '6px' }}>
