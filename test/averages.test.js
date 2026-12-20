@@ -291,3 +291,15 @@ test('live view: the averages are shown there too, but only the students who are
   assert.ok(!JSON.stringify(on).includes('Low Two') && !JSON.stringify(on).includes('None Three'));
   assert.equal(viewerState({ ...state, averages: null }).averages, undefined, 'nothing to show = nothing sent');
 });
+
+test('plan: three columns drop to two when a name is too long to stay on one line there; portrait always two', () => {
+  const f = (settings, extra = '') => A.applyImport({ settings }, A.parseInput(Array.from({ length: 30 }, (_, i) => `Student ${i}${i === 3 ? extra : ''},${95 - i},${96 - i}`).join('\n')));
+  assert.deepEqual([...new Set(A.plan(f({ columns: 3 })).map((x) => x.cols))], [3], 'short names keep three columns');
+  const long = ' Schneerson-Goldberg the Third';
+  const p = A.plan(f({ columns: 3 }, long));
+  assert.deepEqual([...new Set(p.map((x) => x.cols))], [2], 'a long name on any page makes every page two columns');
+  assert.ok(p.every((x) => x.rows.length <= x.cols * x.perCol), 'same rows per column, just more pages');
+  assert.equal(A.plan(f({ columns: 2 }, long))[0].cols, 2);
+  assert.equal(A.columnsFor([{ name: 'x'.repeat(26) }], { columns: 3, showAvatars: true }, false), 2, 'avatars take width: a lower limit');
+  assert.equal(A.columnsFor([{ name: 'x'.repeat(26) }], { columns: 3, showAvatars: false }, false), 3);
+});

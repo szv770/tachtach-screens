@@ -273,6 +273,19 @@ export const ACT_SECONDS = Object.freeze({ spot: 6, podium: 9, improved: 9, trac
 export const PACE = Object.freeze({ calm: 1.3, normal: 1, quick: 0.75 });
 /** Names per column on a portrait screen get this many more rows (the screen is taller). */
 export const PORTRAIT_EXTRA_ROWS = 3;
+/**
+ * A name is always ONE line. Three columns are narrow, so when the page's longest name would have to shrink too small there
+ * (longer than this many letters; shorter with avatars, which take width) the list uses two columns instead, with the same
+ * rows per column, and just has more pages. Every page of the list uses the same count, so the layout never jumps.
+ */
+export const THREE_COL_MAX_NAME = 28;
+export const THREE_COL_MAX_NAME_AVATARS = 24;
+export function columnsFor(rows, s, portrait) {
+  if (portrait) return 2;
+  if (s.columns !== 3) return s.columns;
+  const limit = s.showAvatars ? THREE_COL_MAX_NAME_AVATARS : THREE_COL_MAX_NAME;
+  return rows.some((r) => String(r.name || '').length > limit) ? 2 : 3;
+}
 
 /**
  * The pages the slide plays, in order. By default just the list: everyone over the minimum average, highest first, every
@@ -301,7 +314,7 @@ export function plan(file, { portrait = false } = {}) {
     const cols = tracks.slice(0, 4).map((tr) => ({ track: tr, rows: board(file, { track: tr }).slice(0, 5) })).filter((c) => c.rows.length);
     if (cols.length >= 2) steps.push({ t: 'tracks', cols, s: sec(ACT_SECONDS.tracks) });
   }
-  const cols = portrait ? 2 : s.columns;
+  const cols = columnsFor(rows, s, portrait);
   const perCol = s.rowsPerColumn + (portrait ? PORTRAIT_EXTRA_ROWS : 0);
   paginate(rows, cols * perCol).forEach((page, i, all) => steps.push({ t: 'list', rows: page, page: i, pages: all.length, cols, perCol, s: sec(s.seconds) }));
   return steps;
