@@ -1,6 +1,6 @@
 # TachTach Screens as a hosted service: the plan
 
-Status: **plan only, nothing built yet** (rewritten 2026-10-25 from the owner's first sketch).
+Status: **plan only, nothing built yet**; **hosting superseded 2026-12-20 by `CLOUDFLARE-PLAN.md`** (Cloudflare, any-browser players, names encrypted in the cloud) (rewritten 2026-10-25 from the owner's first sketch).
 Audience: the owner (non-developer) first, then whoever builds it. Every technical term is explained the first time it appears, and the glossary in section 2 has them all.
 
 This plan **builds on** the single-school cloud design that was already worked out in `docs/superpowers/specs/2026-10-13-vercel-hybrid-architecture-design.md` (the "hybrid spec": 31-row inventory of what can run on Vercel, Supabase schema sketch, pairing flow, phased cut-over). That spec said "no multi-school support" on purpose. This plan adds what is needed for **up to about 5 organisations**, the owner's dashboard, the two choices for student names, and support access. Where the hybrid spec already answers something well, this plan points to it rather than repeating it.

@@ -1,0 +1,112 @@
+# TachTach as a service on Cloudflare: the plan (2026-12-20)
+
+Status: **plan, nothing built yet.** Replaces the hosting choice in `CLOUD-PLAN.md` (Vercel + Supabase, Pi as the
+player). Everything else there (org isolation layers, support visits, platform dashboard, migration care, risks) still
+applies unless this file says otherwise. `FIT-RULES.md` and `NEXT-STEPS.md` stay the rules and the prep backlog.
+
+## Owner decisions (2026-12-20)
+
+| # | Decision |
+|---|---|
+| C1 | Host on **Cloudflare**: domain, database (D1), files (R2), live push, scheduled jobs. |
+| C2 | **Never depend on one device.** Unplugging, breaking or losing any TV device must not take the admin down or lose data. The admin website and all data live in the cloud. |
+| C3 | Screens = **any device with a browser**: Google TV / Onn stick, Fire TV Stick, a smart TV's own browser, and existing Raspberry Pis. |
+| C4 | Student names (roster, birthdays, chazan) live in the cloud, **encrypted per school** (replaces CLOUD-PLAN D4's "Mode L" default; no local names box needed). |
+| C5 | Share with other schools / orgs; setup must be easy (wizard + pair a TV with a code). |
+
+## The shape
+
+```
+ phones / computers (admin)            TVs (players: stick, smart TV, Pi)
+          |                                      |
+          v                                      v
+ ┌────────────── Cloudflare ─────────────────────────────────────┐
+ │  <school>.tachtach.app  →  Worker (front door, sign-in,       │
+ │                             routing, device API, caching)     │
+ │        │                                                     │
+ │        ├── App server: TODAY's Node app, org-aware          │
+ │        │   (Cloudflare Container, restarts by itself)        │
+ │        ├── D1  (database: one row-set per school)           │
+ │        ├── R2  (photos, PDFs, fonts, uploads per school)     │
+ │        ├── Durable Object per school (live push to TVs +    │
+ │        │   admins; replaces today's SSE /stream)             │
+ │        └── Cron Triggers (zmanim, Chabad.org, HebCal, RSS,   │
+ │            weather: fetched once per city/feed, shared)      │
+ └──────────────────────────────────────────────────────────────┘
+```
+
+- **Nothing important lives on a TV.** A player keeps only a cache (the app, the last content, the photos) so it keeps
+  showing the last good screen with no internet and after a cold boot. A dead device is swapped: plug in, type the code.
+- **The admin never goes down with a TV.** It is a website in the cloud; any phone reaches it any time.
+
+## Why "today's app first, in a container" (recommended path)
+
+Two ways onto Cloudflare:
+
+| | A. Rewrite for Workers now | B. Today's app in a Cloudflare Container, storage on D1/R2, then move parts to Workers |
+|---|---|---|
+| Time to a 2nd school | months (≈1,400 tests of behaviour to re-create) | weeks (the storage switch is already designed: `STORAGE-INTERFACE.md`) |
+| Risk | re-introduces fixed bugs | low: same code, same tests |
+| Running cost | lowest | low (Workers Paid $5/mo + small container usage) |
+| Single device? | no | no: the container is managed by Cloudflare and restarts itself; data is in D1/R2, not in the container |
+| Later | done | move the busiest parts (device API, state reads) into Workers one at a time |
+
+**Recommendation: B.** It is the fastest way to "best and not tied to one device", keeps everything that works today,
+and still ends fully on Cloudflare. Things that do not fit Workers stay in the container: image resizing (`sharp`),
+the headless browser for PDF slides / Chabad.org pages behind a challenge / long Google Photos albums.
+
+## The player (TV)
+
+- **One web player**: today's `/screen` SPA, loaded from `https://<school>.tachtach.app/play`, plus a Service Worker
+  that caches the app, the last state and the media, so it starts offline and survives reboots.
+- **Pairing**: the player shows a 6-digit code; an admin types it in Screens > Add a TV; the device gets its own
+  revocable token (never a person's login). Matches `SCREENS-GROUPS.md` G2-G5 (one device-token door).
+- **Devices**:
+  - Google TV / Onn / Fire TV: a tiny Android app we build (full-screen WebView, starts on boot, keeps the screen on,
+    reloads if it hangs) or, to start, an off-the-shelf kiosk browser (Fully Kiosk) pointed at the pairing URL.
+  - Smart TV browser: open the URL; quality varies by TV (some sleep or block full screen).
+  - Raspberry Pi: Chromium kiosk pointed at the same URL (the Pi stops being a server).
+- **Speed**: a $25 stick is far weaker than a Pi 5. The screen gets a **Light mode** (1080p, simpler motion, smaller
+  photos from R2) chosen automatically per device, adjustable in admin. Test on real sticks before promising them.
+- **Health**: the player reports "alive / painting" every minute (today's `/api/screen/alive` idea); the dashboard
+  shows every TV; an alert goes out when one is silent for 15 minutes.
+
+## Data on Cloudflare
+
+- **D1**: `orgs`, `users`, `memberships`, `devices`, `audit_log`, and the school's documents (today's JSON files:
+  settings, slides, schedule, announcements, …) as rows `(org_id, doc, json, version, updated_at)`: the store adapter
+  in `STORAGE-INTERFACE.md` maps 1:1 onto this. Shared caches (zmanim per location, Chabad.org pages per date) keyed by
+  what they depend on, never by school.
+- **R2**: `orgs/<org_id>/uploads/…`, `fonts/…`, `photos/…`; served through the Worker with checks (fixes red-team F5:
+  uploads are no longer downloadable by guessing a filename).
+- **Names** (roster, birthdays, chazan): encrypted per school with a key held as a Cloudflare secret, decrypted only
+  in the app server; never in logs, never to an AI key (today's rules stay).
+- **Backups**: D1 time travel (point-in-time restore) + a nightly export of each school to R2; `export-org` /
+  `import-org` (NEXT-STEPS N17) so any school can leave with its data.
+
+## Setup for a new school (target: 10 minutes)
+
+1. Owner sends an invite (no public sign-up at first).
+2. Wizard: name + logo → zip code (zmanim, weather, time zone) → paste the schedule (today's paste format) → pick a
+   look → invite staff (Simple view by default).
+3. Plug in a stick, open the app, type the code shown on the TV into Add a TV. Done.
+
+## Phases
+
+| Phase | What | Done when |
+|---|---|---|
+| CF0 | Accounts + domain on Cloudflare; buy 2 test sticks (Onn 4K, Fire TV Stick 4K); measure today's screen on them | Numbers for Light mode; domain live |
+| CF1 | Finish "org-aware" prep (NEXT-STEPS N2, N4, N5, N7, N10-N13) on the Pi, no behaviour change | Tests green; MLMI unchanged |
+| CF2 | Store adapter for D1 + R2; the app runs in a Cloudflare Container against them; two test schools | Cross-school isolation tests green; admin works with no Pi at all |
+| CF3 | Player: `/play`, pairing, device tokens, Service Worker offline cache, Durable Object push, Light mode | Stick unplugged / offline 2 h / cold boot offline all pass |
+| CF4 | Move MLMI: copy data up, pair the existing Pi as a player, keep the old Pi app as a rollback for 2 weeks | MLMI on Cloudflare 2 weeks |
+| CF5 | Dashboard, alerts, backups, support visits, onboarding wizard | A second school set up from the wizard |
+| CF6 | Android wrapper app for Google TV / Fire TV (store or sideload) | Starts on boot, recovers from hangs on its own |
+| CF7 | Move hot paths into Workers (device API, state reads) as cost/speed needs | Optional |
+
+## Open questions
+
+1. Domain name for the service (e.g. `tachtach.app`) and whether schools get `<name>.tachtach.app`.
+2. Free for friends, or a monthly price per school (decides whether billing is ever built).
+3. Do any schools refuse names in the cloud even encrypted? (Then a Pi-only "names on site" option comes back.)
+4. Who may see a school's data for support (CLOUD-PLAN D8 "support visits") — confirm it is still wanted.
