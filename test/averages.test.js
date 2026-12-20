@@ -303,3 +303,13 @@ test('plan: three columns drop to two when a name is too long to stay on one lin
   assert.equal(A.columnsFor([{ name: 'x'.repeat(26) }], { columns: 3, showAvatars: true }, false), 2, 'avatars take width: a lower limit');
   assert.equal(A.columnsFor([{ name: 'x'.repeat(26) }], { columns: 3, showAvatars: false }, false), 3);
 });
+
+test('shortMiddleNames: middle names become initials, first and last stay whole (owner 2026-12-20)', async () => {
+  const { shortMiddleNames } = await import('../src/shared/averages.js');
+  assert.equal(shortMiddleNames('Menachem Mendel Schneerson-Goldberg'), 'Menachem M. Schneerson-Goldberg');
+  assert.equal(shortMiddleNames('Shmuel Aryeh Leib Weinberger'), 'Shmuel A. L. Weinberger');
+  assert.equal(shortMiddleNames('Moshe Katz'), 'Moshe Katz');
+  assert.equal(shortMiddleNames('Yossi'), 'Yossi');
+  assert.equal(shortMiddleNames('Levi Y. Cohen'), 'Levi Y. Cohen');
+  assert.equal(shortMiddleNames('מנחם מענדל שניאורסון'), 'מנחם מ׳ שניאורסון');
+});

@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { F, bidiNodes } from '../../../design/ui.jsx';
 import { textDir } from '../../../../shared/bidi.js';
 import { Fit } from '../../../design/fit.jsx';
-import { fmtAvg } from '../../../../shared/averages.js';
+import { fmtAvg, shortMiddleNames } from '../../../../shared/averages.js';
 import { Avatar, Chip, CountUp, Crown, History, Laurel, Sparkles, Star, TierChip, TrendUp, Pct, card, ordinal } from './parts.jsx';
 
 /**
@@ -125,10 +125,18 @@ function useRowHeight(perCol, gap, guess, cap) {
  * shrinks alone, to exactly what it needs.
  */
 function Name({ id, children, max, floor, pageSize, mine, report }) {
+  // Would shrink below 85% of the full size: middle names become initials (owner 2026-12-20), then it is measured again.
+  const short = shortMiddleNames(children);
+  const [useShort, setUseShort] = useState(false);
+  const text = useShort ? short : children;
+  const onSize = useCallback((size) => {
+    if (!useShort && size < Math.max(floor, Math.round(max * 0.85)) && short !== children) setUseShort(true);
+    else report(id, size);
+  }, [useShort, floor, max, short, children, report, id]);
   const style = { flex: '1 1 0', minWidth: 0, height: '100%', lineHeight: 1.16, fontFamily: F.en, fontWeight: 600, color: 'var(--ink)', justifyContent: 'flex-start', textAlign: 'left' };
   let inner;
-  if (pageSize == null) inner = <Fit key="m" vcenter data-av-name="" max={max} min={10} onSize={(size) => report(id, size)} style={style}>{children}</Fit>;
-  else inner = <div key="f" dir={textDir(children, 'ltr')} data-av-name="" style={{ ...style, display: 'flex', alignItems: 'center', whiteSpace: 'nowrap', overflow: 'hidden', fontSize: Math.min(pageSize, mine ?? pageSize) }}>{bidiNodes(children)}</div>;
+  if (pageSize == null) inner = <Fit key={useShort ? 'ms' : 'm'} vcenter data-av-name="" title={useShort ? children : undefined} max={max} min={10} onSize={onSize} style={style}>{text}</Fit>;
+  else inner = <div key="f" dir={textDir(text, 'ltr')} data-av-name="" style={{ ...style, display: 'flex', alignItems: 'center', whiteSpace: 'nowrap', overflow: 'hidden', fontSize: Math.min(pageSize, mine ?? pageSize) }}>{bidiNodes(text)}</div>;
   return <div style={{ flex: '1 1 0', minHeight: 0, minWidth: 0, display: 'flex' }}>{inner}</div>;
 }
 

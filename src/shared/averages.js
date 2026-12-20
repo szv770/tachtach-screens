@@ -614,3 +614,19 @@ export function sheetCsvUrl(input) {
   const gid = (u.hash.match(/gid=(\d+)/) || [])[1] || u.searchParams.get('gid');
   return `https://docs.google.com/spreadsheets/d/${m[1]}/export?format=csv${gid && /^\d+$/.test(gid) ? `&gid=${gid}` : ''}`;
 }
+
+/**
+ * A shorter name for a tight list row: every middle name becomes its initial ('Menachem Mendel Schneerson-Goldberg' ->
+ * 'Menachem M. Schneerson-Goldberg'; Hebrew 'מנחם מענדל שניאורסון' -> 'מנחם מ׳ שניאורסון'). First and last name stay
+ * whole. One- and two-word names come back unchanged. Owner 2026-12-20.
+ */
+export function shortMiddleNames(name) {
+  const words = String(name ?? '').trim().split(/\s+/).filter(Boolean);
+  if (words.length < 3) return String(name ?? '').trim();
+  const mid = words.slice(1, -1).map((w) => {
+    if (/^[^\p{L}]*\p{L}[.׳']?$/u.test(w)) return w;            // already an initial
+    const ch = [...w].find((c) => /\p{L}/u.test(c)) || w[0];
+    return /[\u0590-\u05FF]/.test(ch) ? `${ch}׳` : `${ch.toUpperCase()}.`;
+  });
+  return [words[0], ...mid, words.at(-1)].join(' ');
+}
