@@ -5,6 +5,7 @@ import { useNow, placeName } from '../../design/hooks.js';
 import { toMinutes, nowMinutes, durationText } from '../../design/time.js';
 import { CandleIcon } from '../../design/graphics.jsx';
 import SourceCredit from '../SourceCredit.jsx';
+import { ZMAN_NAMES, zmanRows, pickZmanimDays, zmanimPageRows } from '../../../shared/zmanimPage.js';
 
 /**
  * Zmanim page (R2 README §6). settings.zmanimLayout:
@@ -14,46 +15,12 @@ import SourceCredit from '../SourceCredit.jsx';
  *                is filled, with "in 16 min" inline.
  *   'board-arc'  slim sun-path arc above a two-column board.
  *   'arc-tiles'  the arc with the zmanim as tiles.
- * After the last zman of the day, tomorrow's zmanim show (if fetched).
+ * Today's zmanim stay up until midnight (owner 2026-12-20: after tzeis on Friday night people still look for it).
+ * Only when the cached 'today' is really yesterday's (just after midnight, before the refresh) do we show the
+ * cached 'tomorrow' as today. From candle lighting on the eve, and all of the last rest day, a 'Shabbos ends' /
+ * 'Yom Tov ends' row shows (src/shared/shabbosPage.js restEndsRow).
  */
-
-export const ZMAN_NAMES = {
-  alotHaShachar: ['עלות השחר', 'Alos Hashachar'],
-  misheyakir: ['משיכיר', 'Misheyakir'],
-  sunrise: ['הנץ החמה', 'Netz Hachamah'],
-  sofZmanShma: ['סוף זמן ק״ש', 'Sof Zman Shema'],
-  sofZmanTfilla: ['סוף זמן תפילה', 'Sof Zman Tefillah'],
-  chatzot: ['חצות היום', 'Chatzos'],
-  minchaGedola: ['מנחה גדולה', 'Mincha Gedolah'],
-  minchaKetana: ['מנחה קטנה', 'Mincha Ketanah'],
-  plagHaMincha: ['פלג המנחה', 'Plag Hamincha'],
-  candleLighting: ['הדלקת נרות', 'Candle Lighting'],
-  sunset: ['שקיעה', 'Shkiah'],
-  tzeit7083deg: ['צאת הכוכבים', 'Tzeis Hakochavim'],
-  chatzotLayla: ['חצות הלילה', 'Chatzos Halaylah'],
-  shaaZmanit: ['שעה זמנית', 'Shaah Zmanis'],
-};
-const CORE = ['alotHaShachar', 'misheyakir', 'sunrise', 'sofZmanShma', 'sofZmanTfilla', 'chatzot', 'minchaGedola', 'minchaKetana', 'plagHaMincha', 'sunset', 'tzeit7083deg'];
-const ORDER = Object.keys(ZMAN_NAMES);
-
-/** Rows for a zmanim object: [{ key, he, en, v (mins, may exceed 1440), raw, info }] sorted by time. */
-export function zmanRows(z, visibleKeys) {
-  if (!z) return [];
-  const keys = visibleKeys?.length ? ORDER.filter((k) => visibleKeys.includes(k) || k === 'candleLighting') : [...CORE, 'candleLighting'];
-  const rows = [];
-  for (const k of keys) {
-    const raw = z[k];
-    if (!raw) continue;
-    const [hn, en] = ZMAN_NAMES[k];
-    if (k === 'shaaZmanit') { rows.push({ key: k, he: hn, en, v: null, raw, info: true }); continue; }
-    let v = toMinutes(raw);
-    if (v == null) continue;
-    if (k === 'chatzotLayla' && v < 12 * 60) v += 1440;
-    rows.push({ key: k, he: hn, en, v, raw });
-  }
-  const timed = rows.filter((r) => !r.info).sort((a, b) => a.v - b.v);
-  return [...timed, ...rows.filter((r) => r.info)];
-}
+export { ZMAN_NAMES, zmanRows, pickZmanimDays, zmanimPageRows };
 
 function states(rows, now) {
   const ni = rows.findIndex((r) => !r.info && r.v > now);
@@ -233,21 +200,11 @@ export default function ZmanimSlide({ cache, settings }) {
   const { portrait } = useDesign();
   const nowD = useNow(15000);
   const now = nowMinutes(nowD);
-  const today = cache?.zmanim?.today;
-  const tomorrow = cache?.zmanim?.tomorrow;
-  const vis = settings?.zmanimVisible;
-
-  let rows = zmanRows(today, vis);
-  let isTomorrow = false;
-  const lastV = rows.filter((r) => !r.info).at(-1)?.v;
-  if (tomorrow && (lastV == null || now >= lastV)) {
-    const t = zmanRows(tomorrow, vis);
-    if (t.length) { rows = t.map((r) => ({ ...r, v: r.v + 1440 })); isTomorrow = true; }
-  }
+  const { rows, today } = zmanimPageRows(cache?.zmanim, nowD, settings);
   const st = states(rows, now);
   const layout = settings?.zmanimLayout || 'board';
   const place = placeName(cache, settings);
-  const title = isTomorrow ? ['זמני מחר', `Tomorrow’s zmanim${place ? ` · ${place}` : ''}`] : ['זמני היום', `Zmanim${place ? ` · ${place}` : ''}`];
+  const title = ['זמני היום', `Zmanim${place ? ` · ${place}` : ''}`];
 
   return (
     <Panel pad={portrait ? '32px 40px' : '30px 40px 32px'}>
@@ -255,9 +212,9 @@ export default function ZmanimSlide({ cache, settings }) {
       {rows.length === 0 ? (
         <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--inkDim)', fontSize: 30, fontFamily: F.en }}>Zmanim will appear once they are fetched.</div>
       ) : layout === 'board-arc' ? (
-        <BoardArc rows={rows} st={st} now={now} z={isTomorrow ? tomorrow : today} offset={isTomorrow ? 1440 : 0} />
+        <BoardArc rows={rows} st={st} now={now} z={today} offset={0} />
       ) : layout === 'arc-tiles' ? (
-        <ArcTiles rows={rows} st={st} now={now} z={isTomorrow ? tomorrow : today} portrait={portrait} offset={isTomorrow ? 1440 : 0} />
+        <ArcTiles rows={rows} st={st} now={now} z={today} portrait={portrait} offset={0} />
       ) : (
         <CleanBoard rows={rows} st={st} now={now} portrait={portrait} />
       )}

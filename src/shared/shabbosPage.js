@@ -383,3 +383,41 @@ export function shabbosPageState(now, ctx = {}) {
   }
   return out;
 }
+
+// ── 'Shabbos ends' on the Zmanim page ───────────────────────────────────────
+
+/**
+ * The 'Shabbos ends' / 'Yom Tov ends' row for the Zmanim page, or null.
+ *   - On the last rest day (Shabbos day, last day of Yom Tov): today's nightfall, relabelled (`replacesTzeis`).
+ *   - On the eve, from candle lighting (Friday night): tomorrow's nightfall, as an extra row at v + 1440 minutes,
+ *     only when tomorrow is the LAST rest day (a chain of rest days would need a time we do not have).
+ * Needs fresh zmanim (fail safe: no row on any doubt).
+ * @param {Date} now
+ * @param {object} today     cache.zmanim.today
+ * @param {object} tomorrow  cache.zmanim.tomorrow
+ * @param {{ fresh?: boolean, spelling?: 'shabbos'|'shabbat' }} opts
+ * @returns {{ key: 'restEnds', he: string, en: string, v: number, replacesTzeis: boolean } | null}
+ */
+export function restEndsRow(now = new Date(), today = {}, tomorrow = {}, opts = {}) {
+  if (opts.fresh === false) return null;
+  const spelling = oneOf(opts.spelling, SPELLINGS, 'shabbos');
+  const d0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const d1 = addDays(d0, 1); const d2 = addDays(d0, 2);
+  const mins = now.getHours() * 60 + now.getMinutes();
+  const label = (day) => {
+    const c = kindOf(day) === 'yomtov' ? SHABBOS_COPY.endsYt : SHABBOS_COPY.ends;
+    return { he: c.he, en: sp(c.en, spelling) };
+  };
+  if (isRest(d0) && !isRest(d1)) {
+    const v = zmanMinutes(isObj(today) ? today.tzeit7083deg : null);
+    return v == null ? null : { key: 'restEnds', ...label(d0), v, replacesTzeis: true };
+  }
+  if (!isRest(d0) && isRest(d1) && !isRest(d2)) {
+    const z = isObj(today) ? today : {};
+    if (zmanMinutes(z.candleLighting) == null && zmanMinutes(z.sunset) == null) return null;
+    if (mins < candleMinutes(z)) return null;
+    const v = zmanMinutes(isObj(tomorrow) ? tomorrow.tzeit7083deg : null);
+    return v == null ? null : { key: 'restEnds', ...label(d1), v: v + 1440, replacesTzeis: false };
+  }
+  return null;
+}
