@@ -72,6 +72,28 @@ the headless browser for PDF slides / Chabad.org pages behind a challenge / long
 - **Health**: the player reports "alive / painting" every minute (today's `/api/screen/alive` idea); the dashboard
   shows every TV; an alert goes out when one is silent for 15 minutes.
 
+## Boots straight into TachTach (owner top requirement, 2026-12-21)
+
+**C10: whenever a TV device powers on, it shows ONLY the TachTach screen, never the Google TV / Fire TV home
+screen, and Home / Back on a remote never leave it for good.** This is the first thing every player must pass.
+
+What it takes on the Onn (Google TV), in three layers:
+
+| Layer | What | Who / when |
+|---|---|---|
+| 1. The app is the home screen | An Android app that declares itself a **home app** (launcher) and also starts itself on boot. Today, to test: **Fully Kiosk Browser** (needs its paid PLUS licence for kiosk mode, roughly $8 one-time per device; check the price) with "Start on boot" + "Kiosk mode" + "Keep screen on". Product: our own **TachTach Player** app (CF6, moved up next to CF3): home app + start on boot, full-screen page with no browser bar, keeps the screen on, restarts itself if it crashes, shows the 6-digit pairing code on first start, works offline. | Fully Kiosk now (CF0); our app at CF3/CF6 |
+| 2. Switch off Google TV's own home | Google TV has no menu to pick another home app, so a one-time setup step over **ADB** (Developer options > network debugging, from a computer on the same Wi-Fi) disables the stock home (`pm disable-user --user 0 com.google.android.apps.tv.launcherx`, and `com.google.android.tungsten.setupwraith`, which otherwise turns it back on). After that, boot and the Home button both land in TachTach. Same step also: screensaver off, sleep never, HDMI-CEC "turn TV on" on. We ship this as one script (`deploy/onn/setup-onn`), ~15 min per stick. | Owner, once per stick |
+| 3. Full lock (try in CF0) | Android "dedicated device" mode: factory-reset stick, set up as **Basic TV** (no Google account), make our app the device owner over ADB, then Android's lock-task mode means no button can leave the app and system updates cannot bring the old home back. Not every Google TV build allows it, so it is a test item, not a promise. | Test in CF0; becomes the default setup if it works |
+
+Honest limits: the Onn's own power-on logo always shows for a few seconds (cannot be removed). Without layer 3, a
+Google TV system update can occasionally switch the stock home back on; the player still starts on boot, so the TV
+ends up on TachTach anyway, and the dashboard flags "showed the Google TV home" so the stick can be re-run through the
+setup script. Fire TV is harder to lock this way (Amazon blocks some of it), so **Onn / Google TV is the recommended
+stick**; the Pi already boots straight into its kiosk.
+
+Pass test (CF0 and every player release): pull the power, plug it back in, and the TV goes to the TachTach screen
+with no remote touched; press Home, Back and the Google button: still TachTach.
+
 ## Data on Cloudflare
 
 - **D1**: `orgs`, `users`, `memberships`, `devices`, `audit_log`, and the school's documents (today's JSON files:
@@ -96,13 +118,13 @@ the headless browser for PDF slides / Chabad.org pages behind a challenge / long
 
 | Phase | What | Done when |
 |---|---|---|
-| CF0 | Test zone on the owner's existing domain (already on Cloudflare, e.g. `screens.szvtech.org`; `tachtach.szvtech.org` stays on the Pi tunnel untouched); buy 2 test sticks (Onn 4K, Fire TV Stick 4K); measure today's screen on them | A list of which layers stutter on a stick |
+| CF0 | Test zone on the owner's existing domain (already on Cloudflare, e.g. `screens.szvtech.org`; `tachtach.szvtech.org` stays on the Pi tunnel untouched); buy 2 test sticks (Onn 4K, Fire TV Stick 4K); measure today's screen on them (`?perf=1` meter); set one Onn up with Fully Kiosk + the ADB home switch-off and try device-owner lock | A list of which layers stutter on a stick; the C10 power-cut test passed |
 | CF1 | Finish "org-aware" prep (NEXT-STEPS N2, N4, N5, N7, N10-N13) on the Pi, no behaviour change | Tests green; MLMI unchanged |
 | CF2 | Store adapter for D1 + R2; the app runs in a Cloudflare Container against them; two test schools | Cross-school isolation tests green; admin works with no Pi at all |
 | CF3 | Player: `/play`, pairing, device tokens, Service Worker offline cache, Durable Object push, cloud-made video layers | Stick unplugged / offline 2 h / cold boot offline all pass |
 | CF4 | Move MLMI: copy data up, pair the existing Pi as a player, keep the old Pi app as a rollback for 2 weeks | MLMI on Cloudflare 2 weeks |
 | CF5 | Dashboard, alerts, backups, support visits, onboarding wizard | A second school set up from the wizard |
-| CF6 | Android wrapper app for Google TV / Fire TV (store or sideload) | Starts on boot, recovers from hangs on its own |
+| CF6 | TachTach Player Android app for Google TV / Onn (sideload first, store later); built alongside CF3 because boot-to-TachTach (C10) is the top requirement | Power-cut test: back on TachTach with no remote; Home / Back / Google button never leave it; recovers from hangs on its own |
 | CF7 | Move hot paths into Workers (device API, state reads) as cost/speed needs | Optional |
 
 ## Owner answers (2026-12-20, second round)
