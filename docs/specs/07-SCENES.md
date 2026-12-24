@@ -91,6 +91,14 @@ SECOND option on the Pi that can be swapped; today's screen stays untouched.
   type without a box yet, and the whole screen when there is no stream, can use them. No slide is ever lost.
 - **Everything:** takeovers (26 styles unchanged), Shabbos / Yom Tov = Classic.
 
+### Owner feedback on round 2
+- Averages: more names at once. Drawn: leader big in gold, everyone else in a three-row carousel (10 names visible, was 5). Mivtzah same.
+- Rail: he likes "rest of the day" and "quiet". Drawn: **Quiet day** (calm type + the rest of the day), beside Day line and Quiet.
+- Big moments: about every 5 minutes, really short (about 10 s), one thing at a time.
+  Technical consequence: reloading the player frame 12 times an hour would chop the stream, so for a SHORT moment keep the frame
+  loaded under the moment and mute instead: the Pi's system volume, or JEM's own mute if they give one. Remove the frame only for
+  long things (own video, web page, takeover). On a stick this needs JEM's mute or our own app. Untested.
+
 ## Open
 - **NOT approved to build.** Owner is still iterating on mock-ups.
 - The table above. JEM's written permission, player link, and a pause/mute control.
