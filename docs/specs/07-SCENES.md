@@ -48,7 +48,33 @@ The live loop is about 166 s of set times (Test averages picks its own length): 
 - Shabbos / Yom Tov: no stream. The TV shows a simple signage screen like today's layout.
 - **Never switch the TV over.** Classic stays the default; a button in the admin changes between Classic and the new layout.
 
+## Video-first layout (owner, 2026-12-24, supersedes "video steps back to 640x360")
+- The video is the main thing: one big box, playing almost always, never the small sizes. Info lives around it: rail + a strip of
+  two small boxes (or one wide / three small), above or below. Longer content scrolls sleekly in its box.
+- **A box never changes before its content has scrolled all the way through** (hold, glide, hold; time follows length).
+- Takeover, or any full-size slide without the video: its sound stops too. Sound plays during seder by default; a toggle can
+  quiet it for chosen schedule kinds. The owner will buy the subscription for this branch.
+
+### Proposed behaviour (shown to the owner, not confirmed)
+| Moment | Video | Sound |
+|---|---|---|
+| Normal | big, in the layout | on |
+| Banner / side note | keeps playing; the banner uses the strip's place | on |
+| Full-screen takeover, emergency, Freeze | removed | off at once |
+| Full-size photos / birthday / last-day countdown | removed for that moment; grouped and rare so the sound is not chopped up | off |
+| Stream down or internet lost | its space goes back to normal boxes; retried quietly | - |
+| Shabbos / Yom Tov | never loaded; Classic screen | off |
+
+### Technical notes
+- The player is another site's page, so we cannot pause or mute inside it unless JEM offers a control (ask them). Fallback that
+  always works: remove the frame (sound stops), load it again when the takeover ends. A continuous stream loses nothing, but
+  it needs a few seconds to come back. On the Pi a system-volume mute is possible too, but would also mute our own chime.
+- Never move the frame in the DOM or change its React key between scenes: that reloads it.
+- **Pi 5 risk, measure FIRST:** the Pi 5 has no H.264 hardware decoder (HEVC only), so web video is decoded by the CPU, all day,
+  next to a 4K page, on a box that already had one unexplained freeze. The format JEM sends is unknown. Test a long video on the
+  real Pi (`?perf=1`, `vitals.jsonl`) before building; a TV stick decodes video in hardware.
+
 ## Open
-- **NOT approved to build.** The owner had not looked at the mock-up yet when asked. Get a yes on it first.
-- Whether the sound goes quiet during davening / seder: asked, not answered. Do not assume.
-- JEM's written permission; whether the school already has an account. Scene list and time-of-day rules.
+- **NOT approved to build.** Get a yes on the mock-up first.
+- The table above. JEM's written permission, player link, and a pause/mute control.
+- Scene list and time-of-day rules.
