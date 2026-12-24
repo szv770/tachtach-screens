@@ -74,7 +74,24 @@ The live loop is about 166 s of set times (Test averages picks its own length): 
   next to a 4K page, on a box that already had one unexplained freeze. The format JEM sends is unknown. Test a long video on the
   real Pi (`?perf=1`, `vitals.jsonl`) before building; a TV stick decodes video in hardware.
 
+## Design round 2 (2026-12-24): every slide type placed
+Owner: likes the video-big idea (video top right, most of the screen, changing things under it) and the photo carousel; wants the
+rail reworked so it and the strip never say the same thing; wants to go deeper on mock-ups before any code. Later it ships as a
+SECOND option on the Pi that can be swapped; today's screen stays untouched.
+
+- **Canvas 1600x900:** rail 400 wide; video flush to the top right, 1200x675 (exact 16:9, 56 % of the screen); strip under it
+  1178x189 = two small boxes (580) or one wide.
+- **Rail owns time:** clock, date, parsha, now + progress, next items and next zmanim on ONE "day line", weather now. Three rail
+  styles drawn (Day line, Big ring, Quiet). **Strip owns the rest** and never repeats the rail (its zmanim start after the rail's).
+- **Small boxes:** learning, later zmanim, chazan, birthdays, countdown, next hours weather, Daily Word, menu, shiurim, guest
+  speaker, news, omer / fast / custom days, side notes. **Wide:** Google Photos carousel, Hayom Yom, Daily Story, Daily Quote,
+  Parsha Tidbits, Pirkei Avos, averages row, Mivtzah points, whole day in one line, messages, banner.
+- **Big space (video and sound off, rail stays, 1200x900):** pictures, own videos, PDF, web page / Mivtzah live, Daily Letter, and
+  moments: birthday, countdown last day, averages podium. Today's pages are 1080x820, so they fit here nearly as they are: any
+  type without a box yet, and the whole screen when there is no stream, can use them. No slide is ever lost.
+- **Everything:** takeovers (26 styles unchanged), Shabbos / Yom Tov = Classic.
+
 ## Open
-- **NOT approved to build.** Get a yes on the mock-up first.
+- **NOT approved to build.** Owner is still iterating on mock-ups.
 - The table above. JEM's written permission, player link, and a pause/mute control.
 - Scene list and time-of-day rules.
