@@ -4,7 +4,7 @@ Not urgent individually; pick these up when touching the area (next redesign/upg
 
 ## Added 2026-12-20 (owner) — PARKED, do not build yet
 
-- **Multi-panel layout**: several things on screen at once (like other schools' screens). Owner will send photos/screenshots of screens they like first; do not design or build until then.
+- **Multi-panel layout ("Scenes")**: discovery under way with the owner since 2026-12-24, decisions in `docs/specs/07-SCENES.md`. Nothing built. Photos of screens he likes are still welcome.
 - **Fast days, Local source**: Live (Chabad.org) gives tagged Fast Begins/Ends; the calculated source falls back to alos / shkia / candle lighting to nightfall (`src/shared/fastDays.js`). Confirm with the rav which nightfall the school uses for a fast's end.
 
 ## Added 2026-11-13 (owner) — NOT started, remember these
