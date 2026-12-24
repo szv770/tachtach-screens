@@ -43,6 +43,12 @@ The live loop is about 166 s of set times (Test averages picks its own length): 
 - The private link is a secret: store like the Mivtzah credentials, never in `/api/state` for the live view, never to the AI.
   The public live link must not show the stream.
 
+## More owner decisions (2026-12-24, later)
+- Video size: big, but every few minutes it gives the other things some seconds; or fit them in beside it where possible.
+- Shabbos / Yom Tov: no stream. The TV shows a simple signage screen like today's layout.
+- **Never switch the TV over.** Classic stays the default; a button in the admin changes between Classic and the new layout.
+
 ## Open
-Whether the big video steps back or keeps its size, quiet times for the sound (davening, seder, Shabbos), Classic switch,
-scene list and time-of-day rules.
+- **NOT approved to build.** The owner had not looked at the mock-up yet when asked. Get a yes on it first.
+- Whether the sound goes quiet during davening / seder: asked, not answered. Do not assume.
+- JEM's written permission; whether the school already has an account. Scene list and time-of-day rules.
