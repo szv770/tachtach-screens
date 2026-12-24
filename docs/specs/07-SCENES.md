@@ -26,6 +26,13 @@ The live loop is about 166 s of set times (Test averages picks its own length): 
    computer = drag and resize.
 7. Wants JEMStream (videos of the Rebbe) as one of the parts.
 
+8. It is a whole new layout for the screens, not extra slides in the old one. (Proposed, not confirmed: a switch back to Classic.)
+9. JEM video: always in a box, WITH sound, and at a nice big size. It is a 16:9 picture, so the layout is built around it: about
+   1096x616 beside the rail with a 190 px strip of two short tiles above or below it.
+   Consequence: photos, Hayom Yom and the full schedule do not fit beside it at that size. Proposal shown to the owner: the
+   video steps back to 640x360 for a while so they get a turn (it keeps playing: move the same frame, never reload it).
+10. What ships first: left to us.
+
 ## JEMStream (jemstream.jem.tv, read 2026-12-24)
 - Made for institutions. Listed $100/month (an offer showed 50% off the first 6 months), multi-screen, "24/6", subtitles.
 - **No device login**: each venue gets a private streaming link to open in Chrome. So a stick can use it as well as a Pi.
@@ -37,4 +44,5 @@ The live loop is about 166 s of set times (Test averages picks its own length): 
   The public live link must not show the stream.
 
 ## Open
-Sound, when JEM plays, what ships first, scene list and time-of-day rules.
+Whether the big video steps back or keeps its size, quiet times for the sound (davening, seder, Shabbos), Classic switch,
+scene list and time-of-day rules.
