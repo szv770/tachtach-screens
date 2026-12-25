@@ -19,6 +19,7 @@ Privacy classes (from `docs/saas/FIT-RULES.md`): public, org, names (student nam
 | `/api/state` | all (also kiosk, live viewer via its own gate) | open | read 9 files, merge | viewer limiter (existing) | org: what the TV shows (names appear where the TV shows them) |
 | `/api/screen/state`, `/api/screen/status`, `/api/freeze` | all | open | memory read | none | org |
 | `/api/kiddush-levana/shown`, `/api/rss/cache/:feedId`, `/api/google-album/:id/photos` | all (kiosk gates in app.js run first) | open | file read | none | org (what the TV shows) |
+| `/api/video-link` | Admin | settings.change | file read | none | whether a link is saved, its kind and host name; never the address |
 | `/api/me`, `/api/push/status` | all | open | one user lookup | none | own account |
 | `/api/history` | all (filtered to what that person may see) | open | reads activity (500) + undo store | medium | names (who did what); non-admins see own + shared only |
 | `/api/health` | all (Home + Health page) | open | disk/uploads walk, ntp/poppler exec, album status | medium | org (counts, disk, versions) |

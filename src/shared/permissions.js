@@ -229,6 +229,7 @@ const RULES = Object.freeze([
   rule('schedule.edit', ANY, /^\/api\/schedule(\/|$)/),
   rule('customDays.edit', ANY, /^\/api\/custom-days(\/|$)/),
 
+  rule('settings.change', ANY, /^\/api\/video-link(\/|$)/), // the Video layout's private stream address
   rule('look.change', ANY, /^\/api\/(fonts|logo)(\/|$)/),
   rule('settings.change', ANY, /^\/api\/(settings|cleanup)(\/|$)/),
   rule('team.manage', ANY, /^\/api\/security(\/|$)/),
@@ -244,7 +245,7 @@ const RULES = Object.freeze([
 export const LOOK_SETTING_KEYS = Object.freeze([
   'theme', 'customTheme', 'themeAuto', 'themeVersion', 'orientation', 'portraitLayout', 'clockSide',
   'visibility', 'fonts', 'fontRoles', 'announceFonts', 'hebrewFontScale',
-  'banner', 'credit', 'rail', 'layout', 'motion', 'graphics', 'zmanimLayout', 'scheduleLayout', 'scheduleView',
+  'banner', 'credit', 'rail', 'layout', 'motion', 'graphics', 'zmanimLayout', 'scheduleLayout', 'scheduleView', 'videoLayout',
 ]);
 
 /** Settings keys that are part of the SCHEDULE (a patch made only of these needs schedule.edit, not settings.change). */
@@ -283,6 +284,8 @@ export const READ_ROUTES = Object.freeze([
   readRule('/api/ai/admin/connections', ['ai.manage']),        // everyone's AI keys (who, label, mode, last used; no secrets)
   // Shell + kiosk state (served by the TV too; the admin shell, Home and Live preview need them for every role)
   readRule('/api/state', 'open'),
+  readRule('/api/video-link', ['settings.change', 'look.change']), // is a link saved, its kind and site; never the address
+  readRule('/api/screen/video-link', ['settings.change']),         // answered before sign-in and ONLY for the TV itself (localhostOnly): a signed-in person gets 404
   readRule('/api/screen/state', 'open'),
   readRule('/api/screen/status', 'open'),
   readRule('/api/freeze', 'open'),
@@ -410,7 +413,7 @@ function writesTakeover(m, path, body) {
 export const AI_BLOCKED_CAPS = Object.freeze(['team.manage', 'system.update', 'roster.edit', 'chazan.edit', 'ai.connect', 'ai.manage']);
 export const AI_MODES = Object.freeze(['read', 'change']);
 /** Areas an AI key may not even READ (names, people, security, software, its own keys, the account itself). */
-const AI_BLOCKED_PATH = /^\/api\/(team|activity|system|security|roster|chazan|account|push|ai|users)(\/|$)/;
+const AI_BLOCKED_PATH = /^\/api\/(team|activity|system|security|roster|chazan|account|push|ai|users|video-link|screen\/video-link)(\/|$)/;
 const AI_AVERAGES_PATH = /^\/api\/averages(\/|$)/;
 const AI_UNDO_PATH = /^\/api\/history\/[^/]+\/undo$/;
 /** Settings the AI may never write: its own switch and limits. */

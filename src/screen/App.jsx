@@ -9,6 +9,10 @@ import { useSSE } from './hooks/useSSE.js';
 import { useAliveReport } from './hooks/useAliveReport.js';
 import { useClock } from './hooks/useClock.js';
 import { useSlideRotation } from './hooks/useSlideRotation.js';
+import { useVideoLayout } from './videoLayout/useVideoLayout.js';
+import VideoLayout from './videoLayout/VideoLayout.jsx';
+import VideoSignIn from './videoLayout/VideoSignIn.jsx';
+import VideoRail from './videoLayout/VideoRail.jsx';
 import { useAnnouncements } from './hooks/useAnnouncements.js';
 import Layout from './components/Layout.jsx';
 import { pickDailyStory, pickDailyLetter } from '../shared/dailyStories.js';
@@ -121,6 +125,8 @@ const _previewAtMatch = typeof _previewAtRaw === 'string' ? _previewAtRaw.match(
 const _previewAtMs = _previewAtMatch ? new Date(+_previewAtMatch[1], +_previewAtMatch[2] - 1, +_previewAtMatch[3], +_previewAtMatch[4], +_previewAtMatch[5]).getTime() : null;
 const _previewAt = Number.isFinite(_previewAtMs) ? _previewAtMs : null;
 const _loadedAt = Date.now();
+// ?layout=video|classic: only in the admin's own preview, to try the Video layout without touching the TV
+const _tryLayout = _searchParams.get('preview') === 'true' && ['video', 'classic'].includes(_searchParams.get('layout')) ? _searchParams.get('layout') : null;
 const _previewDate = _searchParams.get('previewDate') || (_previewAt != null ? _previewAtRaw.slice(0, 10) : null);
 const _isDatePreview = Boolean(_previewDate);
 const _isErrorPage = window.location.pathname === '/error';
@@ -318,7 +324,25 @@ function AppContent() {
   const holdSlide = React.useMemo(() => (!coverOn && ann.holds[0] ? toRotationSlide(ann.holds[0]) : null), [ann, coverOn]);
 
   // Takeovers, holds, a freeze and the Shabbos sign / screen-off pause the rotation timer; banners never do.
-  const slideRotation = useSlideRotation(rotationSlides, { paused: !!takeover || !!holdSlide || coverOn });
+  // The Video layout (src/screen/videoLayout/, docs/specs/07-SCENES.md): off unless settings.videoLayout.on. While it plays,
+  // the rotation runs its frames instead of the pages; everything around the rotation (pause, preview, report) is shared.
+  const vlSession = React.useMemo(() => {
+    if (!state || !isScheduleSlideOn(state.slides)) return false;
+    return !!computeStageNow({
+      today: timerEntries, yesterday: expandForTimers(getEffectiveSchedule(state.schedule, state.scheduleDates, addDaysISO(scheduleDateISO, -1)).entries, scheduleGroups),
+      categories: effectiveSchedule.categories, nowMins: menuNow.getHours() * 60 + menuNow.getMinutes(),
+    }).session;
+  }, [state?.slides, state?.schedule, state?.scheduleDates, timerEntries, menuNow]); // eslint-disable-line react-hooks/exhaustive-deps
+  const vlNotes = React.useMemo(() => ann.notes.map(toNoteRow), [ann]);
+  const vl = useVideoLayout({
+    state, preview: _isPreview || _isDatePreview, force: _tryLayout, portrait: state?.settings?.orientation === 'portrait', clockMs: menuClock.getTime(), dateISO: scheduleDateISO,
+    slides: rotationSlides, entries: timerEntries, categories: effectiveSchedule.categories, zmanimToday, zmanimFresh: shabbosNow.fresh, notes: vlNotes, birthdayNote,
+    inSession: vlSession, shiurimCtx, tz: menuTz, slidesAll: state?.slides,
+  });
+  const [signIn, setSignIn] = useState(false); // 'Sign in on the TV' (admin): the video's own site, full size and usable
+  const vlReload = useRef(vl.reload);
+  vlReload.current = vl.reload;
+  const slideRotation = useSlideRotation(vl.slides || rotationSlides, { paused: !!takeover || !!holdSlide || coverOn, next: vl.next });
 
   // Keep a ref to slideRotation so SSE handler always has the latest
   const slideRotationRef = useRef(slideRotation);
@@ -529,6 +553,12 @@ function AppContent() {
         }
         break;
       }
+      case 'video-link-update':
+        // the private address never travels in an event: the TV asks for it again (a preview only learns that one is saved)
+        if (_isPreview || _isDatePreview) fetch('/api/state').then((x) => x.json()).then((d) => setState((prev) => (prev ? { ...prev, videoLink: d.videoLink } : prev))).catch(() => {});
+        else if (typeof data?.setup === 'boolean') setSignIn(data.setup);
+        else vlReload.current(data?.reload === true);
+        break;
       case 'kiosk-reload':
         // The server's watchdog saw this screen stop painting: start the page over (the real screen only).
         if (!_isPreview && !_isDatePreview) window.location.reload();
@@ -850,10 +880,10 @@ function AppContent() {
         settings={settings}
         hold={holdSlide}
         onVideoEnded={slideRotation.advance}
-        onRequestDuration={slideRotation.setOverrideDuration}
+        onRequestDuration={slideRotation.currentSlide?.vlBig === 'short' ? undefined : slideRotation.setOverrideDuration}
         googleAlbums={state?.googleAlbums || []}
         schedule={effectiveSchedule}
-        countdown={!freezeOn && countdown?.mode === 'slide' ? countdown : null}
+        countdown={!freezeOn && countdown?.mode === 'slide' && !vl.playing ? countdown : null}
         onCountdownComplete={() => setCountdown(null)}
         credit={settings.credit}
         rssCache={rssCache}
@@ -927,6 +957,22 @@ function AppContent() {
         portrait={isPortrait}
         style={{ position: 'absolute', inset: 0 }}
       >
+        {vl.active ? (
+          <VideoLayout
+            vl={vl}
+            rail={<VideoRail clock={clock} cache={state?.cache || {}} settings={settings} style={vl.opts.rail} line={vl.line} upNext={upNext} weather={state?.cache?.weather} credit={settings.credit} side={railSide}
+              notes={vl.playing ? [] : [...(birthdayNote ? [birthdayNote] : []), ...ann.notes.map(toNoteRow)]} />}
+            page={slideRotation.currentSlide?.type === 'VL_STRIP' && !holdSlide ? null : rightColumn}
+            banner={banner}
+            slide={holdSlide || slideRotation.currentSlide}
+            covered={signIn || !!takeover || !!holdSlide || freezeOn || countdown?.mode === 'takeover'}
+            pinned={countdown?.mode === 'slide' && !freezeOn ? { kind: 'count', title: '', big: '', label: `until ${countdown.eventName || countdown.eventNameHe}`, untilMs: new Date(countdown.targetTime).getTime() } : null}
+            held={readerHold}
+            side={railSide}
+            fullscreen={isFullscreen}
+            onRequestDuration={slideRotation.setOverrideDuration}
+          />
+        ) : (
         <Layout
           leftColumn={rail}
           rightColumn={rightColumn}
@@ -939,6 +985,7 @@ function AppContent() {
           clockSide={railSide}
           portrait={isPortrait}
         />
+        )}
         <AnnouncementTakeover item={annTakeover} tokens={tokens} clock={clock} />
         <OccasionTakeoverLayer tk={occTakeover} clockMs={occClockMs} />
         {momentOn && <OccasionMomentLayer moment={momentRaw} nowMs={clock.time.getTime()} nameFor={occNameFor} sound={momentSound} />}
@@ -969,6 +1016,7 @@ function AppContent() {
       </DesignRoot>
     </ScreenScaler>
     {liveUi}
+    {signIn && <VideoSignIn onDone={() => { setSignIn(false); vl.reload(true); }} />}
     </>
   );
 }

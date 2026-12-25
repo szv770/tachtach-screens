@@ -10,6 +10,9 @@ Design system (`src/screen/design/`): `DesignRoot.jsx` (roles + context), `globa
 
 Hooks: `useSSE.js`, `useSlideRotation.js` (timer only), `useAnnouncements.js`, `useClock.js`. `src/screen/lib/announcementView.js` maps announcement items to rotation slides / banner / note rows.
 
+### Video layout (`src/screen/videoLayout/`, 2026-12-25, off by default)
+Big video + strip of one or two boxes + `VideoRail`. `useVideoLayout` decides (on, landscape, not Shabbos), `VideoStage` plays (YouTube / file / web player), `tiles.jsx` + `Roll.jsx` draw the boxes, `VideoSignIn` is the login window. Admin: `src/admin/components/look/VideoLayoutCard.jsx`. No link, outside its hours, or the stream fails: the normal full pages fill the video space.
+
 ### Slide types (`src/screen/components/slides/`)
 
 | Slide type | Component | Notes |

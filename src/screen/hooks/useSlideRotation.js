@@ -5,8 +5,10 @@ import { useState, useEffect, useRef, useCallback } from 'react';
  * @param {{ paused?: boolean }} opts — paused: an active takeover or a
  *   "pause everything else" announcement is showing; the timer stops and
  *   resumes on the same slide afterwards. Banners never pause rotation.
+ *   next: (index) => index, the Video layout's own order (src/shared/videoLayout.js nextIndex). With it the CURRENT SLIDE is
+ *   what counts, not its place: when the list changes underneath, the slide on screen stays and its timer runs on.
  */
-export function useSlideRotation(slides, { paused: externalPause = false } = {}) {
+export function useSlideRotation(slides, { paused: externalPause = false, next = null } = {}) {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [progress, setProgress] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
@@ -32,7 +34,18 @@ export function useSlideRotation(slides, { paused: externalPause = false } = {})
 
   const activeTakeover = externalPause;
 
+  const total = enabledSlides.length;
+  const shownId = useRef(null);
+  if (next && total && shownId.current != null && enabledSlides[currentIndex]?.id !== shownId.current.id && shownId.current.at === currentIndex) {
+    const at = enabledSlides.findIndex((s) => s.id === shownId.current.id);
+    if (at >= 0) { shownId.current = { id: shownId.current.id, at }; setCurrentIndex(at); }
+  }
   const currentSlide = enabledSlides[currentIndex] || enabledSlides[0];
+  shownId.current = next && currentSlide ? { id: currentSlide.id, at: currentIndex } : null;
+  const place = next ? currentSlide?.id : currentIndex; // what 'a new slide' means for the timer and the override
+  const count = next ? Math.min(total, 1) : total;
+  const live = useRef(null);
+  live.current = { next, total, currentIndex };
   // duration 0 on video slides means "play full clip, don't auto-advance"
   const isVideoNoTimer = currentSlide?.type === 'VIDEO_SLIDE' && currentSlide?.duration === 0;
   // overrideDuration allows a slide (e.g. HayomYom) to request a longer duration based on content length
@@ -42,14 +55,21 @@ export function useSlideRotation(slides, { paused: externalPause = false } = {})
   // Reset override whenever the slide changes
   useEffect(() => {
     setOverrideDuration(null);
-  }, [currentIndex]);
+  }, [place]);
 
   const advance = useCallback(() => {
     if (enabledSlides.length === 0) return;
+    if (live.current.next) {
+      const to = live.current.next(live.current.currentIndex);
+      setCurrentIndex(Number.isInteger(to) && to >= 0 && to < live.current.total ? to : 0);
+      setProgress(0);
+      setSyncTick((t) => t + 1); // the same slide again (only one to show): start its time over
+      return;
+    }
     setCurrentIndex(prev => (prev + 1) % enabledSlides.length);
     setProgress(0);
     startTimeRef.current = Date.now();
-  }, [enabledSlides.length]);
+  }, [count]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const previous = useCallback(() => {
     if (enabledSlides.length === 0) return;
@@ -93,7 +113,7 @@ export function useSlideRotation(slides, { paused: externalPause = false } = {})
       clearTimeout(timerRef.current);
       cancelAnimationFrame(progressRef.current);
     };
-  }, [currentIndex, isPaused, activeTakeover, duration, advance, enabledSlides.length, isVideoNoTimer, syncTick]);
+  }, [place, isPaused, activeTakeover, duration, advance, count, isVideoNoTimer, syncTick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Reset index if it's out of bounds
   useEffect(() => {

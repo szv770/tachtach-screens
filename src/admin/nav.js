@@ -24,7 +24,7 @@ export const navItems = [
   // Look & Settings: small sorted pages in three groups (see LOOK_GROUPS).
   { key: 'themes', en: 'Themes', desc: 'Light, dark & automatic day/night', area: 'look', group: 'look' },
   { key: 'style', en: 'Fonts', desc: 'Fonts & text size', area: 'look', group: 'look' },
-  { key: 'layout', en: 'Layout', desc: 'Orientation, side rail & page layouts', area: 'look', group: 'look' },
+  { key: 'layout', en: 'Layout', desc: 'Classic or Video layout, orientation, side rail & pages', area: 'look', group: 'look' },
   { key: 'logo', en: 'Logo & credit', desc: 'Credit line and your logo', area: 'look', group: 'look' },
   { key: 'motion', en: 'Motion & graphics', desc: 'Animation and drawings', area: 'look', group: 'look' },
   { key: 'location', en: 'Location & weather', desc: 'Zip, time zone, place name, weather', area: 'look', group: 'setup' },

@@ -2,10 +2,11 @@ import React from 'react';
 import Collapsible from '../ui/Collapsible.jsx';
 import SegmentedControl from '../ui/SegmentedControl.jsx';
 import { Page, Field, Hint, Choices, LinkButton, useInstant } from './kit.jsx';
+import VideoLayoutCard from './VideoLayoutCard.jsx';
 import { normalizeScheduleLayout } from '../../../shared/scheduleLayout.js';
 
 /** Orientation, side rail position and the page layouts. Every control here applies at once (Undo in the toast). */
-export default function LayoutPage({ settings = {}, onSave, onNavigate }) {
+export default function LayoutPage({ settings = {}, onSave, onNavigate, slides = [], canLink = false }) {
   const apply = useInstant(settings, onSave);
   const orientation = settings.orientation === 'portrait' ? 'portrait' : 'landscape';
   const portraitLayout = settings.portraitLayout === 'scroll' ? 'scroll' : 'compact';
@@ -21,6 +22,8 @@ export default function LayoutPage({ settings = {}, onSave, onNavigate }) {
 
   return (
     <Page intro="Where things sit on the screen. These apply as soon as you tap them.">
+      <VideoLayoutCard settings={settings} apply={apply} slides={slides} canLink={canLink} />
+
       <Collapsible id="look-orientation" title="Orientation" icon="screen" summary={`${label(O, orientation)}${orientation === 'portrait' ? ` - ${label(P, portraitLayout)}` : ''}`}>
         <Field label="Screen orientation" hint="Portrait stacks the clock and slides vertically, for a TV mounted 9:16.">
           <Choices ariaLabel="Orientation" value={orientation} onChange={(v) => apply({ orientation: v }, 'Orientation changed')} options={O} />

@@ -48,6 +48,7 @@ export const SETTINGS_KEYS = Object.freeze([
   // rail.upNextMinutes, layout.railSide, motion, graphics, weather, and the
   // per-page layout pickers.
   'rail', 'layout', 'motion', 'graphics',
+  'videoLayout',       // the second screen layout: { on, sound, muteInSession, keepSound, rail, momentEvery, momentSeconds, from, until, places } (src/shared/videoLayout.js). The video link is NOT here (secret store)
   'longText',          // { mode: 'scroll'|'pages', speed: 'slow'|'normal'|'fast' } (Hayom Yom, Sicha, Letter)
   'weather', 'zmanimLayout', 'scheduleLayout',
   'scheduleView',      // { autoSeconds 8-120, hebrew 'auto'|'off' } (Schedule page; layout itself is scheduleLayout)
@@ -75,7 +76,7 @@ export const SETTING_SCOPE = Object.freeze({
   theme: 'org+box', customTheme: 'org', themeAuto: 'org+box', orientation: 'org+box', portraitLayout: 'org+box', clockSide: 'org+box',
   visibility: 'org', fonts: 'org', hebrewFontScale: 'org', banner: 'org', credit: 'org',
   limudimLang: 'org', limudimItems: 'org', hayomYomLang: 'org', zmanimVisible: 'org',
-  rail: 'org', layout: 'org', motion: 'org+box', graphics: 'org+box', longText: 'org', weather: 'org', zmanimLayout: 'org', scheduleLayout: 'org', scheduleView: 'org',
+  rail: 'org', layout: 'org', motion: 'org+box', graphics: 'org+box', longText: 'org', videoLayout: 'org+box', weather: 'org', zmanimLayout: 'org', scheduleLayout: 'org', scheduleView: 'org',
   fontRoles: 'org', themeVersion: 'legacy', announceFonts: 'org',
   zipCode: 'legacy', chabadLocationId: 'legacy', trackA: 'legacy', trackBTime: 'legacy',
 });

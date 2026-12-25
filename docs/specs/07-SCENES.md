@@ -1,4 +1,4 @@
-# Spec 07: Scenes (several things on screen at once) - DISCOVERY, nothing built
+# Spec 07: Scenes (several things on screen at once) - video layout BUILT 2026-12-25 (off by default); the free builder is not
 
 Started 2026-12-24 with the owner. Mock-ups (private to the owner): https://claude.ai/artifact/NUxUBP1FZN5u6NGCPqpWi8
 Replaces the parked "Multi-panel layout" backlog note; the owner may still send photos of screens he likes.
@@ -100,6 +100,6 @@ SECOND option on the Pi that can be swapped; today's screen stays untouched.
   long things (own video, web page, takeover). On a stick this needs JEM's mute or our own app. Untested.
 
 ## Open
-- **NOT approved to build.** Owner is still iterating on mock-ups.
+- Owner approved building 2026-12-25. Built: Video layout + sign-in on the TV. Not built: phone swap / drag builder, JEM device codes.
 - The table above. JEM's written permission, player link, and a pause/mute control.
 - Scene list and time-of-day rules.

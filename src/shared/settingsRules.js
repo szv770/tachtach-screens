@@ -21,6 +21,8 @@ import { AI_LIMIT_BOUNDS } from './aiAccess.js';
 import { redirectProblem, MAX_EXTRA_APPS } from './oauthRedirects.js';
 import { SIDE_NOTES_MAX_ALLOWED, SIDE_NOTES_MIN_SECONDS, SIDE_NOTES_MAX_SECONDS } from './railNotes.js';
 
+import { RAILS, VL_LIMITS, validHour, placesProblem } from './videoLayout.js';
+
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 function validZone(tz) {
@@ -59,6 +61,16 @@ export const SETTING_RULES = Object.freeze([
   { path: 'announcements.defaultSeconds', label: 'Seconds a new message slide stays on screen', check: int(SECONDS_MIN, SECONDS_MAX) },
   { path: 'announcements.showEnded', label: 'Show ended posts in the lists', check: bool },
   { path: 'dailyPick.randomFrom', label: 'Show a different one picks from', check: (v) => (RANDOM_FROM.includes(v) ? null : 'unshown or all') },
+  { path: 'videoLayout.on', label: 'Video layout', check: bool },
+  { path: 'videoLayout.sound', label: 'Video sound', check: bool },
+  { path: 'videoLayout.muteInSession', label: 'Quiet during seder', check: bool },
+  { path: 'videoLayout.keepSound', label: 'Keep the sound on during short moments', check: bool },
+  { path: 'videoLayout.rail', label: 'Side rail style', check: (v) => (RAILS.includes(v) ? null : 'quietday, dayline or quiet') },
+  { path: 'videoLayout.momentEvery', label: 'Minutes between big moments', check: int(VL_LIMITS.momentEvery.min, VL_LIMITS.momentEvery.max) },
+  { path: 'videoLayout.momentSeconds', label: 'Seconds a big moment stays', check: int(VL_LIMITS.momentSeconds.min, VL_LIMITS.momentSeconds.max) },
+  { path: 'videoLayout.from', label: 'Video starts at', check: (v) => (validHour(v) ? null : 'a time like 07:00, or empty') },
+  { path: 'videoLayout.until', label: 'Video stops at', check: (v) => (validHour(v) ? null : 'a time like 23:00, or empty') },
+  { path: 'videoLayout.places', label: 'Where each slide goes', check: placesProblem },
   { path: 'shabbos.during', label: 'During Shabbos / Yom Tov', check: (v) => (DURING.includes(v) ? null : 'rotate, sign or off') },
   { path: 'shabbos.erevHours', label: 'Hours before candle lighting the Friday page starts', check: int(EREV_HOURS.min, EREV_HOURS.max) },
   { path: 'shabbos.motzeiMinutes', label: 'Minutes after nightfall the Motzei page shows', check: int(MOTZEI_MINUTES.min, MOTZEI_MINUTES.max) },

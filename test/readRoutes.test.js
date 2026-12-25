@@ -96,6 +96,8 @@ const MATRIX = {
   '/api/ai/connections':                  [1, 1, 1, 1],
   '/api/ai/admin/connections':            [1, 0, 0, 0],
   '/api/screen/state':                    [1, 1, 1, 1],
+  '/api/screen/video-link':               [1, 0, 0, 0],
+  '/api/video-link':                      [1, 0, 0, 0],
   '/api/kiddush-levana/shown':            [1, 1, 1, 1],
   '/api/google-album/abc/photos':         [1, 1, 1, 1],
   '/api/rss/cache/feed1':                 [1, 1, 1, 1],

@@ -398,7 +398,7 @@ export default function App() {
       case 'style':
         return <FontsPage settings={settings} onSave={updateSettings} />;
       case 'layout':
-        return <LayoutPage settings={settings} onSave={updateSettings} onNavigate={setActiveSection} />;
+        return <LayoutPage settings={settings} onSave={updateSettings} onNavigate={setActiveSection} slides={state?.slides || []} canLink={can(myCaps, 'settings.change')} />;
       case 'logo':
         return <LogoPage settings={settings} onSave={updateSettings} slides={state?.slides || []} />;
       case 'motion':

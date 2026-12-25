@@ -46,6 +46,8 @@ import dailyStoriesRouter, { readDailyStories, startDailyStoryRecorder } from '.
 import dailyLettersRouter, { readDailyLetters, startDailyLetterRecorder } from './routes/daily-letters.js';
 import { forKiosk as storiesForKiosk, lettersForKiosk } from '../shared/dailyStories.js';
 import menuRouter from './routes/menu.js';
+import videoLinkRouter from './routes/videoLink.js';
+import { videoLinkStore } from './videoLinkStore.js';
 import averagesRouter, { startAveragesSync } from './routes/averages.js';
 import { averagesForKiosk } from './averagesStore.js';
 import shiurimRouter from './routes/shiurim.js';
@@ -428,6 +430,8 @@ export function createApp() {
         freeze: freeze.getKioskView(),
         // Touch switches (admin > Health > Live link): the TV can ignore touch, live viewers can swipe/tap their own copy.
         touch: await getTouchFlags(),
+        // Video layout: only WHETHER a video link is saved and what kind it is. The address itself is never in here.
+        videoLink: await videoLinkStore.status().then(({ set, kind }) => ({ set, kind })).catch(() => ({ set: false, kind: null })),
       };
       res.json(req.liveViewer ? viewerState(body) : body); // live viewers get the allow-listed copy (src/server/live.js)
     } catch (err) {
@@ -498,6 +502,12 @@ export function createApp() {
     if (!note) return res.status(400).json({ error: 'Not an alive note.' });
     setAlive(note);
     res.json({ success: true });
+  });
+
+  // The Video layout's private stream address: ONLY the TV's own page may read it back (never the admin, live view or an AI).
+  app.get('/api/screen/video-link', localhostOnly, async (_req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try { res.json({ url: (await videoLinkStore.link())?.url ?? null }); } catch { res.status(500).json({ error: 'Not available.' }); }
   });
 
   app.get('/api/screen/state', localhostOnly, (_req, res) => {
@@ -648,6 +658,7 @@ export function createApp() {
   app.use('/api', dailyStoriesRouter);
   app.use('/api', dailyLettersRouter);
   app.use('/api', menuRouter);
+  app.use('/api', videoLinkRouter); // the Video layout's private stream address: write-only here (src/server/videoLinkStore.js)
   app.use('/api', averagesRouter);
   app.use('/api', shiurimRouter);
   app.use('/api', occasionsRouter);

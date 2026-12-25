@@ -11,6 +11,9 @@ The 2026-10 **admin redesign** is complete: Direction A "Seal" look (`docs/desig
 - Owner updates the Pi with `deploy/update.sh` (or Health > Software update once the one-time manual first update installed the units). Nothing in `deploy/*.service` changes via the web button — only a manual `update.sh` (see GOTCHAS/AUDIT).
 - Agents: sonnet for coding, opus only for hard visual design / security audit, max 1–2 at a time, tell them to commit+push early (container restarts and rate limits lost work twice), explicit `git add <paths>`, test only on a **throwaway copy** of data (never the real `data/`, never `setup.js`). The orchestrator commits stop-hook snapshots of in-progress work.
 
+## Video layout (2026-12-25) - shipped OFF
+Owner's checks still to do on the real Pi: hours of continuous playback (Pi 5 decodes H.264 on the CPU; watch heat with `?perf=1` and `data/vitals.jsonl`), sound, and whether JEM's login survives in the embed. JEM has not answered yet (written permission, embed link or per-screen code).
+
 ## Verified vs NOT verified on the real Pi
 Everything was tested on throwaway copies in a sandbox (unit tests ~540, Playwright DOM checks). **Never run on the real Pi/TV by us**: the vitals recorder, the clock-jump recovery and the hardware-watchdog / persistent-journal drop-ins (`/dev/watchdog` on a real Pi 5 is untested), the freeze watchdog + `tachtach-kiosk-request.path` restart unit (the page's alive notes and the reload event were checked in headless Chromium; the root unit was only checked statically), the software-update systemd units, poppler PDF slides, ARM builds of sharp/bcrypt after the dependency bumps, the new CSP against every real slide (Charidy web page, Mivtzah embed), Google Photos long albums, real-TV legibility of the 3 schedule views, Hebrew wording (`כעת: X`, `בעיצומו של`) — needs a native speaker. Owner reports back with photos/screenshots; fix from those.
 

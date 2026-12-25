@@ -86,6 +86,17 @@ These slides display content you create or upload:
 - **Set duration**: Each slide has a duration in seconds (how long it displays before the next slide)
 - **Delete**: Remove a slide permanently (uploaded media files are cleaned up automatically)
 
+### Video layout (big video, boxes under it)
+
+Look & Settings > Layout > **Screen layout**. Classic is the normal screen; Video puts a big video on top with your slides as boxes under it.
+
+1. Tap **Try it here first** to see it without touching the TV.
+2. Paste the **Video link** and save. It is secret: nobody can read it back.
+3. If the site needs a login: plug a keyboard and mouse into the TV's computer, tap **Sign in on the TV**, sign in on the TV, press **Done**.
+4. Under Layout on the TV choose **Video**. Choose **Classic** to go back at any time.
+
+The video never plays on Shabbos or Yom Tov. If it cannot play, your normal pages show.
+
 ### Styled Templates
 
 Message slides can use any of the 26 looks (Grand, Sleek, Torah, Trip, Chanukah, ...) while staying a normal slide in the rotation. Pick the style in the composer's **Look** section. Message rows in the Slides list show the message text and an **Edit** button; their switch pauses or resumes the message. Messages posted from Announcements that are not in this list play after the listed slides (they are shown at the bottom of the list).

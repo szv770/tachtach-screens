@@ -20,6 +20,7 @@ const AREAS = [
   [/^daily-stories/, 'Daily Story list'],
   [/^daily-letters/, 'Daily Letter list'],
   [/^menu/, 'menu'],
+  [/^video-link/, 'video link'],
   [/^averages/, 'test averages'],
   [/^shiurim/, 'shiurim'],
   [/^occasions/, 'occasions'],
