@@ -170,6 +170,7 @@ export const SETTINGS_INDEX = [
 export const QUICK_ACTIONS = [
   { id: 'qa-new', title: 'New announcement', keywords: 'post message add create slide', action: { type: 'new', kind: 'slide' }, icon: 'message', needs: 'announcements' },
   { id: 'qa-quick', title: 'Quick message', keywords: 'post big words fast two taps call home', action: { type: 'quick' }, icon: 'bolt', needs: 'announcements' },
+  { id: 'qa-lost-found', title: 'Lost or found message', keywords: 'lost found money wallet phone keys glasses hat aveida hashavas aveidah missing', action: { type: 'lost-found' }, icon: 'search', needs: 'announcements' },
   { id: 'qa-banner', title: 'New banner', keywords: 'ticker strip bottom', action: { type: 'new', kind: 'banner' }, icon: 'banner', needs: 'announcements' },
   { id: 'qa-takeover', title: 'New full-screen message', keywords: 'takeover full screen urgent emergency', action: { type: 'new', kind: 'takeover' }, icon: 'takeover', needs: 'announcements' },
   { id: 'qa-change-tomorrow', title: 'Change tomorrow\'s schedule', keywords: 'one day override cancel move time add one-off special schedule tomorrow', action: { type: 'change-day', when: 'tomorrow' }, icon: 'calendar', needs: 'schedule' },

@@ -194,6 +194,8 @@ const M = {
     }
     if (layout === 'quote' && c.quote) return { kind: 'text', wide: true, big: true, title: '', titleHe: '', parts: [t(c.quote.text), t(c.quote.textHe)].filter(Boolean), source: t(c.quote.source) };
     if (layout === 'sicha' && c.sicha) return { kind: 'text', wide: true, title: t(c.sicha.title || c.sicha.titleHe), titleHe: '', parts: [clean(c.sicha.body)], source: t(c.sicha.source) };
+    // lost & found: the three lines are separate sentences, so the big words stand alone
+    if (layout === 'notice' && c.target && c.notice?.focus && c.notice?.post) return { kind: 'say', wide: true, title: '', titleHe: '', text: t([c.notice.focus, c.notice.focusHe].filter(Boolean).join(' · ')), sub: t(c.notice.post) };
     if (layout === 'notice' || layout === 'quicktime') { const x = t(primaryText(item)); return x ? { kind: 'say', wide: true, title: '', titleHe: '', text: x, sub: t(c.subtitle) } : null; }
     const main = t(c.headlineEn || c.headlineHe || c.bodyEn || c.bodyHe);
     if (!main) return null;

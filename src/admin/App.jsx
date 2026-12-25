@@ -138,6 +138,7 @@ export default function App() {
   const sheetStyle = postStyle(state?.settings) === 'sheet';
   const openPost = () => { if (sheetStyle) setPostOpen(true); else setQuickOpen(true); };
   useEffect(() => { if (!postOpen) setPostSeed(null); }, [postOpen]); // a seed lives for one opening only
+  const openLostFound = () => { setPostSeed({ lostFound: true }); setPostOpen(true); };
   const openMazelTov = () => { setPostSeed({ text: 'Mazel tov to ' }); if (sheetStyle) setPostOpen(true); else setQuickOpen(true); };
   // Home-screen icon shortcuts (public/manifest.webmanifest): /admin/?action=post | tomorrow.
   useEffect(() => {
@@ -177,6 +178,7 @@ export default function App() {
       case 'slide-popup': if (setActiveSection(a.section || 'slides') !== false) requestSlideOpen(a.slide); break;
       case 'new': setComposer({ display: a.kind }); break;
       case 'quick': openPost(); break;
+      case 'lost-found': openLostFound(); break;
       case 'change-day': setChangeDay(a.when || 'tomorrow'); break;
       case 'command': screenCommand(a.name); break;
       case 'preview': window.open('/screen?preview=true', '_blank', 'noopener'); break;
@@ -249,7 +251,7 @@ export default function App() {
         return (
           <Home
             state={state} me={me} siteName={siteName}
-            onGo={setActiveSection} onQuick={openPost} onMazelTov={openMazelTov} onAddPhoto={() => setPhotoOpen(true)} onCommand={screenCommand}
+            onGo={setActiveSection} onQuick={openPost} onMazelTov={openMazelTov} onLostFound={openLostFound} onAddPhoto={() => setPhotoOpen(true)} onCommand={screenCommand}
             onEndPost={(a) => updateAnnouncement(a.id, { when: { expiresAt: new Date().toISOString() } }, 'Ended: it is off the screen')}
             onExtendPost={(a, minutes) => {
               const from = Math.max(Date.now(), a.when?.expiresAt ? Date.parse(a.when.expiresAt) : Date.now());
@@ -451,7 +453,7 @@ export default function App() {
       )}
       {tourOpen && <WelcomeTour onClose={closeTour} onGo={setActiveSection} />}
       <NewSheet open={newOpen && !sheetStyle} onClose={() => setNewOpen(false)} onPick={pickNew} />
-      {postOpen && sheetStyle && (
+      {postOpen && (sheetStyle || postSeed?.lostFound) && (
         <PostSheet
           caps={myCaps} settings={state?.settings || {}} announcements={state?.announcements || []} slides={state?.slides || []}
           cache={state?.cache || null} freeze={state?.freeze || null} meId={me?.id || null}

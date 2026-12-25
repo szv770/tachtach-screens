@@ -43,7 +43,7 @@ function whenLabel(at, now, tz) {
  * health, and one tile per area with a live status. Everything is capability-aware: a person only gets
  * the buttons their access includes, and View-only sees it read-only.
  */
-export default function Home({ state, me, siteName, onGo, onQuick, onMazelTov, onAddPhoto, onNew, onCommand, onRefreshData, onChangeDay, onEndPost, onExtendPost }) {
+export default function Home({ state, me, siteName, onGo, onQuick, onMazelTov, onLostFound, onAddPhoto, onNew, onCommand, onRefreshData, onChangeDay, onEndPost, onExtendPost }) {
   const role = me; // the whole person: tabs come from their capabilities (permissions.js), not just admin/editor
   const caps = me ? (me.caps || []) : effectiveCaps({ role: 'editor' });
   const tz = state?.settings?.location?.timezone;
@@ -160,7 +160,7 @@ export default function Home({ state, me, siteName, onGo, onQuick, onMazelTov, o
       {/* Two columns on a wide screen, one on a phone. */}
       <div style={{ display: 'grid', gap: '16px', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))', alignItems: 'start', minWidth: 0 }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: '16px', minWidth: 0 }}>
-          <HomeJobs caps={caps} onPost={onQuick} onMazelTov={onMazelTov} onChangeDay={onChangeDay} onAddPhoto={onAddPhoto} onAi={() => onGo('ai')} onTvWrong={showTvCard} />
+          <HomeJobs caps={caps} onPost={onQuick} onMazelTov={onMazelTov} onLostFound={onLostFound} onChangeDay={onChangeDay} onAddPhoto={onAddPhoto} onAi={() => onGo('ai')} onTvWrong={showTvCard} />
           {can(caps, 'chazan.edit') && state?.chazan && <ChazanTodayCard chazan={state.chazan} onOpen={() => onGo('chazan')} />}
           {readOnly && (
             <p data-testid="home-readonly" style={{ margin: 0, fontSize: '13px', color: colors.dim, lineHeight: 1.5 }}>You can look at everything here. To change something, ask an admin for editor access.</p>

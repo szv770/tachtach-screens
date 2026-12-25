@@ -85,6 +85,9 @@ Sections:
 
 Shared: `ui.jsx` (buttons/inputs/toggles), `ToastContainer.jsx`, `useAdminState.js` (central state + `/api/state` fetch + SSE subscription), `useIsMobile.js`.
 
+### Lost & found (2026-12-25)
+`src/shared/lostFound.js` (pure: both sides, items, Hebrew, wording) + `quick/LostFoundFields.jsx` inside `PostSheet` (`seed.lostFound`). Posts an ordinary `notice` announcement. Opened from Home (`HomeJobs`), Start from, and search (`qa-lost-found`).
+
 ## Design tokens
 
 Themes: `src/shared/themes.js` (20 sub-themes in Dark/Light families; five base values each, everything else derived). Font roles: `src/shared/fontRoles.js`. Admin tokens: `src/admin/styles/admin-tokens.js`. No Tailwind anywhere. Settings added in Phase 4: `theme`, `themeAuto {enabled, dayTheme, nightTheme, lightAt, darkAt}`, `fontRoles`, `hebrewFontScale` (global multiplier), `layout.railSide`, `rail.upNextMinutes`, `zmanimLayout`, `scheduleLayout`, `motion`, `graphics`, `weather {enabled, units, zip?}`, `themeVersion`; later `announceFonts`.

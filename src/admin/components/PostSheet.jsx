@@ -15,6 +15,8 @@ import {
   buildPostBody, postButtonLabel, whenLabel, postedSummary, MESSAGE_SOFT_LIMIT, MESSAGE_HARD_LIMIT,
 } from '../../shared/postDefaults.js';
 import { loadPrefs, savePrefs } from './postPrefs.js';
+import LostFoundFields from './quick/LostFoundFields.jsx';
+import { buildLostFound, LF_START, LF_LENGTHS } from '../../shared/lostFound.js';
 import WhatsOnNow from './WhatsOnNow.jsx';
 
 const hint = { fontFamily: adminFonts.englishBody, fontSize: '13px', color: colors.dim, margin: '6px 0 0', lineHeight: 1.4 };
@@ -60,8 +62,9 @@ export default function PostSheet({
   const [text, setText] = useState(seed?.text || ''); // a seed (Home 'Mazel tov') starts the message for them
   const [textHe, setTextHe] = useState('');
   const [showHe, setShowHe] = useState(false);
-  const [display, setDisplay] = useState(initial.display);
-  const [lengthKey, setLengthKey] = useState(initial.lengthKey);
+  const [display, setDisplay] = useState(seed?.lostFound ? 'slide' : initial.display);
+  const [lf, setLf] = useState(seed?.lostFound ? LF_START : null); // Lost & found answers, or null
+  const [lengthKey, setLengthKey] = useState(seed?.lostFound ? '3d' : initial.lengthKey);
   const [pickEnd, setPickEnd] = useState('');
   const [laterOpen, setLaterOpen] = useState(false);
   const [laterKey, setLaterKey] = useState(null);
@@ -81,19 +84,24 @@ export default function PostSheet({
     return () => { alive = false; };
   }, [fetchShabbosEnd]);
 
-  const kinds = useMemo(() => kindsFor(canTakeover).filter((k) => !tpl || k.display !== 'note'), [canTakeover, tpl]);
-  const lengths = useMemo(() => lengthChips(now, { shabbosEndIso }), [now, shabbosEndIso]);
+  const kinds = useMemo(() => kindsFor(canTakeover).filter((k) => !(tpl || lf) || k.display !== 'note'), [canTakeover, tpl, lf]);
+  const isLf = !!lf;
+  const lengths = useMemo(() => {
+    const all = lengthChips(now, { shabbosEndIso });
+    return isLf ? [...all.filter((l) => !l.minutes && l.key !== 'forever'), ...LF_LENGTHS, all[all.length - 1]] : all;
+  }, [now, shabbosEndIso, isLf]);
   const laters = useMemo(() => laterChips(now, { tz, candleLighting: cache?.zmanim?.today?.candleLighting, shabbosEndIso }), [now, tz, cache, shabbosEndIso]);
   useEffect(() => { if (lengthKey !== 'pick' && !lengths.some((l) => l.key === lengthKey)) setLengthKey('eod'); }, [lengths, lengthKey]);
   useEffect(() => { if (!kinds.some((k) => k.display === display)) setDisplay('slide'); }, [kinds, display]);
 
   const startsAtIso = laterKey === 'pick' ? localInputToIso(pickStart) : (laters.find((l) => l.key === laterKey)?.startsAtIso || null);
-  const chip = lengthKey === 'pick' ? { key: 'pick', expiresAt: localInputToIso(pickEnd) } : lengths.find((l) => l.key === lengthKey) || lengths[2];
+  const chip = lengthKey === 'pick' ? { key: 'pick', expiresAt: localInputToIso(pickEnd) } : lengths.find((l) => l.key === lengthKey) || lengths.find((l) => l.key === 'eod');
   const startMs = startsAtIso ? Date.parse(startsAtIso) : now.getTime();
   const endIso = expiryFor(chip, startMs, tz);
 
   // What would be posted (null while there is nothing to post yet) and an error that explains why not.
   const built = useMemo(() => {
+    if (lf) return buildLostFound(lf, { display, startsAt: startsAtIso || null, expiresAt: endIso });
     if (tpl) {
       const miss = missingBlanks(tpl, values);
       try {
@@ -105,7 +113,7 @@ export default function PostSheet({
     }
     const r = buildPostBody({ text, textHe, display, chip, startsAtIso, now, tz });
     return { body: r.body, error: r.error, ready: !!r.body };
-  }, [tpl, values, text, textHe, display, chip, startsAtIso, endIso, now, tz]);
+  }, [lf, tpl, values, text, textHe, display, chip, startsAtIso, endIso, now, tz]);
 
   const [previewItem, setPreviewItem] = useState(null);
   useEffect(() => {
@@ -129,7 +137,8 @@ export default function PostSheet({
     setBusy(false);
     if (!created) { setError('Could not post. Your text is still here, try again.'); return; }
     if (tpl) qt.addRecents(tpl.blanks.filter((b) => RECENT_TYPES.includes(b.type)).map((b) => ({ type: b.type, value: values[b.key] })));
-    rememberAfterPost();
+    if (lf) qt.addRecents([{ type: 'person', value: lf.person.trim() }]);
+    else rememberAfterPost(); // 3 days of lost & found is not this person's usual message
     onClose();
   };
 
@@ -150,7 +159,8 @@ export default function PostSheet({
     setTpl(t); setValues({}); setShowAll(false); setError('');
     if (t.display && kindsFor(canTakeover).some((k) => k.display === t.display)) setDisplay(t.display);
   };
-  const clearTemplate = () => { setTpl(null); setValues({}); setError(''); setTimeout(() => areaRef.current?.focus(), 0); };
+  const openLostFound = () => { setTpl(null); setLf(LF_START); setDisplay('slide'); setLengthKey('3d'); setError(''); };
+  const clearTemplate = () => { setLf(null); setTpl(null); setValues({}); setError(''); setTimeout(() => areaRef.current?.focus(), 0); };
   const repeat = lastOwnPost(announcements, meId);
   const repeatLast = () => {
     if (!repeat) return;
@@ -173,7 +183,9 @@ export default function PostSheet({
 
   const left = (
     <>
-      {tpl ? (
+      {lf ? (
+        <LostFoundFields form={lf} set={(p) => { setLf((x) => ({ ...x, ...p })); setError(''); }} recents={qt.recents?.person} onBack={clearTemplate} />
+      ) : tpl ? (
         <div data-testid="post-template" style={{ ...block, marginTop: '4px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
             <div dir="auto" style={{ flex: 1, minWidth: 0, fontFamily: adminFonts.englishBody, fontSize: '14px', color: colors.dim }}><strong style={{ color: colors.text }}>Template</strong> · {tplText(tpl)}</div>
@@ -200,11 +212,12 @@ export default function PostSheet({
         </div>
       )}
 
-      {!tpl && (repeat || shownPicks.length > 0) && (
+      {!tpl && !lf && (
         <div style={block} data-testid="post-start-from">
           <div style={labelStyle}>Start from</div>
           <Row>
             {repeat && <Chip on={false} onClick={repeatLast} dataKey="repeat">↻ Repeat last</Chip>}
+            <Chip on={false} onClick={openLostFound} dataKey="lost-found">Lost &amp; found</Chip>
             {shownPicks.map(({ template: t, starred }) => (
               <button key={t.id} type="button" data-template={t.id} onClick={() => pickTemplate(t)} dir="auto" style={{
                 minHeight: '44px', maxWidth: '100%', padding: '0 14px', borderRadius: 'var(--r-pill)', cursor: 'pointer', background: colors.card, color: colors.text,

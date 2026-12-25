@@ -13,6 +13,7 @@ export function jobsFor(caps, handlers = {}) {
   if (can(caps, 'announcements.post')) {
     jobs.push({ key: 'post', testid: 'home-post-message', label: 'Put up a message', hint: 'On the screen in a few taps', icon: 'megaphone', primary: true, onClick: handlers.onPost });
     jobs.push({ key: 'mazel', testid: 'job-mazel-tov', label: 'Mazel tov', hint: 'Share good news', icon: 'star', onClick: handlers.onMazelTov });
+    jobs.push({ key: 'lost', testid: 'job-lost-found', label: 'Lost or found', hint: 'Money, keys, a phone…', icon: 'search', onClick: handlers.onLostFound });
   }
   if (can(caps, 'schedule.edit')) {
     jobs.push({ key: 'today', testid: 'home-change-today', label: 'Change today', hint: 'Cancel or move a time', icon: 'calendar', onClick: () => handlers.onChangeDay?.('today') });

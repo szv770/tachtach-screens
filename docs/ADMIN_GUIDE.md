@@ -240,6 +240,10 @@ To save a template: configure your schedule entries and categories, then use the
 
 Everything you post to the screen lives here: one list, one composer. (This replaces the old Messages tab and Pinned Notes. Your existing messages, pinned notes and custom text slides were moved here automatically and look exactly the same.)
 
+### Lost & found
+
+Home > **Lost or found** (also in the + button under Start from, and in search). Choose **Someone found it** or **Someone lost it**, what it is, and who to see. It shows for 3 days unless you change it; end it early from Home when it is returned. The found message never says how much money or where, so the real owner can prove it is theirs.
+
 ### The lists
 
 At the top are five tabs, each with a count:
