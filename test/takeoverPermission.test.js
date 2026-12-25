@@ -108,9 +108,11 @@ test('F1/F2: restoring (Undo of a delete) a takeover needs the takeover permissi
 test('F1: Undo through History cannot bring a deleted takeover back for someone without the permission', async () => {
   const tk = (await admin.post('/api/announcements', tkBody('to be deleted'))).body;
   await admin.del(`/api/announcements/${tk.id}`);
+  // the 'delete' line, not the 'posted' line of the same message (the history is written a moment after each request)
+  const isDelete = (e) => e.undo?.state === 'available' && /to be deleted/.test(e.detail) && /delet/i.test(e.action);
   let rows;
-  for (let i = 0; i < 100; i++) { rows = (await admin.get('/api/history')).body.entries; if (rows.some((e) => e.undo?.state === 'available' && /to be deleted/.test(e.detail))) break; await new Promise((r) => setTimeout(r, 50)); }
-  const rec = rows.find((e) => /to be deleted/.test(e.detail) && e.undo);
+  for (let i = 0; i < 100; i++) { rows = (await admin.get('/api/history')).body.entries; if (rows.some(isDelete)) break; await new Promise((r) => setTimeout(r, 50)); }
+  const rec = rows.find(isDelete);
   assert.ok(rec, 'a delete leaves an undo record');
   const undoId = rec.undo.id;
   // a person with delete rights but no takeover permission is refused
