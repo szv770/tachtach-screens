@@ -46,8 +46,12 @@ function Invoke-Adb([string[]]$Words) {
 function Invoke-Shell([string]$Line) { return Invoke-Adb @('shell', $Line) }
 
 function Send-Order([string]$Line) {
-    $out = Invoke-Shell "am broadcast --include-stopped-packages -f 0x10000000 -n $Orders $Line"
-    if ($out -match 'data="([^"]*)"') { return $Matches[1] }
+    # A slow stick can miss an order right after an update or a start, so ask up to four times.
+    for ($try = 0; $try -lt 4; $try++) {
+        if ($try -gt 0) { Start-Sleep -Seconds 4 }
+        $out = Invoke-Shell "am broadcast --include-stopped-packages -f 0x10000000 -n $Orders $Line"
+        if ($out -match 'data="([^"]*)"') { return $Matches[1] }
+    }
     return "NO-ANSWER $out"
 }
 
