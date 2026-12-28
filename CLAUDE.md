@@ -30,7 +30,7 @@ Node/Express 4, React 18, Vite 6, Framer Motion, Sharp, node-schedule, bcrypt+ot
 | `deploy/` | Pi provisioning + Cloudflare Tunnel setup (user-facing, see files directly); `deploy/windows/` = Windows PC kit (PowerShell), docs in `docs/windows/` |
 | `src/server/platform.js` | Every Linux/Windows difference in the Node code (Linux behaviour unchanged; `test/platform.test.js`) |
 | `cloud/` | The Cloudflare copy: worker, encrypted store, container start + Dockerfile (`docs/saas/CLOUD-DEPLOY.md`) |
-| `docs/saas/` | **Cloud plan, waiting for the owner's go: `NO-SERVER-PLAN.md`**; SaaS plan (`CLOUD-PLAN.md`) + rules every change must follow (`FIT-RULES.md`), inventory, store interface, next steps |
+| `docs/saas/` | **Cloud plan, step 1 being built (local only): `NO-SERVER-PLAN.md`**; the developer's all-schools dashboard `OWNER-DASHBOARD.md` (mockup `docs/design/2026-12-28-all-schools/`); our own TV box `OWN-TV-BOX.md`; SaaS plan (`CLOUD-PLAN.md`) + rules every change must follow (`FIT-RULES.md`), inventory, store interface, next steps |
 | `docs/ADMIN_GUIDE.md`, `docs/FULL_SETUP_GUIDE.md` | User-facing guides — not needed for code changes |
 | `saas-admin/`, `saas-server/` | Separate Mivtzah SaaS product (see above) |
 
