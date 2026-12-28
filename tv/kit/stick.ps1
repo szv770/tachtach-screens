@@ -1,7 +1,7 @@
 # ============================================================================
 #  TachTach TV stick kit (TEST version)
 # ============================================================================
-#  Double-click START-HERE.cmd. Prepares ONE stick over the Wi-Fi: puts the test app on it, locks it,
+#  Double-click START-HERE.cmd. Prepares ONE stick, over a USB cable or the Wi-Fi: puts the test app on it, locks it,
 #  checks it, and gives it back. Changes nothing on this computer except the folder platform-tools
 #  next to this file (Google's own tool for talking to Android devices).
 #  Written for Windows PowerShell 5.1. ASCII only on purpose (test/tvKit.test.js checks it).
@@ -28,9 +28,10 @@ function Get-Adb {
     Say 'Getting the Android tool from Google (about 8 MB, only the first time)...'
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
     $zip = Join-Path $PSScriptRoot 'platform-tools.zip'
-    $old = $ProgressPreference; $global:ProgressPreference = 'SilentlyContinue'
-    Invoke-WebRequest -UseBasicParsing -Uri 'https://dl.google.com/android/repository/platform-tools-latest-windows.zip' -OutFile $zip
-    $global:ProgressPreference = $old
+    $old = $global:ProgressPreference; $global:ProgressPreference = 'SilentlyContinue'
+    try { Invoke-WebRequest -UseBasicParsing -Uri 'https://dl.google.com/android/repository/platform-tools-latest-windows.zip' -OutFile $zip }
+    catch { Stop-Kit "This computer could not reach Google's download site (a web filter, or no internet?).`nUse the complete kit that has the folder platform-tools in it, or another internet connection.`n$($_.Exception.Message)" }
+    finally { $global:ProgressPreference = $old }
     Expand-Archive -LiteralPath $zip -DestinationPath $PSScriptRoot -Force
     Remove-Item -LiteralPath $zip
     return $exe
@@ -61,14 +62,38 @@ function Get-DeviceState([string]$Name) {
     return 'none'
 }
 
+# Everything adb sees now, on a cable or still connected over the Wi-Fi: @{ name; state }
+function Get-Devices {
+    $script:Serial = ''
+    return @((Invoke-Adb @('devices')) -split "`n" | Where-Object { $_ -match '^(\S+)\s+(device|unauthorized|offline)\s*$' } | ForEach-Object { [void]($_ -match '^(\S+)\s+(\S+)'); @{ name = $Matches[1]; state = $Matches[2] } })
+}
+# True when a stick was found without asking for an address.
+function Find-Plugged {
+    $told = $false
+    for ($i = 0; $i -lt 30; $i++) {
+        $all = @(Get-Devices)
+        $ready = @($all | Where-Object { $_.state -eq 'device' })
+        if ($ready.Count -gt 1) { Stop-Kit 'More than one Android device is connected to this computer. Unplug the others (a phone?) and start the kit again.' }
+        if ($ready.Count -eq 1) { $script:Serial = $ready[0].name; return $true }
+        if ($all.Count -eq 0 -and $i -ge 3) { return $false }
+        if (-not $told -and @($all | Where-Object { $_.state -eq 'unauthorized' }).Count -gt 0) { Say 'Found it. Look at the TV and choose "Always allow from this computer".' 'Yellow'; $told = $true }
+        Start-Sleep -Seconds 2
+    }
+    return $false
+}
+
 function Connect-Stick {
     if ($Serial) { return }
+    Say 'Looking for a stick on a USB cable...'
+    if (Find-Plugged) { return }
+    Say 'None found on a cable (many sticks only take power there). That is fine, the Wi-Fi works too.'
     Say ''
     Say 'On the TV: Settings > System > About > press OK 7 times on "Android TV OS build".'
     Say 'Then Settings > System > Developer options > switch on "USB debugging" (or "Wireless debugging").'
     Say 'This computer and the stick must be on the same Wi-Fi.'
     Say 'The stick''s number is under Settings > Network & Internet > your Wi-Fi > IP address (like 192.168.1.44).'
-    $ip = (Read-Host 'IP address of the stick').Trim()
+    $ip = (Read-Host 'IP address of the stick (or only Enter to look at the USB cable again)').Trim()
+    if (-not $ip) { if (Find-Plugged) { return }; Stop-Kit 'Still no stick on the cable. Start the kit again and type the IP address.' }
     if ($ip -notmatch '^\d{1,3}(\.\d{1,3}){3}$') { Stop-Kit 'That is not an IP address.' }
     $name = "${ip}:5555"
     [void](Invoke-Adb @('connect', $name))
@@ -250,6 +275,7 @@ function Start-Kit {
     if ($sdk -lt 1) { Stop-Kit 'The stick does not answer. Start the kit again.' }
     if ($sdk -lt 28) { Stop-Kit 'This stick is too old (Android 9 or newer is needed).' }
     Wait-Ready
+    if ((Invoke-Shell 'pm list features') -notmatch 'android\.software\.leanback|android\.hardware\.type\.television') { Stop-Kit 'This is not a TV device (a phone or tablet?). Nothing was changed on it. Unplug it and start the kit again.' }
 }
 
 function Invoke-Step([scriptblock]$Step) {

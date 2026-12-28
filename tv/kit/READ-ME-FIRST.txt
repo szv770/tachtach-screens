@@ -1,7 +1,8 @@
 TACHTACH TV STICK KIT - TEST VERSION
 
 What you need
- - The stick, plugged into a TV, on the same Wi-Fi as a Windows computer.
+ - The stick, plugged into a TV, on the same Wi-Fi as a Windows computer. The computer needs no internet
+   for the kit itself: Google's tool for Android devices is already in the folder platform-tools.
  - The live link of a screen: Admin > Health > Live link, switched on.
    (Everyone who has that link can watch the screen. Switch it off after the test if you don't want that.)
 
@@ -11,7 +12,9 @@ PART 1 - Try it. Nothing gets locked, nothing gets erased. About 10 minutes.
     If there is only Wireless debugging, switch that on.
  3. On the computer: unpack this folder and double-click START-HERE.cmd.
     Windows may warn about an unknown file. The script is plain text, you can open it and read it.
- 4. Type the stick's IP address, then say Always allow on the TV.
+ 4. A stick on a USB cable to the computer is found by itself (not every stick can do that). Otherwise
+    type its IP address: on the TV, Settings > Network & Internet > your Wi-Fi.
+    Then say Always allow on the TV.
  5. Choose 1 and paste the live link. Write down the staff code it shows.
  6. Speed: press Left, Right, Left, Right, OK on the remote, type the code, choose Speed meter.
     Let it go through all the pages once and take a photo. Also a photo of Settings > System > About.

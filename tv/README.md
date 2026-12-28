@@ -20,6 +20,9 @@ Build: `ANDROID_HOME=… TT_TV_KEYSTORE=… TT_TV_KEYPASS=… tv/build.sh` (also
 - A 4xx answer is retried only every 5 minutes: the live link locks out whoever guesses fast.
 - The page is opened fresh every night around 3 (frees memory, renews the live link's 7-day pass).
 
+## The zip for the owner
+`kit/` + the release APK as `tachtach-tv-test.apk` + `platform-tools/` with `adb.exe`, `AdbWinApi.dll`, `AdbWinUsbApi.dll`, `NOTICE.txt` from Google's Windows zip (check its SHA-1 against `repository2-3.xml`; never commit it). The kit downloads it only when the folder is missing: the owner's computer could not reach `dl.google.com` (2026-12-28).
+
 ## Tried in the Google TV simulator (2026-12-28), never on a real stick
 Android 14, through the real kit script (PowerShell 7 on Linux; **not** run in Windows PowerShell 5.1): lock, refused Home / Settings / other apps, back after a crash, a force-stop, an update and a power cut, staff code and menu with the remote's keys, Wi-Fi settings and back to the lock, 404 message, unlock by computer and by remote with Google's home back, remove. Android 16: put on and lock only.
 **Not shown there: the page itself.** The web engine (113 and 143) crashes in this software-only simulator, on 143 also for a bare test app with one word. So these wait for a real stick: the page, leaving the site, the watchdog, the nightly restart, speed, and the real remote (microphone, Netflix button, Back + Down). A warm restart also looped in that simulator, after our app had been removed too; a cold start worked.
