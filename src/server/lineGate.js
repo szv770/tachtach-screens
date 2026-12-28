@@ -15,7 +15,7 @@ import { getScreenState, followPayload } from './screenState.js';
 export const pairing = { find: async (_req) => null, valid: async (_id) => false };
 /** Lets a paired TV past a gate that only knows signed-in people and live viewers. */
 export const orTv = (gate) => async (req, res, next) => {
-  const tv = await pairing.find(req);
+  const tv = await Promise.resolve(req).then(pairing.find).catch(() => null); // a pairing that fails is no pairing
   if (tv) { req.tv = tv; return next(); }
   return gate(req, res, next);
 };
@@ -25,7 +25,8 @@ const asked = new Map(); // ticket -> grant, only between lineGate and take() of
  * GET /stream in the cloud version. A browser gets 204 (EventSource then stops asking; the page uses it as "you may, but the line did
  * not open"). The school asks the same address with a ticket (`x-tt-line`: a visitor can not send any x-tt- header) and picks up the grant.
  */
-export async function lineGate(req, res) {
+export const lineGate = (req, res, next) => answer(req, res).catch(next);
+async function answer(req, res) {
   const ticket = req.headers['x-tt-line'];
   if (ticket) {
     // Signed in counts before the live cookie: an admin who also opened the live link is not a public viewer.
