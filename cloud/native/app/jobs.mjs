@@ -2,28 +2,36 @@
  * The start-up job of src/server/app.js, cut into named pieces for the cloud:
  *   runLocalSetup   once per app version: moves old settings and adds new built-in slides and categories. No internet.
  *   everyWake       puts back what only lives in memory (a freeze, a running countdown). No internet, no timer left behind.
- *   refreshOutside  everything that is fetched from other sites. NOTHING calls it yet except tests: step 2's alarm will.
- * Not here (step 2 or later): daily recorders, cleanup, phone alerts, midnight reset, Google Photos.
- * Not needed in the cloud: vitals, clock-jump watcher, software-update monitor.
+ *   plan, runJob    the timed work, one job at a time, for the school's alarm (src/school.mjs). When: plan.mjs. The full list: ../README.md.
  */
-import { readJSON } from '../../../src/server/storage.js';
-import { ensureMigrated } from '../../../src/server/announcements-store.js';
+import { readJSON, updateJSON } from '../../../src/server/storage.js';
+import { ensureMigrated, purgeArchived } from '../../../src/server/announcements-store.js';
 import { migrateSettingsKeys } from '../../../src/server/settings-migrate.js';
 import { ensureBuiltinSlides } from '../../../src/server/builtin-slides.js';
 import { ensureDefaultCategories, ensureCategoryDefaultAlerts, ensureCategoryKinds } from '../../../src/server/scheduleStore.js';
 import { freeze } from '../../../src/server/freeze.js';
 import { initCountdowns } from '../../../src/server/countdown.js';
-import { fetchAll } from '../../../src/fetchers/index.js';
-import { refreshAllRSSFeeds } from '../../../src/server/rss-scheduler.js';
-import { averagesStore } from '../../../src/server/averagesStore.js';
+import { fetchAll, fetchZmanimOnly } from '../../../src/fetchers/index.js';
+import { dataSourceOf } from '../../../src/fetchers/dataSource.js';
+import { fetchWeather } from '../../../src/fetchers/weather.js';
+import { refreshRSSFeed } from '../../../src/server/rss-scheduler.js';
 import { syncSheet } from '../../../src/server/routes/averages.js';
+import { recordTodaysWord } from '../../../src/server/routes/daily-words.js';
+import { recordTodaysStory } from '../../../src/server/routes/daily-stories.js';
+import { recordTodaysLetter, moveLettersOutOfStories } from '../../../src/server/routes/daily-letters.js';
+import { tick as recordKiddushLevana } from '../../../src/server/kiddush-levana.js';
+import { storedCodes } from '../../../src/server/oauth/codes.js';
+import { planJobs, PLAN_DOCS } from './plan.mjs';
+import { withinTime } from './outsideTime.mjs';
+
+export { PLAN_DOCS };
 
 /** Moving the old messages must work or the school does not start (it would write new ones over them). The rest is as on the Pi: logged, and the others go on. Returns what failed. */
 export async function runLocalSetup() {
   const moved = await ensureMigrated();
   if (moved?.error) throw new Error(moved.error);
   const failed = [];
-  for (const step of [migrateSettingsKeys, ensureBuiltinSlides, ensureDefaultCategories, ensureCategoryDefaultAlerts, ensureCategoryKinds]) {
+  for (const step of [migrateSettingsKeys, ensureBuiltinSlides, ensureDefaultCategories, ensureCategoryDefaultAlerts, ensureCategoryKinds, moveLettersOutOfStories]) {
     try { await step(); } catch (e) { failed.push(step.name); console.error('[setup]', step.name, 'failed:', e.message); }
   }
   return failed;
@@ -34,20 +42,64 @@ export async function everyWake() {
   await initCountdowns();
 }
 
-/** One part failing never stops the others. Returns which parts really brought something new: the fetchers themselves keep the old value and never throw. */
-export async function refreshOutside() {
-  const parts = {
-    screenData: async () => { // done = today's zmanim are new; without them the times on the screen are yesterday's
-      const s = await readJSON('settings.json'); const started = new Date().toISOString();
-      const cache = await fetchAll(s?.location ?? {});
-      return cache.zmanim?.fetchedAt >= started;
-    },
-    newsFeeds: async () => { const { succeeded, total } = await refreshAllRSSFeeds(); return succeeded === total; },
-    averagesSheet: async () => { const { sheet } = await averagesStore.read(); if (sheet.url && sheet.auto) await syncSheet(); return true; },
-  };
-  const done = {};
-  for (const [name, run] of Object.entries(parts)) {
-    try { done[name] = await run(); } catch (e) { done[name] = false; console.warn(`[outside] ${name}:`, e.message); }
-  }
-  return done;
+/** What is due and when the alarm must ring next, from the documents as they are now. `Date` here is the school's own. */
+export async function plan({ marks, now, spread }) {
+  const [settings, cache, feeds, averages] = await Promise.all(PLAN_DOCS.map((name) => readJSON(name).catch(() => null))); // one damaged document must not stop the rest
+  return planJobs({ docs: { settings, cache, feeds, averages }, marks, now, spread });
+}
+
+/** The fetchers keep the old value and never throw, so each job looks at what really arrived. */
+const JOBS = {
+  newDay: async () => {
+    await initCountdowns(); // a copy that was awake over midnight still has yesterday's
+    const done = await Promise.allSettled([recordTodaysWord(), recordTodaysStory(), recordTodaysLetter()]);
+    const bad = done.find((d) => d.status === 'rejected');
+    if (bad) throw bad.reason;
+    return true;
+  },
+  zmanim: async () => {
+    const place = (await readJSON('settings.json'))?.location ?? {};
+    // An answer without times leaves the cache, and so its fetchedAt, as it was (src/fetchers/index.js).
+    const came = async (date) => { const started = new Date().toISOString(); return (await fetchZmanimOnly(place, date)).zmanim?.fetchedAt >= started; };
+    const today = await came();
+    const d = new Date(); d.setDate(d.getDate() + 1); // tomorrow's too: what the TV shows after midnight, and Shabbos ends on Friday
+    const tomorrow = await came(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
+    return today && tomorrow;
+  },
+  /**
+   * Hebrew date, parsha, daily study, weather. Done when the Hebrew date and the study, English and Hebrew, are of now. Not looked at:
+   * what may rightly be missing (parsha on a Yom Tov, Omer, Pirkei Avos) and what needs a helper browser (Hayom Yom, Tanya words).
+   */
+  dayData: async () => {
+    const settings = (await readJSON('settings.json')) ?? {};
+    const started = new Date().toISOString();
+    const c = await fetchAll({ ...settings.location, zmanim: false });
+    const now = (part) => part?.fetchedAt >= started;
+    if (!now(c.hebrewDate) || !c.hebrewDate.hebrew) return false;
+    if (dataSourceOf(settings) === 'local') return true; // calculated here
+    const english = now(c.limudim) && (c.limudim.chumash || c.limudim.tanya);
+    const hebrew = [[c.tanyaYomi, 'heRef'], [c.seferHamitzvot, 'displayHe'], [c.rambam1, 'displayHe']].some(([part, text]) => now(part) && part[text]);
+    return !!(english && hebrew);
+  },
+  weather: async () => {
+    const { location: place = {}, weather: wx = {} } = (await readJSON('settings.json')) ?? {};
+    const zip = String(wx.zip || place.zip || '').trim(); const units = wx.units === 'C' ? 'C' : 'F';
+    const has = (await readJSON('cache.json'))?.weather;
+    if (has?.location?.zip === zip && has.units === units && Date.now() - Date.parse(has.fetchedAt) < 5 * 60_000) return true; // dayData brought it a moment ago
+    const weather = await fetchWeather({ zip, units, timezone: place.timezone, previous: has });
+    if (weather) await updateJSON('cache.json', (c) => ({ ...c, weather }), () => ({}));
+    return !!weather;
+  },
+  averagesSheet: async () => { await syncSheet(); return true; },
+  kiddushLevana: async () => { await recordKiddushLevana(); return true; },
+  cleanup: async () => { await purgeArchived(); await storedCodes().sweep(); return true; },
+};
+/** True only when it really worked. `ms` = how long it may wait for other sites. */
+export async function runJob(id, ms) {
+  return withinTime(ms, async () => {
+    if (!id.startsWith('feed:')) return JOBS[id]();
+    const feed = ((await readJSON('rss-feeds.json')) ?? []).find((f) => f?.url && `feed:${f.id}` === id); // the same one the planner took
+    if (feed) await refreshRSSFeed(feed);
+    return true;
+  });
 }

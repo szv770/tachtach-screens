@@ -10,7 +10,23 @@ export class School extends RealSchool {
   async encrypt(name, bytes) { const ms = this.fault.slowOnce; this.fault.slowOnce = 0; if (ms) await new Promise((r) => setTimeout(r, ms)); return super.encrypt(name, bytes); }
   writeRows(name, sealed) { if (this.fault.refuse) throw new Error('made-up: the database refused'); super.writeRows(name, sealed); }
   async onDisk() { if (this.fault.slowDisk) await new Promise((r) => setTimeout(r, this.fault.slowDisk)); return super.onDisk(); }
+  // The alarm. Held unless the test asked for it (startCloud({ alarms: true })), so that other tests are not disturbed by it.
+  skew = 0; jobLimits = null; rang = []; wanted = null; dieIn = null;
+  now() { return Date.now() + this.skew; }
+  limits() { return this.jobLimits ?? super.limits(); }
+  setAlarm(at) { this.wanted = at; return this.env.ALARMS === 'on' ? super.setAlarm(at - this.skew) : undefined; }
+  async alarm(info) { this.rang.push({ at: this.now(), retry: info?.isRetry ?? false }); await super.alarm(info); this.rang.at(-1).ended = this.now(); }
+  async oneJob(copy, id, ms) { if (this.dieIn === id) this.ctx.abort('made-up: the process died'); return super.oneJob(copy, id, ms); }
   async probe(what, arg) {
+    if (what === 'alarm') {
+      const row = this.sql.exec("SELECT value FROM meta WHERE name = 'marks'").toArray()[0]?.value;
+      return { at: await this.ctx.storage.getAlarm(), wanted: this.wanted, rang: this.rang, marks: await this.marks(), sealed: row ? Buffer.from(row).toString('latin1') : null, born: this.born };
+    }
+    if (what === 'clock') { Object.assign(this, arg); return null; } // skew, jobLimits, dieIn
+    if (what === 'ringNow') { await this.ctx.storage.setAlarm(Date.now() + (arg ?? 0)); return null; }
+    if (what === 'dropAlarm') { await this.ctx.storage.deleteAlarm(); return null; }
+    if (what === 'twice') { const both = await Promise.all([this.runDue(), this.runDue()]); return both; }
+    if (what === 'callAlarm') { await this.alarm(); return { at: await this.ctx.storage.getAlarm(), wanted: this.wanted }; }
     if (what === 'fault') { this.fault = arg; return null; }
     if (what === 'twoSaves') { this.fault = { slowOnce: 300 }; await Promise.all([this.putDocument('menu.json', '{"v":"older"}'), this.putDocument('menu.json', '{"v":"newer"}')]); return null; }
     if (what === 'env') return Object.keys(this.env);
@@ -34,7 +50,7 @@ export class School extends RealSchool {
     const copy = await this.running();
     if (what === 'timers') return { held: copy.timers.held, open: copy.timers.open.size };
     if (what === 'app') return copy.app.inspect(arg);
-    if (what === 'refresh') return this.refreshOutside();
+    if (what === 'refresh') return this.runDue();
     throw new Error(`unknown probe ${what}`);
   }
 }

@@ -2,10 +2,10 @@
  * One running copy of the app: a fresh one per school and per wake. Everything it could use to see another school, the machine
  * or our secrets is handed to it here (own Date, process, timers, folder). Three walls, outermost first: the engine does not let any
  * code import the Worker's bindings (wrangler.jsonc: disallow_importable_env; only school.mjs is given them), the bundle can not name
- * the real global object (../build.mjs), and the built-in prototypes all schools share take no new properties (below).
+ * the real global object (../build.mjs), and the built-in objects all schools share are locked (lock.mjs).
  */
 import { handleAsNodeRequest } from 'cloudflare:node';
-import { createRequire } from 'node:module';
+import { nodeModule } from './lock.mjs';
 import nodeProcess from 'node:process';
 import fs from 'node:fs';
 import { makeSchoolDate, makeSchoolIntl } from './schoolTime.mjs';
@@ -17,10 +17,6 @@ const LONG = 60_000; // nothing may be planned further ahead than this: a sleepi
 const DURING_START = 500;
 const CHAIN = 5; // a timer that keeps setting the next one is a repeating timer: the fifth in a row is not started
 const depth = new AsyncLocalStorage();
-
-// All schools in one process share these. Nothing may be added to them, so a mistake (or a polluted object) in one school can not show up in another.
-for (const C of [Object, Array, Function, String, Number, Boolean, Symbol, Promise, RegExp, Error, Map, Set, WeakMap, WeakSet, Uint8Array, ArrayBuffer, Date, Request, Response, Headers, URL]) { Object.preventExtensions(C.prototype); }
-delete nodeProcess.getBuiltinModule;
 
 function makeTimers() {
   const state = { held: 0, open: new Set(), starting: true, closed: false };
@@ -62,13 +58,12 @@ function makeProcess(env, dir) {
   return self;
 }
 
-const engineRequire = createRequire('/');
 function makeRequire(process) {
   return (name) => {
     const bare = name.replace(/^node:/, '');
     if (bare === 'process') return process;
     if (!NODE_MODULES.includes(bare)) throw new Error(`Not available to the app: ${name}`);
-    return engineRequire(`node:${bare}`);
+    return nodeModule(bare);
   };
 }
 

@@ -3,6 +3,7 @@ import { hNum } from "../shared/constants.js";
 import { fetchTorahCalc } from "./torahcalc.js";
 import { fetchWeather } from "./weather.js";
 import { readJSON, writeJSON } from "../server/storage.js";
+import { cloudNative } from "../server/cloudNative.js";
 import { sourceFor } from "./dataSource.js";
 import { localTehillim } from "../shared/localData.js";
 import { hebrewDateOf } from "../shared/hebrewCalendar.js";
@@ -20,14 +21,18 @@ function localDateString(d) {
   return `${d.getFullYear()}-${mm}-${dd}`;
 }
 
+/** Cloud version only: an answer without a sunset is not the feed (an error page, an empty list). It must not replace good times, and the job must see that it failed. */
+const realTimes = (z) => (cloudNative() && !z?.sunset ? null : z);
+
 /**
  * Fetch all data sources in parallel, merge into cache, and persist.
  * On individual fetch failure, preserves existing cached value for that key.
- * @param {{ zip: string, locationId: string }} config
+ * @param {{ zip: string, locationId: string, zmanim?: false }} config  zmanim: false = leave them out (the cloud version has a job for them)
  * @returns {Promise<object>} merged cache object
  */
 export async function fetchAll(config) {
   const { zip, locationId } = config;
+  const skipZmanim = config.zmanim === false;
   const now = new Date().toISOString();
   const localDate = localDateString(new Date());
 
@@ -73,7 +78,7 @@ export async function fetchAll(config) {
     tanyaExcerptResult,
     weatherResult,
   ] = await Promise.allSettled([
-    source.fetchZmanim(locationId),
+    skipZmanim ? noNet() : source.fetchZmanim(locationId),
     local ? noNet() : fetchHayomYom(),
     local ? noNet() : fetchDailyStudyRSS(),
     local ? noNet() : fetchDailyStudyHebrewRSS(),
@@ -89,7 +94,7 @@ export async function fetchAll(config) {
 
   const val = (result) => result.status === "fulfilled" ? result.value : null;
 
-  const zmanim = val(zmanimResult);
+  const zmanim = realTimes(val(zmanimResult));
   const hayomYom = val(hayomYomResult);
   const dailyStudyRSS = val(dailyStudyRSSResult);
   const dailyStudyHebrewRSS = val(dailyStudyHebrewRSSResult);
@@ -211,7 +216,7 @@ export async function fetchAll(config) {
   if (local) await applyLocalDay(cache, { now, localDate, parsha });
 
   // Log warnings for failed fetches
-  if (!zmanim) console.warn("[fetchAll] zmanim fetch failed, using cached value");
+  if (!zmanim && !skipZmanim) console.warn("[fetchAll] zmanim fetch failed, using cached value");
   if (!hayomYom && !local) {
     const cached = existing.hayomYom;
     const forDate = cached?.forDate || cached?.fetchedAt?.slice(0, 10) || "never";
@@ -269,7 +274,7 @@ export async function fetchZmanimOnly(config, date) {
 
   const existing = (await readJSON(CACHE_FILE)) || {};
   const settings = (await readJSON("settings.json").catch(() => null)) || {};
-  const zmanim = await sourceFor(settings, existing).fetchZmanim(locationId, date);
+  const zmanim = realTimes(await sourceFor(settings, existing).fetchZmanim(locationId, date));
 
   if (!zmanim) {
     console.warn("[fetchZmanimOnly] zmanim fetch failed, cache unchanged");

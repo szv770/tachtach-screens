@@ -49,12 +49,12 @@ Proof: **T** tested locally · **D** from Cloudflare's documentation · **O** op
 ### Staying asleep (this is what keeps it cheap)
 | # | Problem | Fix | Proof |
 |---|---|---|---|
-| 1 | ~20 repeating timers start with the app, more after its start-up job; any one keeps it awake all day | Cloud build starts no timers. One list of jobs with "next due" times in the database, and one alarm set to the earliest. Each job becomes `runDue(now)`; the Pi keeps its timers calling the same functions | T (muted) / O (alarm list) |
+| 1 | ~20 repeating timers start with the app, more after its start-up job; any one keeps it awake all day | Cloud build starts no timers. One list of jobs with "next due" times in the database, and one alarm set to the earliest. Each job becomes `runDue(now)`; the Pi keeps its timers calling the same functions | T (step 2) |
 | 2 | TV asks for everything every 5 s, "alive" every 20 s, Kiddush Levana every 20 s | TV listens on the line; full check only on reconnect and every 5 minutes; ping/pong answered without waking; "alive" goes with the 5-minute check | T (line, ping) / O |
 | 3 | Admin pages poll every 5-30 s | Same line for the admin (only a "something changed" nudge); polls stay as a slow fallback and stop when the tab is hidden (already do) | O |
 | 4 | Today's live updates (SSE) hold a request open = awake the whole time, including the small preview in the admin and the live view | All of them move to the sleeping kind of WebSocket, behind the same `broadcast*` functions, viewer limits kept | T (line) / O (preview, live view) |
 | 5 | Countdown alerts tick from the server every 10 s | Server sends start and end only; the TV counts by itself from the end time | O |
-| 6 | The start-up job runs migrations and fetches every website at every start; in the cloud every wake is a start | Split: migrations once per app version; fetches only when due | T (split, no fetch on wake) / O (when due) |
+| 6 | The start-up job runs migrations and fetches every website at every start; in the cloud every wake is a start | Split: migrations once per app version; fetches only when due | T (steps 1 and 2) |
 
 ### Waking up clean
 | # | Problem | Fix | Proof |
@@ -62,7 +62,7 @@ Proof: **T** tested locally · **D** from Cloudflare's documentation · **O** op
 | 7 | About 40 pieces of the code's memory survive a nap although the school's object is new, so the second start fails ("address in use") | The app is bundled as a function; each wake makes its own fresh copy | T |
 | 8 | Old copies pile up (~3 MB per wake) until the 128 MB limit | On wake, close and forget this school's previous copy | T |
 | 9 | **AI connector: "preview, then yes" fails after a nap**, because the signing key is made up at each start | Keep that key in the school's database (secret class) | T (step 1) |
-| 10 | claude.ai sign-in codes and request limiters live only in memory | Codes: small table with expiry. Limiters: the expensive ones (login, imports, uploads) also at the front door, which does not sleep. Login lockouts are already saved | O |
+| 10 | claude.ai sign-in codes and request limiters live only in memory | Codes: small table with expiry. Limiters: the expensive ones (login, imports, uploads) also at the front door, which does not sleep. Login lockouts are already saved | T (codes) / O (limiters) |
 | 11 | "Kiosk last seen", screen state, silent-TV alert are memory only | Save last-seen (at most every 5 min); the silent-TV alert becomes a due job | O |
 
 ### Time and dates
@@ -70,7 +70,7 @@ Proof: **T** tested locally · **D** from Cloudflare's documentation · **O** op
 |---|---|---|---|
 | 12 | Cloud clock is UTC: "today", zmanim, schedule and Shabbos would be hours off | Each school's copy gets a clock in its own time zone, from its settings; also as the default zone for date formatting | T (clock and formatting) |
 | 13 | A TV set to the wrong zone would show wrong times | TV page uses the school's zone, not the device's | O |
-| 14 | An alarm can come late, or twice | Every job checks "is it due, did I already do it" and can safely run twice; one failing job never blocks the others | D / O |
+| 14 | An alarm can come late, or twice | Every job checks "is it due, did I already do it" and can safely run twice; one failing job never blocks the others | T (step 2) |
 
 ### Outside websites
 | # | Problem | Fix | Proof |
@@ -167,7 +167,20 @@ This replaces the earlier "30 schools, then 20 cents each" estimate: with sleepi
 - [x] Break-in and correctness test by two reviewers, ten findings, all fixed with tests: code inside the app could reach the Worker's keys and other schools (now three walls: `cloud/native/README.md`), and the freeze button kept a school awake for good. The attacker's own script was run again and every try failed
 - [ ] **Before anything goes online:** one more independent break-in test of the fixed version (the fixes were checked by the one who wrote them)
 - [ ] **Not proven:** anything on the real network (speed, real sleep, the bill, CPU time per wake), many days in a row, more than seven schools at once, real data
-- [ ] **Not in it yet:** TV pairing (a TV gets 404), live updates (`/stream` tells the browser to stop), any scheduled job (`refreshOutside()` exists, nothing calls it), pictures / videos / PDF / fonts / Google Photos (clear "not available yet"), claude.ai sign-in codes across a nap, request limits at the front door, a way to add a school other than from code
+- [ ] **Not in it yet:** TV pairing (a TV gets 404), live updates (`/stream` tells the browser to stop), pictures / videos / PDF / fonts / Google Photos (clear "not available yet"), request limits at the front door, a way to add a school other than from code
+
+**State of step 2 (2026-12-28): built and tested on one machine only, in Cloudflare's own engine. Nothing is online.** The table of all timed work and the rules: `cloud/native/README.md`, "The alarm".
+
+- [x] One alarm per school, no timer left: it rings while the school sleeps, does what is due, sets the next one, and the school falls asleep again
+- [x] Every timed job of the Pi has a decision: alarm, worked out when read, not needed, or a later step
+- [x] A job is done only when something really arrived; failures wait longer each time (5 minutes up to 1 or 6 hours) and never block the others; asked twice it runs once; a crash half way loses nothing
+- [x] Nine pretend days with Shabbos and a clock change, forward and back, in New York, Jerusalem and Sydney: every job at the right local time, once; five days asleep are caught up once
+- [x] A dead site is cut off (30 s per job, 90 s per alarm); saving a new place, unit, feed or sheet link moves the alarm; two schools do not touch each other
+- [x] claude.ai sign-in codes survive a nap, work once, and are kept only as a hash
+- [x] An independent check of step 2 found 6 things, all fixed with a test: a half-failed refresh counted as done; a hostile package could take the key of another school in the same process (now it can not, tested; what it could still do is in the README, Rules); four small ones about waiting times and feeds
+- [ ] **Worked out, not measured:** about 42 wakes and 10 to 15 awake minutes a day per school. The pretend days run in the planner, not in the engine; nothing has run for days on end
+- [ ] **Not proven:** the real websites from inside a Worker (every test uses a made-up internet; Chabad.org may refuse machines), and Chabad.org's answer one minute after midnight
+- [ ] **Left for later:** one shared fetch for all schools (problem 17), phone alerts (step 6), telling a TV that a freeze or countdown begins (step 3), the Health line "awake today", request limits at the front door, Mivtzah names and Google Photos
 
 **The move:** copy the data up, compare both sides item by item. One spare screen shows the cloud for a week while the hallway TV stays on the Pi. Then point the TV at the cloud on a quiet day (not Friday, not before Yom Tov). The Pi's own app stays installed and untouched for two weeks; going back = one setting on the Pi. During the week with two copies only **one** may be edited, the other says "read only", so nothing gets lost. When our web address moves to the cloud, logins, live links, notifications and AI connections keep the same address.
 

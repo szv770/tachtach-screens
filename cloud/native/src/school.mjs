@@ -3,7 +3,7 @@
  * fresh copy from the database. Reached only from this Worker (front.mjs, and later the developer dashboard), never from a request header.
  */
 import { DurableObject } from 'cloudflare:workers';
-import { seal, unseal, validKey } from '../../gateway.mjs';
+import { keyFrom, seal, unseal, validKey } from '../../gateway.mjs';
 import { startCopy } from './copy.mjs';
 import { zoneOr } from './schoolTime.mjs';
 import { withoutInternalHeaders } from './headers.mjs';
@@ -13,6 +13,12 @@ export const LIMIT_BYTES = 8_000_000;
 export const WARN_BYTES = 5_000_000;
 const PART_BYTES = 1_000_000; // a document is cut into rows of this size: well under the database's own row limit
 const KEYS = 'cloud-keys.json';
+const MARKS = 'marks'; // a row of `meta`, sealed like a document: when each timed job last worked, or how often it failed
+const SAFETY_MS = 10 * 60_000; // the alarm set before any work, so a crash half way never leaves a school without one
+const GAP_MS = 60_000; // the shortest time between two alarms of a school that is not being edited
+const START_RETRY = [5, 10, 20, 40, 60]; // minutes, when a school can not start
+/** How long one job, and all jobs of one alarm together, may wait for other sites: a dead site must not keep a school awake. */
+export const LIMITS = { job: 30_000, alarm: 90_000 };
 const text = new TextEncoder();
 const utf8 = new TextDecoder();
 
@@ -24,7 +30,7 @@ const freePort = () => { nextPort = nextPort >= 60_000 ? 10_000 : nextPort + 1; 
 const plain = (status, message) => new Response(message, { status, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
 
 export class School extends DurableObject {
-  #key = null; #copy = null; #starting = null; #writes = Promise.resolve(); #sizes = new Map(); #busy = 0; #zoneChanged = false;
+  #key = null; #copy = null; #starting = null; #writes = Promise.resolve(); #sizes = new Map(); #busy = 0; #zoneChanged = false; #marks = null; #planAgain = false; #planned = {}; #working = null;
 
   constructor(ctx, env) {
     super(ctx, env);
@@ -47,7 +53,7 @@ export class School extends DurableObject {
     const got = await this.env.VAULT.schoolKey(this.schoolId, wrapped ? new Uint8Array(wrapped) : null);
     if (got.wrapped) this.#setMeta('key', got.wrapped);
     const raw = new Uint8Array(got.key);
-    this.#key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
+    this.#key = await keyFrom(raw);
     raw.fill(0);
     return this.#key;
   }
@@ -66,6 +72,7 @@ export class School extends DurableObject {
     await this.onDisk();
     this.#sizes.set(name, bytes.length);
     if (name === 'settings.json' && this.#copy && this.#zoneOf(json) !== this.#copy.timezone) this.#zoneChanged = true;
+    if (this.#copy?.jobs.PLAN_DOCS.includes(name)) this.#planAgain = true;
   }
   // Three steps of a save with a name of their own, so the tests can make each one slow or fail (test/harness-worker.mjs).
   async encrypt(name, bytes) {
@@ -130,6 +137,7 @@ export class School extends DurableObject {
     copy.started();
     LIVE.set(this.schoolId, copy);
     this.#copy = copy;
+    if (await this.ctx.storage.getAlarm() === null) this.#planAgain = true; // it should always have one: a visit repairs that
     return copy;
   }
   async #running() {
@@ -146,6 +154,92 @@ export class School extends DurableObject {
     console[level](`${this.schoolId} ${label} ${level}`);
   }
 
+  // ── The alarm (what runs when: app/plan.mjs) ──────────────────────────────
+  now() { return Date.now(); }
+  limits() { return LIMITS; }
+  setAlarm(at) { return this.ctx.storage.setAlarm(at); }
+  /** 0 to 59 seconds, always the same for one school: not every school may call the same website in the same second. */
+  get #spread() { return [...this.schoolId].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 60, 0) * 1000; }
+
+  async marks() {
+    if (this.#marks) return this.#marks;
+    let marks = {};
+    const sealed = this.#meta(MARKS);
+    // Unreadable marks only mean that everything is done once more.
+    if (sealed) { try { marks = JSON.parse(utf8.decode(await unseal(await this.#cryptoKey(), this.schoolId, MARKS, new Uint8Array(sealed)))); } catch { this.log('warn', ['[alarm] marks could not be read']); } }
+    return (this.#marks ||= marks);
+  }
+  async #mark(id, mark) {
+    this.#marks[id] = mark;
+    this.#setMeta(MARKS, await seal(await this.#cryptoKey(), this.schoolId, MARKS, text.encode(JSON.stringify(this.#marks))));
+    await this.ctx.storage.sync();
+  }
+  async #plan(copy) { return copy.jobs.plan({ marks: await this.marks(), now: this.now(), spread: this.#spread }); }
+
+  /**
+   * Set the alarm to the next thing that has to happen. At the earliest a second from now; after an alarm (`planned` = the keys it worked
+   * with) a minute, unless a person changed a place, an address ... while it was at work: then what was just brought is of the old one.
+   */
+  async #setNext(planned = null) {
+    this.#planAgain = false;
+    // Another time zone: the running copy still has the old clock. The alarm starts a new one, and plans with that.
+    const plan = this.#zoneChanged || !this.#copy ? null : await this.#plan(this.#copy);
+    const waits = planned && plan && !plan.due.some(({ id, key }) => key !== planned[id]);
+    const at = Math.max(this.now() + (waits ? GAP_MS : 1000), plan?.next ?? 0);
+    if (Math.abs((await this.ctx.storage.getAlarm() ?? 0) - at) > 500) await this.setAlarm(at);
+  }
+
+  /** Does everything that is due, one job after the other. Asked twice at the same time, it still does it once. */
+  runDue() { this.#working ||= this.#work().finally(() => { this.#working = null; }); return this.#working; }
+  async #work() {
+    const copy = await this.#running();
+    const limits = this.limits(); const end = Date.now() + limits.alarm;
+    const done = {};
+    this.#busy++; // a change of time zone waits until this is done
+    try {
+      const { due, keys } = await this.#plan(copy);
+      this.#planned = keys;
+      for (const id of Object.keys(this.#marks)) if (!Object.hasOwn(keys, id)) delete this.#marks[id]; // a feed that was removed
+      for (const { id, key, fails } of due) {
+        const ms = Math.min(limits.job, end - Date.now());
+        if (ms < limits.job / 10) break; // the rest stays due
+        const now = this.now();
+        // Counted as failed until it is done: a job that takes the whole school down is then not the first one tried again.
+        await this.#mark(id, { ...this.#marks[id], tried: now, triedKey: key, fails: fails + 1 });
+        done[id] = await this.oneJob(copy, id, ms);
+        if (done[id]) await this.#mark(id, { ok: now, key });
+      }
+    } finally { this.#busy--; }
+    return done;
+  }
+  async oneJob(copy, id, ms) {
+    let timer;
+    const late = new Promise((_, no) => { timer = setTimeout(() => no(new Error('took too long')), ms + 2000); });
+    try { return await Promise.race([copy.jobs.runJob(id, ms), late]) === true; } catch (e) { this.log('warn', ['[alarm]', id, e]); return false; } finally { clearTimeout(timer); }
+  }
+
+  /**
+   * Never throws: the engine would ring again at once, six times, and then drop the alarm for good. The next alarm is set before the
+   * work (in case this process dies) and moved to its real time after it.
+   */
+  async alarm() {
+    try {
+      if (!this.#meta('ready')) return; // not set up: provision() sets the first alarm
+      await this.setAlarm(this.now() + SAFETY_MS);
+      await this.runDue();
+      await this.#setNext(this.#planned);
+      if (this.#meta('alarm-fails')) this.sql.exec("DELETE FROM meta WHERE name = 'alarm-fails'");
+    } catch (e) {
+      console.error(`${this.schoolId} alarm failed: ${e.name}`);
+      this.log('error', ['[alarm]', e]);
+      try {
+        const fails = Number(this.#meta('alarm-fails') ?? 0);
+        this.#setMeta('alarm-fails', fails + 1);
+        await this.setAlarm(this.now() + START_RETRY[Math.min(fails, START_RETRY.length - 1)] * 60_000);
+      } catch { /* the one set at the start stays */ }
+    }
+  }
+
   // ── Requests ──────────────────────────────────────────────────────────────
   async fetch(request) {
     if (!this.#meta('ready')) return plain(503, 'This school is not set up yet.');
@@ -160,7 +254,10 @@ export class School extends DurableObject {
     try {
       if (new URL(request.url).pathname === '/live-line') return await this.#liveLine(copy, request, headers);
       return await copy.handle(new Request(request, { headers }));
-    } finally { this.#busy--; }
+    } finally {
+      this.#busy--;
+      if (this.#planAgain) await this.#setNext().catch((e) => this.log('error', ['[alarm] could not be moved:', e])); // the alarm that is set stays
+    }
   }
   /** Step 3 sends updates over this line. For now it only proves that an open line lets the school sleep. The app itself decides who may listen. */
   async #liveLine(copy, request, headers) {
@@ -193,15 +290,10 @@ export class School extends DurableObject {
     }
     this.ctx.storage.transactionSync(() => { exists(); for (const d of all) this.writeRows(d.name, d.sealed); this.#setMeta('ready', text.encode('1')); });
     for (const d of all) this.#sizes.set(d.name, d.size);
+    await this.setAlarm(this.now() + 1000); // zmanim, weather and the rest come by themselves
     await this.onDisk();
   }
-  /** What step 2's alarm will call. */
-  async refreshOutside() {
-    const copy = await this.#running();
-    this.#busy++; // a change of time zone waits until this is done
-    try { return await copy.jobs.refreshOutside(); } finally { this.#busy--; }
-  }
-  /** For the test harness (test/harness.mjs extends this class). */
+  /** For the test harness (test/harness-worker.mjs extends this class). */
   current() { return this.#copy; }
   running() { return this.#running(); }
 }

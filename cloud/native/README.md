@@ -1,6 +1,6 @@
 # TachTach inside a Cloudflare Worker (no server)
 
-Step 1 of `docs/saas/NO-SERVER-PLAN.md`: the real app from `src/server`, one Durable Object with its own database per school.
+Steps 1 and 2 of `docs/saas/NO-SERVER-PLAN.md`: the real app from `src/server`, one Durable Object with its own database per school.
 **Runs on this computer only. Nothing here deploys, and no Cloudflare account is needed.** What is and is not proven: section 7 of the plan.
 
 ```
@@ -18,19 +18,64 @@ npm run test:cloud               # builds the pages and the Workers, then tests 
 | Folder | What |
 |---|---|
 | `build.mjs` | Turns `src/server` into one function, `makeApp(...)`: each call is a new app with its own module memory. Stops if the app starts using a `node:` module that is not on the list, or if a swapped file was renamed |
-| `app/jobs.mjs` | The Pi's start-up job in named pieces: `runLocalSetup` (once per app version), `everyWake`, `refreshOutside` (for step 2's alarm; nothing calls it yet) |
+| `app/jobs.mjs` | The Pi's start-up job in named pieces: `runLocalSetup` (once per app version), `everyWake`, and the timed work: `plan` and `runJob` |
+| `app/plan.mjs` | When each piece of timed work is due and when the alarm must ring next. Pure: no clock, no files, no internet |
+| `app/outsideTime.mjs` | The time limit for asking other sites during an alarm; both fetch swaps obey it |
 | `app/swaps/` | What replaces a file or package that can not run there. Each says why in its first line |
+| `src/lock.mjs` | Locks what all schools of one process share, before any app copy exists |
 | `src/schoolTime.mjs` | `Date` and `Intl` in the school's own time zone |
 | `test/` | Made-up schools only. `lib.mjs` starts the engine; `harness-worker.mjs` and `app-entry.mjs` are test-only doors and are never in `out/worker.js` |
 
 In `src/server` everything cloud-only hangs on `TACHTACH_CLOUD_NATIVE=1` (`src/server/cloudNative.js`). It is never set on a Pi or on Windows.
 
+## The alarm: one per school, no timers
+
+`School.alarm()` (`src/school.mjs`) sets a safety alarm 10 minutes ahead, does what `app/plan.mjs` says is due, one job after the other, and then sets the alarm to the next thing on the list.
+
+- **Done means it worked.** Each job looks at what really arrived: zmanim of today *and* tomorrow with times in them, the Hebrew date, the daily study in English and Hebrew. An error page in place of the zmanim never replaces good times. Parsha, Omer, Pirkei Avos, quote, Hayom Yom and Tanya words are not looked at: some days rightly have none, or they need a helper browser. The marks (last success, failed tries) are one sealed row in the database. A job counts as failed until it is finished, so one that takes the process down waits its turn like any other failure.
+- **Failures wait** 5, 10, 20, 40 minutes and then up to the job's cap (1 hour; 6 hours for a feed that is not hourly and for the clean-up). Waits of half an hour or more join the ordinary :00 / :30 alarms. The other jobs go on. A person's "Sync" that works ends the waiting.
+- **Missed days are caught up once.** A job is due when its latest planned time is newer than its last success, whatever lies between.
+- **Changed place, units, feed address or sheet link: due at once.** Saving one of the documents in `PLAN_DOCS` moves the alarm to one second later, also when the alarm was at work just then (what it was fetching for the old place is still written, and replaced a moment later). A new job that depends on another document needs that name in the list.
+- **Time limits:** 30 s per job, 90 s per alarm for all other sites together. What did not get its turn comes a minute later.
+- **`alarm()` never throws.** The engine would ring six times in a row and then drop the alarm for good. Any visit to a school without an alarm sets one again.
+- Times are the school's own clock. An hour that is skipped in spring is skipped, an hour that comes twice in autumn counts once.
+
+**Wakes: about 42 a day** for a normal school (every half hour from 6:00 to 23:00, every hour at night), never more than 3 in an hour in the plan, 49 on a day with two dead sites. Each is a few seconds of work plus the ten seconds the engine waits before it lets go: **roughly 10 to 15 awake minutes a day**. That is worked out, not measured; real websites and the real network come in step 4.
+
+### All timed work of the Pi, and what became of it
+
+| On the Pi | In the cloud |
+|---|---|
+| Full refresh every 30 min, at start, and at the time set in Settings (Tracks B, C) | **Alarm** `dayData` (Hebrew date, study, parsha, weather): 00:01, every 3 hours, and that same set time |
+| Zmanim again at chatzos, plag, shkia, tzeis; tomorrow's after shkia (Track A) | **Alarm** `zmanim`, at the same times as `dayData` but on its own, so a dead study site can not hold it back: today's and tomorrow's together, right after midnight. The page itself knows which time is next |
+| Weather (inside the full refresh) | **Alarm** `weather`: every 30 min in the day, every hour at night |
+| Refresh after a new zip or units | **Alarm**, one second after the save |
+| News feeds (hourly / 6 hours / daily, each its own timer) | **Alarm** `feed:<id>`: on the hour; 00:01, 6, 12, 18; or 6:00. The first fetch of a new feed too |
+| Averages sheet, every 1 to 10 min | **Alarm** `averagesSheet`: every 30 min in the day, every hour at night. "Sync now" is still at once. (Every minute would keep the school awake all day) |
+| Daily word, story, letter written in the archive (every 10 min) | **Alarm** `newDay`: 00:01. A change on the page records itself |
+| Countdown alerts worked out again at midnight | **Alarm** `newDay`, and at every wake. The countdown on the TV: step 3 |
+| Kiddush Levana, every 30 s: writes down when the first and last night open | **Alarm** `kiddushLevana`: at those two moments |
+| Clean-up: archived messages deleted for good | **Alarm** `cleanup`: 3:00 (also used-up sign-in codes) |
+| Clean-up: unused uploads, old `.bak` and `.tmp` files | Not needed until uploads exist (step 6) |
+| Freeze and off-hours (every 15 s) | Worked out when read. Telling the TV at the edge: step 3 |
+| Message start and end, repeats, boards, takeovers | Worked out when read (the TV does it, as today) |
+| Occasions, birthdays, moments; menu, shiurim, chazan and roster of the day | Worked out when read |
+| History, undo, logins, lockouts: old ones removed | At each save, as today |
+| Google Photos albums | Step 6 |
+| Phone alerts: screen offline, old zmanim | Step 6 (sending), step 5 (a TV that can be missed). Nothing is planned or sent |
+| Mivtzah leaderboard, every minute | Later: needs a setting per school. The embedded page works without it |
+| "Still there" messages to open screens, countdown ticks | Step 3 |
+| Vitals, clock-jump watcher, update check, TV freeze watcher | Not needed in the cloud, or stay on the Pi |
+
+Freeze, occasions and schedule have no job of their own here, so saving them does not move the alarm: there is nothing to move.
+
 ## Rules
 
 - The app gets a fixed environment (`envFor` in `src/copy.mjs`), never the Worker's. A new variable is a decision.
-- No timer longer than a minute, no `setInterval`, and no timer that keeps setting the next one (the sixth in a row is not started): they are swallowed. Work that has to happen later belongs in step 2's alarm. An endless `await sleep()` loop is NOT caught: never write one.
+- No timer longer than a minute, no `setInterval`, and no timer that keeps setting the next one (the sixth in a row is not started): they are swallowed. Work that has to happen later is a job in `app/plan.mjs`. An endless `await sleep()` loop is NOT caught: never write one.
 - The Worker's bindings (keys, databases, other schools) are given only to `src/school.mjs` and `src/front.mjs`. Keep `disallow_importable_env` in both wrangler files: without it any package could import them. Inside the app `self` and `globalThis` are its own object.
-- All schools in one process share the built-in objects. Nothing can be added to `Object.prototype` and the like, but a package that is hostile on purpose could still change what is already there: vet every new package.
+- All schools in one process share the engine's own objects. `src/lock.mjs` freezes the ones a key or a document passes through (crypto, typed arrays, promises, maps, arrays, text encoders, `JSON`, `Buffer`), the `node:` modules and the global names; `Object`, `Function`, `Error`, `Date`, `Request`, `Response`, `Headers` and `URL` only take no additions, because packages put their own version over those methods. The keys go only through functions taken before any package ran (`cloud/gateway.mjs`).
+- **What is still open:** a package that is hostile on purpose can not take another school's key (tested), but it can still change a function like `Function.prototype.call` or a method of a `node:` class (`http`, `stream`, `events`), and so read or spoil what passes there for other schools awake in the same process. No request from outside can do that. Vet every new package and every update.
 - Setting up a school is all or nothing (`provision`), at most 32 MB in one call; a bigger school needs the move tool of step 8.
 - A document counts as saved only after `putDocument`. Files written any other way are gone after a nap, so such a route must be in `LATER` (`cloudNative.js`) until it has a home.
 - Log lines leave the school as `[part]` only; the text can hold names.
@@ -40,5 +85,9 @@ In `src/server` everything cloud-only hangs on `TACHTACH_CLOUD_NATIVE=1` (`src/s
 ## Known differences from the Pi
 
 - Checked outside fetches (`app/swaps/safeFetch.mjs`) keep all rules on every hop, but can not be pinned to the address that was checked. A Worker has no private network to reach.
-- There is no helper browser: sites that need one (some Chabad.org pages) must work with a plain fetch. To be looked at in step 2.
+- There is no helper browser: Chabad.org pages that need one (Hayom Yom, the Tanya words) stay empty unless a plain fetch works. The data pack is the answer; it can not be installed there yet.
+- Daily study comes from Chabad.org's feeds, which change day on their own clock. Outside New York the new day's text can come up to 3 hours after theirs (30 minutes on the Pi).
+- The sheet setting "look every 1, 2, 5 or 10 minutes" has no effect: it is every 30 minutes.
+- Sign-in codes of AI apps are kept in the database (hashed, one minute, once). Request limiters and the list of recent connection attempts are still forgotten in a nap; login lockouts are not. Limits at the front door are open.
+- Two feeds with the same id (only possible in a file edited by hand): the first counts, the other is never fetched. The move tool (step 8) should refuse such a file.
 - The Health page still shows Pi rows (disk, certificate, watchdog).

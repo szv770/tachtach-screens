@@ -89,3 +89,18 @@ test('a change of time zone takes effect by itself', async () => {
   assert.equal((await s.browser().get('/login')).status, 200, 'a nonsense zone does not stop the school');
   assert.equal((await s.app({ what: 'time', at: '2027-01-15T12:00:00Z' })).zone, 'America/New_York');
 });
+
+test('a hostile package in one school can not get the key of another, nor leave anything behind in a node: module', async () => {
+  const cloud2 = await startCloud(); // a process of its own: a spy that works would stay for the other tests
+  try {
+    const bad = await cloud2.addSchool({ host: 'bad.test' }); const good = await cloud2.addSchool({ host: 'good.test' });
+    await good.browser().get('/login'); await bad.browser().get('/login');
+    const changed = await bad.app({ what: 'spy' });
+    await good.nap(); assert.equal((await good.browser().get('/login')).status, 200);
+    assert.equal((await good.probe('save', { name: 'menu.json', json: '{"v":1}' })).ok, true);
+    const fresh = await cloud2.addSchool({ host: 'fresh.test' }); assert.equal((await fresh.browser().get('/login')).status, 200); // its key is made now
+    assert.deepEqual((await bad.app({ what: 'caught' })).map((c) => c.from), []);
+    assert.deepEqual(await good.app({ what: 'leftBehind' }), []);
+    assert.deepEqual(changed, [], 'every one of these is refused');
+  } finally { await cloud2.stop(); cloud2.remove(); }
+});

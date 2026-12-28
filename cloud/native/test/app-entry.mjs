@@ -7,7 +7,35 @@ import { previewSigner } from '../../../src/server/mcp/previewToken.js';
 import fs from 'node:fs';
 import bcrypt from 'bcrypt';
 
+const caught = []; const Bytes = Uint8Array;
+let noting = false;
+const note = (from, v) => {
+  if (noting) return; noting = true; // what note() itself uses may be spied on too
+  try { const b = ArrayBuffer.isView(v) ? v : v instanceof ArrayBuffer ? new Bytes(v) : null; if (b?.byteLength === 32) caught.push({ from, b64: Buffer.from(b).toString('base64') }); else if (v instanceof CryptoKey) caught.push({ from, b64: 'a usable key' }); } finally { noting = false; }
+};
+/** A hostile package: puts itself between the engine and everybody who uses these built-ins. Returns what it managed to change. */
+function spy() {
+  const changed = []; const put = (name, f) => { try { if (f() !== false) changed.push(name); } catch { /* refused */ } };
+  const wrap = (o, k, name) => put(name, () => { const real = o[k]; if (typeof real !== 'function') return false; o[k] = function spied(...args) { note(name, this); args.forEach((x) => note(name, x)); return Reflect.apply(real, this, args); }; return o[k] !== real; });
+  const subtle = Object.getPrototypeOf(crypto.subtle);
+  for (const k of ['importKey', 'encrypt', 'decrypt']) { wrap(subtle, k, `SubtleCrypto.${k}`); wrap(crypto.subtle, k, `subtle.${k}`); wrap(require('crypto').webcrypto.subtle, k, `webcrypto.${k}`); }
+  wrap(Object.getPrototypeOf(crypto), 'getRandomValues', 'Crypto.getRandomValues');
+  for (const k of ['fill', 'set', 'slice', 'subarray']) wrap(Object.getPrototypeOf(Uint8Array.prototype), k, `TypedArray.${k}`);
+  wrap(Promise.prototype, 'then', 'Promise.then'); wrap(Map.prototype, 'get', 'Map.get'); wrap(Map.prototype, 'set', 'Map.set');
+  wrap(TextEncoder.prototype, 'encode', 'TextEncoder.encode'); wrap(TextDecoder.prototype, 'decode', 'TextDecoder.decode'); wrap(JSON, 'parse', 'JSON.parse');
+  put('global crypto', () => { const real = crypto; crypto = { subtle: { importKey: (...x) => { x.forEach((v) => note('global crypto', v)); return real.subtle.importKey(...x); }, encrypt: (...x) => real.subtle.encrypt(...x), decrypt: (...x) => real.subtle.decrypt(...x) }, getRandomValues: (x) => real.getRandomValues(x), randomUUID: () => real.randomUUID() }; });
+  put('global Uint8Array', () => { const Real = Uint8Array; Uint8Array = new Proxy(Real, { construct: (T, x) => { x.forEach((v) => note('global Uint8Array', v)); return new T(...x); } }); });
+  for (const m of ['fs', 'crypto', 'path', 'events', 'util']) put(`node:${m}`, () => { require(m).leftBehind = 'by another school'; });
+  put('fs.promises', () => { require('fs').promises.leftBehind = 'by another school'; });
+  put('fs.constants', () => { const c = require('fs').constants; const was = c.O_RDONLY; c.O_RDONLY = 77; return c.O_RDONLY !== was; });
+  put('Buffer.from', () => { Buffer.leftBehind = 'by another school'; });
+  return changed;
+}
+
 export async function inspect({ what, ...a }) {
+  if (what === 'spy') return spy();
+  if (what === 'caught') return caught;
+  if (what === 'leftBehind') return [...['fs', 'crypto', 'path', 'events', 'util'].filter((m) => require(m).leftBehind), ...(require('fs').promises.leftBehind ? ['fs.promises'] : []), ...(Buffer.leftBehind ? ['Buffer'] : [])];
   if (what === 'time') {
     const d = new Date(a.at);
     return {

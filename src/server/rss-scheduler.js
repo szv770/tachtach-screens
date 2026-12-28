@@ -1,10 +1,12 @@
-import { readFile, writeFile, mkdir } from 'fs/promises';
+import { readFile, writeFile, mkdir, rm } from 'fs/promises';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { fetchRSSFeed } from '../fetchers/rss.js';
 import { readJSON, writeJSON, updateJSON, SKIP, writeFileAtomic } from './storage.js';
 import { dataPath } from './dataDir.js';
 import { broadcast } from './sse.js';
+import { cloudNative } from './cloudNative.js';
+import { forgetDocument } from './cloudStore.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -46,13 +48,18 @@ export async function refreshRSSFeed(feed) {
     await writeRssCache(feed.id, cacheData);
 
     // Update feed metadata (lastFetched, itemCount)
-    await updateJSON('rss-feeds.json', (feeds) => {
+    const saved = await updateJSON('rss-feeds.json', (feeds) => {
       const idx = feeds.findIndex(f => f.id === feed.id);
       if (idx === -1) return SKIP;
       feeds[idx].lastFetched = cacheData.fetchedAt;
       feeds[idx].itemCount = result.items.length;
       return feeds;
     }, () => []);
+    if (saved === SKIP && cloudNative()) { // the feed was deleted while it was being fetched: its items would stay in the database for good
+      await rm(path.join(RSS_CACHE_DIR, `${feed.id}.json`), { force: true });
+      await forgetDocument(`rss-cache/${feed.id}.json`);
+      return cacheData;
+    }
 
     // Broadcast update so the kiosk screen refreshes
     broadcast('rss-update', { feedId: feed.id, ...cacheData });

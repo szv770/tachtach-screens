@@ -8,6 +8,7 @@ import dns from 'node:dns/promises';
 import net from 'node:net';
 import { isPrivateAddress } from '../../../../src/shared/embedCheck.js';
 import { clientError } from '../../../../src/server/safeError.js';
+import { timeFor } from '../outsideTime.mjs';
 
 const PRIVATE_MSG = 'That address is on a private network.';
 /** Names a normal computer finds on itself or its own network; here a public name server would be asked, so refuse them by name. */
@@ -43,7 +44,9 @@ async function readBody(r, maxBytes) {
 export async function safeFetch(startUrl, opts = {}) {
   const o = { method: 'GET', headers: {}, timeoutMs: 15000, maxBytes: 5 * 1024 * 1024, maxRedirects: 5, httpsOnly: false, headersOnly: false, ...opts };
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), o.timeoutMs);
+  const timer = setTimeout(() => ctrl.abort(), timeFor(o.timeoutMs));
+  const late = new Promise((_, no) => { ctrl.signal.addEventListener('abort', () => no(new Error('too late')), { once: true }); }); // a name server that never answers counts too
+  late.catch(() => {});
   try {
     let url = new URL(startUrl);
     for (let hop = 0; hop <= o.maxRedirects; hop++) {
@@ -51,7 +54,7 @@ export async function safeFetch(startUrl, opts = {}) {
       if (url.username || url.password) throw clientError('Addresses with a login in them are not allowed.');
       if (o.allowHost && !o.allowHost(url.hostname.toLowerCase())) throw clientError('That address is not allowed.');
       if (o.onHop) await o.onHop(url);
-      await resolvePublic(url.hostname, o);
+      await Promise.race([resolvePublic(url.hostname, o), late]);
       const r = await fetch(url, { method: o.method, headers: o.headers, body: o.body ?? undefined, redirect: 'manual', signal: ctrl.signal });
       const headers = Object.fromEntries(r.headers);
       const next = r.status >= 300 && r.status < 400 && headers.location;

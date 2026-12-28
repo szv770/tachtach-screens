@@ -19,18 +19,25 @@ export function validKey(key) {
   if (parts.length > 5 || !parts.every((p) => SEG_RE.test(p) && !p.includes('..'))) return false;
   return parts.length === 1 ? /\.json$/.test(key) : AREAS.includes(parts[0]);
 }
+// Taken once, when this file loads: whatever is done to `crypto` later (cloud/native runs packages in the same process), a key never passes through it.
+const { subtle } = crypto;
+const [importRaw, encrypt, decrypt] = ['importKey', 'encrypt', 'decrypt'].map((m) => subtle[m].bind(subtle));
+const random = crypto.getRandomValues.bind(crypto);
+/** 32 raw bytes -> a key that can be used but not read. */
+export const keyFrom = (raw) => importRaw('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
+
 const isDocument = (key) => /\.json$/.test(key);
 
 export async function importKey(b64) {
   const raw = Uint8Array.from(atob(b64 || ''), (c) => c.charCodeAt(0));
   if (raw.length !== 32) throw new Error('DATA_KEY must be 32 bytes, base64');
-  return crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
+  return keyFrom(raw);
 }
 const aad = (org, key) => new TextEncoder().encode(`${org}/${key}`);
 
 export async function seal(k, org, key, plain) {
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: aad(org, key) }, k, plain));
+  const iv = random(new Uint8Array(12));
+  const ct = new Uint8Array(await encrypt({ name: 'AES-GCM', iv, additionalData: aad(org, key) }, k, plain));
   const out = new Uint8Array(15 + ct.length);
   out.set(MAGIC); out.set(iv, 3); out.set(ct, 15);
   return out;
@@ -38,7 +45,7 @@ export async function seal(k, org, key, plain) {
 export async function unseal(k, org, key, buf) {
   const b = new Uint8Array(buf);
   if (!MAGIC.every((m, i) => b[i] === m)) throw new Error('not an encrypted document');
-  return crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(3, 15), additionalData: aad(org, key) }, k, b.slice(15));
+  return decrypt({ name: 'AES-GCM', iv: b.slice(3, 15), additionalData: aad(org, key) }, k, b.slice(15));
 }
 
 export async function handleStore(request, { bucket, org, cryptoKey, now = () => new Date() }) {
