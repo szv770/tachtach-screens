@@ -1,6 +1,7 @@
 /** What leaves the school (refresh, checked fetches) and the AI connector calling the app from inside. The "internet" is made up here. */
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash, randomBytes } from 'node:crypto';
 import { startCloud } from './lib.mjs';
 
 const RSS = '<?xml version="1.0"?><rss version="2.0"><channel><title>Made-up news</title><item><title>First made-up item</title><link>https://feeds.test/1</link><description>Hello</description></item></channel></rss>';
@@ -90,6 +91,28 @@ test('an AI app: sign in with a key, preview, sleep, then yes', async () => {
   assert.ok(status.body.checks.filter((c) => /discovery|mcp/.test(c.id)).every((c) => c.status === 'ok'), JSON.stringify(status.body.checks));
   const direct = await stranger.get('/api/settings', { headers: { authorization: `Bearer ${made.body.key}` } });
   assert.equal(direct.status, 401, 'the key alone opens nothing but /mcp');
+});
+
+test('claude.ai signs in: the code still works after a nap, once, and is not on the disk any more', async () => {
+  const s = await cloud.addSchool({ host: 'signin.test', docs: { 'settings.json': { location: { timezone: 'America/New_York' }, aiAccess: { enabled: true } } } });
+  const b = s.browser(); await b.login(); const app = s.browser(); const CB = 'https://claude.ai/api/mcp/auth_callback';
+  const reg = await app.post('/oauth/register', { client_name: 'Claude', redirect_uris: [CB], token_endpoint_auth_method: 'none' }, { headers: { origin: null } });
+  assert.equal(reg.status, 201, reg.text);
+  const verifier = randomBytes(48).toString('base64url');
+  const fields = { client_id: reg.body.client_id, redirect_uri: CB, state: 's', code_challenge: createHash('sha256').update(verifier).digest('base64url') };
+  const allow = async () => {
+    const page = await b.get(`/oauth/authorize?${new URLSearchParams({ ...fields, response_type: 'code', code_challenge_method: 'S256' })}`);
+    const csrf = /FIELDS\.csrf = "([0-9a-f]+)"/.exec(page.text)[1];
+    const r = await b.post('/oauth/authorize', { ...fields, resource: '', csrf, decision: 'read' });
+    return new URL(r.body.redirect).searchParams.get('code');
+  };
+  const exchange = (code) => app.post('/oauth/token', new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: CB, client_id: fields.client_id, code_verifier: verifier }).toString(), { headers: { 'content-type': 'application/x-www-form-urlencoded', origin: null } });
+  const code = await allow(); await s.nap();
+  assert.ok(!(await s.app({ what: 'file', name: 'oauth-codes.json' })).includes(code), 'only its hash is kept');
+  const [one, two] = await Promise.all([exchange(code), exchange(code)]);
+  assert.deepEqual([one.status, two.status].sort(), [200, 400], one.text + two.text);
+  await s.nap(); assert.equal((await exchange(code)).status, 400, 'used is used, also after a nap');
+  assert.deepEqual((await s.app({ what: 'read', name: 'oauth-codes.json' })).codes, {});
 });
 
 test('preview proofs are per school', async () => {

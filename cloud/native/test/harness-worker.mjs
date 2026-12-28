@@ -24,6 +24,7 @@ export class School extends RealSchool {
     }
     if (what === 'clock') { Object.assign(this, arg); return null; } // skew, jobLimits, dieIn
     if (what === 'ringNow') { await this.ctx.storage.setAlarm(Date.now() + (arg ?? 0)); return null; }
+    if (what === 'dropAlarm') { await this.ctx.storage.deleteAlarm(); return null; }
     if (what === 'twice') { const both = await Promise.all([this.runDue(), this.runDue()]); return both; }
     if (what === 'callAlarm') { await this.alarm(); return { at: await this.ctx.storage.getAlarm(), wanted: this.wanted }; }
     if (what === 'fault') { this.fault = arg; return null; }

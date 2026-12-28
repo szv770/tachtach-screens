@@ -1,5 +1,6 @@
 // The seams the Cloudflare Worker version uses (src/server/cloudNative.js) do nothing on the Pi. The cloud side itself: npm run test:cloud.
 import test from 'node:test';
+import { memoryCodes, storedCodes } from '../src/server/oauth/codes.js';
 import assert from 'node:assert/strict';
 import { cloudNative, newInternalTicket, takeInternalTicket, notInCloudYet } from '../src/server/cloudNative.js';
 import { storeIsTheOnlyCopy, largeDocuments, storeDocument, forgetDocument } from '../src/server/cloudStore.js';
@@ -51,4 +52,23 @@ test('going back to the Pi at the same address: the cloud cookie is removed, and
   const run = (cookies) => { const cleared = []; const res = { cookie() {}, clearCookie: (n, o) => cleared.push([n, o.path, o.secure]) }; csrfProtection({ method: 'GET', cookies: { tachtach_session: 's', ...cookies }, headers: {} }, res, () => {}); return cleared; };
   assert.deepEqual(run({ '__Host-_csrf': 'old' }), [['__Host-_csrf', '/', true]]);
   assert.deepEqual(run({}), []);
+});
+
+test('sign-in codes of AI apps: in memory on the Pi, a document in the cloud; same rules in both: once, a minute, gone after', async () => {
+  let doc = null; let writes = 0; let t = 1000; const now = () => t;
+  let chain = Promise.resolve();
+  const update = (fn) => { chain = chain.then(async () => { const next = await fn(structuredClone(doc) ?? {}); if (typeof next !== 'symbol') { doc = next; writes++; } }); return chain; };
+  const stored = storedCodes({ now, read: async () => doc, update });
+  for (const codes of [memoryCodes({ now }), stored]) {
+    t = 1000;
+    await codes.put('a', { expiresAt: 2000, n: 1 }); await codes.put('b', { expiresAt: 2000, n: 2 });
+    const both = await Promise.all([codes.take('a'), codes.take('a')]);
+    assert.deepEqual(both.filter(Boolean), [{ expiresAt: 2000, n: 1 }]);
+    assert.equal(await codes.take('__proto__'), null); assert.equal(await codes.take('guess'), null);
+    t = 2000; assert.equal(await codes.take('b'), null, 'too late');
+  }
+  const before = writes; await stored.take('guess'); await stored.sweep(); assert.equal(writes, before, 'a guess or an empty sweep never writes');
+  await stored.put('c', { expiresAt: 2500 }); t = 3000; await stored.sweep(); assert.deepEqual(doc, { codes: {} });
+  for (let i = 0; i < 510; i++) await stored.put(`k${i}`, { expiresAt: 9000 });
+  assert.equal(Object.keys(doc.codes).length, 500);
 });
