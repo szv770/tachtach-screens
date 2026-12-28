@@ -49,7 +49,10 @@ PART 2 - Lock it. Use a spare stick, or one you don't mind preparing again.
 
 The staff menu (Left, Right, Left, Right, OK, then the code)
  - Wi-Fi, all settings, speed meter, another address.
- - Leave the kiosk for now: the stick works normally until it restarts or somebody opens TachTach.
+ - Leave the kiosk for now: a list with the stick's apps and settings. Google's own home stays away. It locks
+   again after a restart, with the first button of the list, or when nobody touches the list for ten minutes.
+ - No connection? Press OK on the remote and type the code, then Wi-Fi. If the Wi-Fi is switched off,
+   the app switches it on again by itself.
 
 Getting back
  - Kit, choice 4: takes the lock off. Choice 5: removes the app too.

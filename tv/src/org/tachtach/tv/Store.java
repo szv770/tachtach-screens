@@ -37,6 +37,10 @@ final class Store {
     Set<String> hidden() { return p.getStringSet("hidden", Collections.emptySet()); }
     void hidden(Set<String> all) { p.edit().putStringSet("hidden", new HashSet<>(all)).commit(); }
 
+    /** "Leave the kiosk" was chosen, and the stick has not restarted since. */
+    boolean open() { return p.getInt("open", -1) == boot(); }
+    void open(boolean on) { p.edit().putInt("open", on ? boot() : -1).commit(); Diary.add(c, on ? "the kiosk is open" : "the kiosk is closed again"); }
+
     boolean perf() { return p.getBoolean("perf", false); }
     void perf(boolean on) { p.edit().putBoolean("perf", on).commit(); }
 

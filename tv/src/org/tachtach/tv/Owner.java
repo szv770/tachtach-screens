@@ -9,6 +9,9 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.net.ConnectivityManager;
+import android.net.NetworkCapabilities;
+import android.net.wifi.WifiManager;
 import android.os.BatteryManager;
 import android.os.UserManager;
 import android.provider.Settings;
@@ -75,16 +78,28 @@ public final class Owner extends DeviceAdminReceiver {
         for (String p : others) dpm(c).setApplicationHidden(me(c), p, true);
     }
 
-    /** Leave the kiosk for a while: the stick's own home is back, but we stay the owner. The next start of our screen (restart, or opened by hand) locks again. */
-    static String pause(Context c) {
-        if (!is(c)) return "";
-        StringBuilder ignored = new StringBuilder();
-        Set<String> hidden = showHomes(c, ignored);
-        if (!hidden.isEmpty()) return String.join(", ", hidden);
-        step(ignored, "home", () -> dpm(c).clearPackagePersistentPreferredActivities(me(c), c.getPackageName()));
-        // Nobody may lock any more: Android then ends the lock of every window of ours, also of a second one. lock() allows it again.
-        step(ignored, "allowed apps", () -> dpm(c).setLockTaskPackages(me(c), new String[0]));
-        return String.join(", ", hidden);
+    /**
+     * Leave the kiosk for a while. The stick's own home stays hidden, and we stay the home: on the real Onn, Google's home without an
+     * account sends everybody into "Set up Google TV" again and again, and the Wi-Fi was off afterwards (2026-12-28).
+     * Nobody may lock any more, so Android ends the lock of every window of ours. lock() allows it again.
+     */
+    static void pause(Context c) {
+        if (is(c)) step(new StringBuilder(), "allowed apps", () -> dpm(c).setLockTaskPackages(me(c), new String[0]));
+    }
+
+    /** Wi-Fi off and no working internet = a stick nobody can reach. Only the owner may switch it on; true when it was needed. */
+    @SuppressWarnings("deprecation")
+    static boolean wifiOn(Context c) {
+        try {
+            if (!is(c)) return false;
+            ConnectivityManager m = c.getSystemService(ConnectivityManager.class);
+            NetworkCapabilities n = m.getNetworkCapabilities(m.getActiveNetwork());
+            if (n != null && n.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return false; // really online, for example by cable
+            WifiManager w = c.getApplicationContext().getSystemService(WifiManager.class);
+            if (w == null || w.isWifiEnabled() || w.getWifiState() == WifiManager.WIFI_STATE_ENABLING) return false;
+            Diary.add(c, "the Wi-Fi was off, switching it on: " + w.setWifiEnabled(true));
+            return true;
+        } catch (RuntimeException e) { Diary.add(c, "the Wi-Fi could not be switched on: " + e); return false; }
     }
 
     /** Bring the hidden home apps back. Returns the ones that are still hidden; the store keeps exactly those. */
@@ -114,6 +129,7 @@ public final class Owner extends DeviceAdminReceiver {
         step(ignored, "second user", () -> d.clearUserRestriction(a, UserManager.DISALLOW_ADD_USER));
         step(ignored, "error boxes", () -> d.clearUserRestriction(a, UserManager.DISALLOW_SYSTEM_ERROR_DIALOGS));
         step(ignored, "allowed apps", () -> d.setLockTaskPackages(a, new String[0]));
+        new Store(c).open(false);
         d.clearDeviceOwnerApp(c.getPackageName());
         return "";
     }

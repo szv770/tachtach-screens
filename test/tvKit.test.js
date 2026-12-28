@@ -35,7 +35,7 @@ test('the app: orders only from a computer, https only, no backup of its data, t
   assert.match(manifest, /android:testOnly="true"/);
   assert.match(read('res/xml/network.xml'), /base-config cleartextTrafficPermitted="false"/);
   assert.doesNotMatch(read('res/xml/network.xml'), /cleartextTrafficPermitted="true"/);
-  assert.deepEqual(manifest.match(/uses-permission android:name="[^"]+"/g).map((s) => s.split('.').pop().replace('"', '')).sort(), ['ACCESS_NETWORK_STATE', 'INTERNET', 'RECEIVE_BOOT_COMPLETED', 'REORDER_TASKS']);
+  assert.deepEqual(manifest.match(/uses-permission android:name="[^"]+"/g).map((s) => s.split('.').pop().replace('"', '')).sort(), ['ACCESS_NETWORK_STATE', 'ACCESS_WIFI_STATE', 'CHANGE_WIFI_STATE', 'INTERNET', 'RECEIVE_BOOT_COMPLETED', 'REORDER_TASKS']);
   const app = read('src/org/tachtach/tv/ScreenActivity.java');
   assert.doesNotMatch(app, /addJavascriptInterface|\bh\.proceed\(|setAllowFileAccess\(true|setWebContentsDebuggingEnabled/);
 });

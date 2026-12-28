@@ -14,6 +14,8 @@ public final class PowerOn extends BroadcastReceiver {
         if (a.equals(Intent.ACTION_BOOT_COMPLETED)) { new Store(c).add("starts"); Diary.add(c, "power on, " + SystemClock.elapsedRealtime() / 1000 + " s after the start"); }
         else if (a.equals(Intent.ACTION_MY_PACKAGE_REPLACED)) Diary.add(c, "the app was updated");
         else if (!a.equals(BACK)) return;
-        if (Owner.is(c)) ScreenActivity.open(c);
+        if (!Owner.is(c)) return;
+        Owner.wifiOn(c);
+        ScreenActivity.open(c);
     }
 }

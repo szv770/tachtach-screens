@@ -519,8 +519,8 @@ function Test-Wifi {
     if (-not (Test-Online)) { Add-Result 'SKIP' 'Internet gone and back' 'the stick has no internet right now'; return }
     [void](Invoke-Shell "nohup sh -c 'touch $Off; svc wifi disable; sleep 25; svc wifi enable; rm -f $Off' >/dev/null 2>&1 &")
     Say '  The Wi-Fi is off for 25 seconds. Do NOT unplug the stick now...'
-    Start-Sleep -Seconds 15
-    if (Test-Online) { Add-Result 'SKIP' 'Internet gone and back' 'the stick stayed online (a network cable?), so nothing was tested'; Start-Sleep -Seconds 14; Repair-Wifi; return }
+    Start-Sleep -Seconds 4 # not longer: the app itself switches the Wi-Fi on again within 20 seconds
+    if (Test-Online) { Add-Result 'SKIP' 'Internet gone and back' 'the stick stayed online (a network cable?), so nothing was tested'; Start-Sleep -Seconds 24; Repair-Wifi; return }
     if ((Get-Front) -like "$Pkg/*") { Add-Result 'OK' 'Our screen stays in front without internet' } else { Add-Result 'BAD' 'Our screen stays in front without internet' (Get-Front) }
     for ($i = 0; $i -lt 40 -and -not (Test-Online); $i++) { Start-Sleep -Seconds 2 }
     if (-not (Test-Online)) {
@@ -629,7 +629,7 @@ function Write-Report {
     $b = New-Object Text.StringBuilder
     $part = { param($Title, $Text) [void]$b.AppendLine("=== $Title ==="); [void]$b.AppendLine("$Text".Trim()); [void]$b.AppendLine('') }
     $tests = '(not run this time)'; if ($script:Results.Count) { $tests = $script:Results -join "`r`n" }
-    & $part 'TachTach stick report' "$(Get-Date -Format 'yyyy-MM-dd HH:mm')  kit 6, PowerShell $($PSVersionTable.PSVersion), $([Environment]::OSVersion.VersionString)`r`nconnected by $(if ($script:Serial -match ':\d+$|\._adb') { 'Wi-Fi' } else { 'USB cable' }), adb $(if ((Invoke-Adb @('version')) -cmatch 'Version (\S+)') { $Matches[1] })"
+    & $part 'TachTach stick report' "$(Get-Date -Format 'yyyy-MM-dd HH:mm')  kit 7, PowerShell $($PSVersionTable.PSVersion), $([Environment]::OSVersion.VersionString)`r`nconnected by $(if ($script:Serial -match ':\d+$|\._adb') { 'Wi-Fi' } else { 'USB cable' }), adb $(if ((Invoke-Adb @('version')) -cmatch 'Version (\S+)') { $Matches[1] })"
     & $part 'Tests' $tests
     # The report matters most when the stick is in trouble, so no question to it may stop the report.
     $alive = $false

@@ -9,9 +9,12 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.net.ConnectivityManager;
@@ -26,7 +29,11 @@ import android.os.SystemClock;
 import android.provider.Settings;
 import android.text.Editable;
 import android.text.InputType;
+import android.text.SpannableString;
+import android.text.TextUtils;
 import android.text.TextWatcher;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.RelativeSizeSpan;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
@@ -50,8 +57,10 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.GridLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.TextClock;
 import android.widget.TextView;
 import java.util.Calendar;
 
@@ -61,7 +70,6 @@ public final class ScreenActivity extends Activity {
     static String pageState = "off";
     /** The one that works. Android can make two: one as "home" and one that was opened by name (seen in the simulator: two pages at once). The older one is put to rest. */
     private static ScreenActivity now;
-    private static long leftAt = -60_000;
 
     private final Handler clock = new Handler(Looper.getMainLooper());
     private final Rules.Knock knock = new Rules.Knock();
@@ -98,7 +106,8 @@ public final class ScreenActivity extends Activity {
         root.setBackgroundColor(Color.BLACK);
         message = text("", 24);
         message.setGravity(Gravity.CENTER);
-        message.setBackgroundColor(Color.BLACK);
+        message.setTextSize(26);
+        message.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[] {Color.rgb(30, 42, 66), Color.rgb(12, 14, 22)}));
         message.setPadding(px(60), px(40), px(60), px(40));
         root.addView(message, fill());
         setContentView(root);
@@ -122,7 +131,6 @@ public final class ScreenActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        if (SystemClock.elapsedRealtime() - leftAt < 5000) { finishAndRemoveTask(); return; } // "Leave the kiosk" was chosen a moment ago
         takeOver();
         if (!onScreen) Diary.add(this, "in front");
         onScreen = true;
@@ -130,14 +138,16 @@ public final class ScreenActivity extends Activity {
         emptySince = 0;
         clock.removeCallbacks(comeBack);
         getSystemService(AlarmManager.class).cancel(comeBackAlarm());
-        lockNow();
+        Owner.wifiOn(this);
+        if (store.open() && Owner.is(this)) openHome(); else lockNow();
         hideBars();
     }
 
-    @Override protected void onStop() { onScreen = false; Diary.add(this, "not in front any more"); super.onStop(); }
+    @Override protected void onStop() { onScreen = false; clock.removeCallbacks(idle); // in another app nobody waits for our list
+        Diary.add(this, "not in front any more"); super.onStop(); }
 
     private void lockNow() {
-        if (!Owner.is(this)) return;
+        if (!Owner.is(this) || store.open()) return;
         String result = Owner.lock(this);
         if (!result.equals("ok")) store.note("lock: " + result);
         if (!locked(this)) try { startLockTask(); } catch (RuntimeException e) { Diary.add(this, "not locked: " + e); }
@@ -232,7 +242,7 @@ public final class ScreenActivity extends Activity {
         state("failed");
         store.note(why);
         dropWeb();
-        say(why + "\n\nIt tries again by itself.");
+        say(why + "\n\nIt tries again by itself." + (store.hasPin() ? "\nStaff: press OK for the Wi-Fi and the menu (code needed)." : ""));
         clock.postDelayed(showAgain, wait * 1000L);
     }
 
@@ -286,6 +296,7 @@ public final class ScreenActivity extends Activity {
         long t = SystemClock.elapsedRealtime();
         long before = tickedAt;
         tickedAt = t;
+        if (onScreen && panel == null) Owner.wifiOn(this);
         final WebView asked = web;
         if (asked == null || failed || !onScreen) return;
         if (t - before >= 3 * PING_EVERY) { answeredAt = t; emptySince = 0; } // we slept, not the page
@@ -331,7 +342,11 @@ public final class ScreenActivity extends Activity {
     private static String speedResult = "NONE";
 
     private void state(String s) { if (!s.equals(pageState) && failures == 0) Diary.add(this, "page: " + s); pageState = s; }
-    private void say(String t) { message.setText(t); message.setVisibility(View.VISIBLE); }
+    private void say(String t) { // the first line big, the rest quiet
+        int end = t.indexOf('\n');
+        SpannableString s = new SpannableString(t);
+        if (end > 0) { s.setSpan(new RelativeSizeSpan(0.68f), end, t.length(), 0); s.setSpan(new ForegroundColorSpan(GRAY), end, t.length(), 0); }
+        message.setText(s); message.setVisibility(View.VISIBLE); }
 
     // ── the remote ──────────────────────────────────────────────────────────
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
@@ -339,28 +354,47 @@ public final class ScreenActivity extends Activity {
         if (k == KeyEvent.KEYCODE_VOLUME_UP || k == KeyEvent.KEYCODE_VOLUME_DOWN || k == KeyEvent.KEYCODE_VOLUME_MUTE) return super.dispatchKeyEvent(e);
         if (panel != null) {
             touchPanel();
-            if (k == KeyEvent.KEYCODE_BACK) { if (e.getAction() == KeyEvent.ACTION_UP) closePanel(); return true; }
+            if (k == KeyEvent.KEYCODE_BACK) { if (e.getAction() == KeyEvent.ACTION_UP) panelDone(); return true; }
             return super.dispatchKeyEvent(e);
         }
         if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
             char c = k == KeyEvent.KEYCODE_DPAD_LEFT ? 'L' : k == KeyEvent.KEYCODE_DPAD_RIGHT ? 'R' : k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER ? 'O' : 'x';
-            if (knock.key(c, SystemClock.elapsedRealtime())) openStaff();
+            // Without a connection a dead remote looks like a broken stick: there OK alone asks for the code.
+            if (knock.key(c, SystemClock.elapsedRealtime()) || (c == 'O' && !pageState.equals("shown"))) openStaff();
         }
         return true; // nothing else on the remote does anything
     }
 
     // ── staff menu ──────────────────────────────────────────────────────────
-    private final Runnable idle = this::closePanel;
+    private final Runnable idle = () -> { if (store.open()) closeKiosk(); else closePanel(); };
+    /** Back: while the kiosk is open there is always our list to go back to. */
+    private void panelDone() { if (store.open() && Owner.is(this)) openHome(); else closePanel(); }
     private long idleAfter = PANEL_IDLE;
     private void touchPanel() { clock.removeCallbacks(idle); clock.postDelayed(idle, idleAfter); }
 
-    private void openPanel(View v) {
+    /** A sheet from the right; the screen stays visible, darker, beside it. */
+    private void openPanel(View v) { openPanel(v, true); }
+    private void openPanel(View v, boolean sheet) {
         closePanel();
         ScrollView s = new ScrollView(this);
-        s.setBackgroundColor(Color.rgb(16, 24, 34));
         s.setFillViewport(true);
+        s.setVerticalScrollBarEnabled(false);
         s.addView(v);
-        panel = s;
+        FrameLayout f = new FrameLayout(this);
+        if (sheet) {
+            f.setBackgroundColor(Color.argb(120, 0, 0, 0));
+            GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] {Color.rgb(58, 66, 104), Color.rgb(38, 43, 70)});
+            g.setCornerRadius(px(24));
+            s.setBackground(g);
+            s.setClipToOutline(true);
+            FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(px(360), -2, Gravity.END | Gravity.CENTER_VERTICAL);
+            p.setMargins(0, px(20), px(24), px(20));
+            f.addView(s, p);
+        } else {
+            f.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[] {Color.rgb(44, 66, 104), Color.rgb(24, 30, 48), Color.rgb(12, 14, 22)}));
+            f.addView(s, fill());
+        }
+        panel = f;
         root.addView(panel, fill());
         touchPanel();
     }
@@ -382,18 +416,22 @@ public final class ScreenActivity extends Activity {
         long wait = store.waitLeft();
         if (wait > 0) { openPanel(column(text("Too many wrong codes. Try again in " + (wait / 60_000 + 1) + " min.", 24))); return; }
         StringBuilder typed = new StringBuilder();
-        TextView dots = text("–  –  –  –  –  –", 32);
+        TextView dots = text("○  ○  ○  ○  ○  ○", 26);
+        dots.setGravity(Gravity.CENTER);
         GridLayout pad = new GridLayout(this);
         pad.setColumnCount(3);
         Button first = null;
         for (String d : new String[] {"1", "2", "3", "4", "5", "6", "7", "8", "9", "Clear", "0", "Close"}) {
             Button b = button(d, null);
-            b.setMinWidth(px(110));
+            b.setGravity(Gravity.CENTER);
+            b.setPadding(0, 0, 0, 0);
+            b.setMinWidth(px(104));
+            b.setMinimumWidth(px(104));
             b.setOnClickListener(v -> {
                 if (d.equals("Close")) { closePanel(); return; }
                 if (d.equals("Clear")) typed.setLength(0); else typed.append(d);
                 StringBuilder show = new StringBuilder();
-                for (int i = 0; i < 6; i++) show.append(i > 0 ? "  " : "").append(i < typed.length() ? "●" : "–");
+                for (int i = 0; i < 6; i++) show.append(i > 0 ? "  " : "").append(i < typed.length() ? "●" : "○");
                 dots.setText(show);
                 if (typed.length() == 6) checkPin(typed.toString());
             });
@@ -416,14 +454,14 @@ public final class ScreenActivity extends Activity {
     }
 
     private void menu() {
-        Button first = button("Load the screen again", v -> { closePanel(); failures = 0; show(); });
-        openPanel(column(text("TachTach Screen, staff menu", 26), text(facts(), 15), first,
-            button(store.perf() ? "Speed meter: on (turn off)" : "Speed meter: off (turn on)", v -> { store.perf(!store.perf()); closePanel(); show(); }),
-            button("Wi-Fi", v -> leaveFor(Settings.ACTION_WIFI_SETTINGS)),
-            button("All settings of the stick", v -> leaveFor(Settings.ACTION_SETTINGS)),
-            button("Change the address", v -> askAddress("")),
-            button("Leave the kiosk for now", v -> askPause()),
-            button("Take the lock off for good", v -> askRelease())));
+        Button first = button("Load the screen again", R.drawable.ic_reload, v -> { closePanel(); failures = 0; show(); });
+        openPanel(column(text("TachTach", 26), first,
+            button(store.perf() ? "Speed meter: on (turn off)" : "Speed meter: off (turn on)", R.drawable.ic_speed, v -> { store.perf(!store.perf()); closePanel(); show(); }),
+            button("Wi-Fi", R.drawable.ic_wifi, v -> leaveFor(Settings.ACTION_WIFI_SETTINGS)),
+            button("All settings of the stick", R.drawable.ic_settings, v -> leaveFor(Settings.ACTION_SETTINGS)),
+            button("Change the address", R.drawable.ic_link, v -> askAddress("")),
+            button("Leave the kiosk for now", R.drawable.ic_exit, v -> askPause()),
+            button("Take the lock off for good", R.drawable.ic_unlock, v -> askRelease()), text(facts(), 12)));
         first.requestFocus();
     }
 
@@ -431,9 +469,9 @@ public final class ScreenActivity extends Activity {
     private void leaveFor(String action) {
         closePanel();
         if (locked(this)) stopLockTask();
-        clock.postDelayed(comeBack, AWAY);
+        if (!store.open()) clock.postDelayed(comeBack, AWAY);
         // The same once more through Android, in case it stops our app while the settings are in front.
-        getSystemService(AlarmManager.class).setWindow(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + AWAY, 10 * 60_000, comeBackAlarm());
+        if (!store.open()) getSystemService(AlarmManager.class).setWindow(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + AWAY, 10 * 60_000, comeBackAlarm());
         clock.postDelayed(() -> {
             try { startActivity(new Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (RuntimeException e) { store.note("settings did not open"); lockNow(); }
         }, 400);
@@ -468,19 +506,53 @@ public final class ScreenActivity extends Activity {
     private void askPause() {
         if (!Owner.is(this)) { closePanel(); goHome(this); return; }
         Button no = button("No, go back", v -> menu());
-        openPanel(column(text("Leave the kiosk for now?", 26), text("The stick then works like a normal one, for everyone with the remote. It locks itself again when it restarts, or when somebody opens TachTach.", 20), no,
-            button("Yes, leave", v -> {
-                closePanel();
-                leftAt = SystemClock.elapsedRealtime();
-                String left = Owner.pause(this);
-                if (left.isEmpty()) {
-                    final Context c = getApplicationContext();
-                    new Handler(Looper.getMainLooper()).postDelayed(() -> { if (now != null) now.finishAndRemoveTask(); goHome(c); }, 1500); // the home app needs a moment to be back
-                } else {
-                    leftAt = -60_000; lockNow(); openPanel(column(text("The stick's own home did not come back: " + left, 20))); }
+        openPanel(column(text("Leave the kiosk for now?", 26), text("You get a list with the stick's apps and settings, for everyone with the remote. It locks again when it restarts, or with the first button of that list.", 20), no,
+            button("Yes, leave", R.drawable.ic_exit, v -> {
+                store.open(true);
+                Owner.pause(this);
+                if (locked(this)) try { stopLockTask(); } catch (RuntimeException ignored) { /* pause() ended it already */ }
+                openHome();
             })));
         no.requestFocus();
     }
+    /** Our own small home while the kiosk is open. Untouched for ten minutes it locks again; in another app nobody is disturbed. */
+    private void openHome() {
+        Button first = button("Back to the screen, and lock", R.drawable.ic_lock, v -> closeKiosk());
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setClipChildren(false);
+        for (Button b : new Button[] {first, button("Wi-Fi", R.drawable.ic_wifi, v -> leaveFor(Settings.ACTION_WIFI_SETTINGS)), button("Settings", R.drawable.ic_settings, v -> leaveFor(Settings.ACTION_SETTINGS))}) {
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
+            p.setMargins(0, 0, px(12), 0);
+            top.addView(b, p);
+        }
+        TextClock time = new TextClock(this);
+        time.setTextSize(22);
+        time.setTextColor(WHITE);
+        time.setTypeface(face(false));
+        time.setGravity(Gravity.END);
+        top.addView(time, new LinearLayout.LayoutParams(0, -2, 1));
+        GridLayout apps = new GridLayout(this);
+        apps.setColumnCount(8);
+        apps.setClipChildren(false);
+        for (ResolveInfo r : getPackageManager().queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER), 0)) {
+            String name = r.activityInfo.packageName;
+            if (name.equals(getPackageName())) continue;
+            Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER).setClassName(name, r.activityInfo.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            GridLayout.LayoutParams p = new GridLayout.LayoutParams();
+            p.width = px(94);
+            p.height = px(102);
+            p.setMargins(0, px(8), px(13), px(4));
+            apps.addView(card(r, i), p);
+        }
+        LinearLayout box = column(text("The kiosk is open", 28), text("Home on the remote comes back here. The stick locks again after a restart, or after ten quiet minutes on this page.", 16), top, text("Your apps", 22), apps);
+        box.setPadding(px(48), px(32), px(48), px(32));
+        openPanel(box, false);
+        idleAfter = AWAY;
+        touchPanel();
+        first.requestFocus();
+    }
+    private void closeKiosk() { store.open(false); closePanel(); lockNow(); if (failed || web == null) { failures = 0; show(); } }
     private static void goHome(Context c) {
         try { c.startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (RuntimeException e) { new Store(c).note("the stick's home did not open"); }
     }
@@ -488,7 +560,7 @@ public final class ScreenActivity extends Activity {
     private void askRelease() {
         Button no = button("No, go back", v -> menu());
         openPanel(column(text("Take the lock off for good?", 26), text("Everyone with the remote can then use the stick as before. Locking it again needs a computer.", 20), no,
-            button("Yes, take it off", v -> {
+            button("Yes, take it off", R.drawable.ic_unlock, v -> {
                 unlockNow();
                 String left = Owner.release(this);
                 if (!Owner.is(this)) { menu(); return; }
@@ -507,45 +579,105 @@ public final class ScreenActivity extends Activity {
             + "\nLock: " + (locked(this) ? "ON" : Owner.is(this) ? "ready, not on" : "off (not prepared)") + "   starts " + store.count("starts") + "   page restarts " + store.count("restarts") + "   last problem: " + store.note().replace('\n', ' ');
     }
 
-    // ── small pieces ────────────────────────────────────────────────────────
+    // ── how it looks: like the stick's own menus (dark, a sheet from the right, the chosen row white) ──
+    private static final int WHITE = Color.rgb(232, 234, 237), GRAY = Color.rgb(168, 176, 192), ROW = Color.argb(34, 255, 255, 255), DARK = Color.rgb(28, 32, 44);
     private int px(int dp) { return Math.round(dp * getResources().getDisplayMetrics().density); }
     private static FrameLayout.LayoutParams fill() { return new FrameLayout.LayoutParams(-1, -1); }
+    private static Typeface face(boolean strong) { return Typeface.create(strong ? "google-sans-medium" : "google-sans", strong ? Typeface.BOLD : Typeface.NORMAL); } // a stick without this font takes its normal one
+    private GradientDrawable shape(int color, int radius) { GradientDrawable g = new GradientDrawable(); g.setColor(color); g.setCornerRadius(px(radius)); return g; }
+
+    /** From 22 up it is a title, below that explaining text. */
     private TextView text(String t, int size) {
         TextView v = new TextView(this);
         v.setText(t);
-        v.setTextSize(size);
-        v.setTextColor(Color.rgb(243, 235, 219));
-        v.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
-        v.setPadding(0, px(4), 0, px(4));
+        v.setTextSize(size >= 22 ? size : Math.min(size, 16));
+        v.setTextColor(size >= 22 ? WHITE : GRAY);
+        v.setTypeface(face(size >= 22));
+        v.setLineSpacing(0, 1.15f);
+        v.setPadding(px(4), px(4), px(4), px(6));
         return v;
     }
+    /** A row; the chosen one is white and a little bigger, so it is clear from across a room. */
     private Button button(String t, View.OnClickListener l) {
         Button b = new Button(this);
         b.setText(t);
         b.setAllCaps(false);
-        b.setTextSize(18);
-        // The chosen button must be clear from across a room.
-        GradientDrawable on = new GradientDrawable(), off = new GradientDrawable();
-        on.setColor(Color.rgb(243, 235, 219)); on.setCornerRadius(px(6));
-        off.setColor(Color.rgb(38, 52, 70)); off.setCornerRadius(px(6));
+        b.setTextSize(17);
+        b.setTypeface(face(false));
+        b.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        b.setPadding(px(20), 0, px(20), 0);
+        b.setMinHeight(px(46));
+        b.setMinimumHeight(px(46));
+        b.setStateListAnimator(null);
         StateListDrawable look = new StateListDrawable();
-        look.addState(new int[] {android.R.attr.state_focused}, on);
-        look.addState(new int[] {}, off);
+        look.addState(new int[] {android.R.attr.state_focused}, shape(WHITE, 14));
+        look.addState(new int[] {}, shape(ROW, 14));
         b.setBackground(look);
-        b.setTextColor(new ColorStateList(new int[][] {{android.R.attr.state_focused}, {}}, new int[] {Color.rgb(16, 24, 34), Color.rgb(243, 235, 219)}));
+        b.setTextColor(new ColorStateList(new int[][] {{android.R.attr.state_focused}, {}}, new int[] {DARK, WHITE}));
         b.setOnClickListener(l);
+        grow(b, 1.03f);
         return b;
+    }
+    private Button button(String t, int icon, View.OnClickListener l) {
+        Button b = button(t, l);
+        Drawable d = getDrawable(icon).mutate();
+        d.setTintList(new ColorStateList(new int[][] {{android.R.attr.state_focused}, {}}, new int[] {Color.rgb(48, 84, 190), WHITE}));
+        d.setBounds(0, 0, px(20), px(20));
+        b.setCompoundDrawables(d, null, null, null);
+        b.setCompoundDrawablePadding(px(14));
+        return b;
+    }
+    private static void grow(View v, float to) {
+        v.setOnFocusChangeListener((x, has) -> x.animate().scaleX(has ? to : 1f).scaleY(has ? to : 1f).setDuration(120).start());
     }
     private LinearLayout column(View... all) {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
-        c.setGravity(Gravity.CENTER);
-        c.setPadding(px(48), px(20), px(48), px(20));
+        c.setPadding(px(18), px(18), px(18), px(18));
+        c.setClipToPadding(false);
+        c.setClipChildren(false);
         for (View v : all) {
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(px(560), ViewGroup.LayoutParams.WRAP_CONTENT);
-            p.setMargins(0, px(3), 0, px(3));
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            p.setMargins(0, px(4), 0, px(4));
             c.addView(v, p);
         }
+        return c;
+    }
+    /** One app: its round icon with the name below. */
+    private View card(ResolveInfo r, Intent open) {
+        PackageManager m = getPackageManager();
+        String name = String.valueOf(r.loadLabel(m));
+        ImageView v = new ImageView(this);
+        GradientDrawable round = new GradientDrawable();
+        round.setShape(GradientDrawable.OVAL);
+        round.setColor(Color.rgb(60, 70, 98));
+        v.setBackground(round);
+        v.setClipToOutline(true);
+        v.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        v.setImageDrawable(r.loadIcon(m));
+        GradientDrawable ring = new GradientDrawable();
+        ring.setShape(GradientDrawable.OVAL);
+        ring.setStroke(px(3), WHITE);
+        TextView label = text(name, 13);
+        label.setGravity(Gravity.CENTER);
+        label.setSingleLine(true);
+        label.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setGravity(Gravity.CENTER_HORIZONTAL);
+        c.setClipChildren(false);
+        c.setFocusable(true);
+        c.setClickable(true);
+        c.setDefaultFocusHighlightEnabled(false);
+        c.setContentDescription(name);
+        c.addView(v, new LinearLayout.LayoutParams(px(64), px(64)));
+        c.addView(label, new LinearLayout.LayoutParams(-1, -2));
+        c.setOnFocusChangeListener((x, has) -> {
+            v.setForeground(has ? ring : null);
+            label.setTextColor(has ? WHITE : GRAY);
+            v.animate().scaleX(has ? 1.12f : 1f).scaleY(has ? 1.12f : 1f).setDuration(120).start();
+        });
+        c.setOnClickListener(x -> { try { startActivity(open); } catch (RuntimeException e) { store.note("an app did not open"); } });
         return c;
     }
 }

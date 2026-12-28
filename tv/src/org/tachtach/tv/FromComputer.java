@@ -18,7 +18,7 @@ public final class FromComputer extends BroadcastReceiver {
                 String pin = i.getStringExtra("pin");
                 if (url == null) { answer(2, "BAD-ADDRESS"); return; }
                 if (!Rules.goodPin(pin)) { answer(2, "BAD-PIN"); return; }
-                s.address(url); s.pin(pin);
+                s.address(url); s.pin(pin); s.open(false);
                 ScreenActivity.reload();
                 answer(1, "SAVED");
                 return;
