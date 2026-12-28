@@ -1,6 +1,6 @@
 # The TV stick is the target (owner, 2026-12-28: "not have it run on a Pi, that's the whole point")
 
-Replaces the proposal in `OWN-TV-BOX.md` and corrects layers 2-3 in `CLOUDFLARE-PLAN.md`. **Nothing here was run on a stick.** Prices from walmart.com, seen 2026-12-28.
+Replaces the proposal in `OWN-TV-BOX.md` and corrects layers 2-3 in `CLOUDFLARE-PLAN.md`. **Nothing here was run on a stick.** The test app exists since 2026-12-28 (`tv/`), tried in a Google TV simulator only. Prices from walmart.com, seen 2026-12-28.
 
 ## Owner's idea: our own app takes over the stick. Yes, with one addition
 A launcher app alone can be pushed aside (users reported it in March 2026). Our app must also be made **Device Owner** (Android's own mode for company and kiosk devices, no hacking): it becomes Home, blocks the Home button and other apps (lock task mode), hides Google's home and set-up app, updates itself silently, and may join Wi-Fi itself.
@@ -23,7 +23,8 @@ A launcher app alone can be pushed aside (users reported it in March 2026). Our 
 
 ## Order of work
 1. **Speed test** on the owner's Onn: TV Bro + the public live link + `?perf=1`, one full round, photo. Not covered: JEMStream, and takeovers unless one is running.
-2. **Lock test** on the same stick (erases it), about 45 min with a computer: a ready-made app (FreeKiosk) or our own small test app. 10 power cuts, every remote button.
+2. **Lock test** with our own test app and kit (`tv/`, steps in `tv/kit/READ-ME-FIRST.txt`). Needs every account removed from the stick, not an erase. 10 power cuts, every remote button, TV off overnight.
+   Learned in the simulator: Google's home app outranks ours, the "always this home" rule alone does nothing, it must be hidden.
 3. The cloud TV page: pairing code, saved offline copy, "I'm alive" signal (NO-SERVER-PLAN steps 3, 5, 7).
 4. Player app v1 (~1,200-1,800 lines of Kotlin, estimate): full-screen WebView, Device Owner lock, start on power-up, restart if frozen, Wi-Fi with the remote, silent updates; only our address, HTTPS only, screen token in the Android Keystore.
 5. One script that prepares a stick.
