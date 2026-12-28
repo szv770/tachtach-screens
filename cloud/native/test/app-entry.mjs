@@ -4,6 +4,7 @@ import * as storage from '../../../src/server/storage.js';
 import { internalHeaders, isLocalRequest } from '../../../src/server/middleware.js';
 import { safeFetch } from '../../../src/server/safeFetch.js';
 import { previewSigner } from '../../../src/server/mcp/previewToken.js';
+import fs from 'node:fs';
 import bcrypt from 'bcrypt';
 
 export async function inspect({ what, ...a }) {
@@ -25,6 +26,7 @@ export async function inspect({ what, ...a }) {
     return { tries, env: process.env, globalEnv: Object.keys(globalThis.process?.env ?? {}), hasMarker: (a.markers || []).filter((m) => text.includes(m)) };
   }
   if (what === 'read') return storage.readJSON(a.name);
+  if (what === 'file') return fs.readFileSync(`${process.env.TACHTACH_DATA_DIR}/${a.name}`, 'utf8');
   if (what === 'write') { try { await storage.writeJSON(a.name, a.bytes ? { filler: 'x'.repeat(a.bytes) } : a.value); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; } }
   if (what === 'internalHeaders') return internalHeaders();
   if (what === 'local') return isLocalRequest({ socket: { remoteAddress: '127.0.0.1' }, headers: { host: '127.0.0.1:3000' } });

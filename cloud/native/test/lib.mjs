@@ -1,6 +1,6 @@
 /** Runs the built Workers in the real engine (workerd, through miniflare) on this machine. Everything in here is made up. */
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
-import { randomBytes, randomUUID, createHmac } from 'node:crypto';
+import { randomBytes, createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -54,12 +54,16 @@ export async function startCloud({ dir = fs.mkdtempSync(path.join(os.tmpdir(), '
 
 let people = 0;
 /** settings + one admin + one editor, both with PASSWORD. */
-export async function madeUpSchool({ timezone = 'America/New_York' } = {}) {
+export async function madeUpSchool({ timezone = 'America/New_York', adminToken } = {}) {
   let doc = null;
   const store = createUserStore({ read: async () => doc, write: async (d) => { doc = structuredClone(d); }, readLegacy: async () => null });
   await store.bootstrapAdmin({ passwordHash: HASH, name: 'Made-Up Admin' });
   await store.createUser({ name: `Made-Up Editor ${++people}`, username: 'editor', role: 'editor' });
   doc.users.find((u) => u.username === 'editor').passwordHash = HASH;
+  if (adminToken) { // an admin who is already signed in, without the 2-step dance
+    const now = Date.now(); const iso = (ms) => new Date(ms).toISOString();
+    doc.users[0].sessions = [{ hash: createHash('sha256').update(adminToken).digest('hex'), createdAt: iso(now), expiresAt: iso(now + 864e5), lastSeen: iso(now) }];
+  }
   return { 'users.json': doc, 'settings.json': { location: { zip: '00000', locationId: '00000', timezone } }, 'slides.json': [] };
 }
 
@@ -102,4 +106,3 @@ export function storedBytes(dir) {
   walk(dir);
   return out;
 }
-export { randomUUID, createHmac };

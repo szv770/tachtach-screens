@@ -19,6 +19,7 @@ import { readJSON } from '../storage.js';
 import { aiAccessFrom, createChangeLimiter } from '../../shared/aiAccess.js';
 import { effectiveCaps } from '../../shared/permissions.js';
 import { userForApiKey } from '../middleware.js';
+import { cloudNative } from '../cloudNative.js';
 import { createExecutor } from './executor.js';
 import { createDispatcher } from './dispatch.js';
 import { createMcpServer } from './server.js';
@@ -48,7 +49,7 @@ export function createMcpRouter({ dispatch = createDispatcher() } = {}) {
       const auth = await userForApiKey(m[1]);
       if (auth.error) { res.set('WWW-Authenticate', wwwAuthenticate(originFor(req), { invalidToken: true })); return jsonRpcError(res, 401, auth.error); }
       if (req.method !== 'POST') { res.set('Allow', 'POST, OPTIONS'); return jsonRpcError(res, 405, 'Use POST.'); }
-      if (req.socket.encrypted) return jsonRpcError(res, 400, 'Use the normal web address for the AI connector, not the local secure one.');
+      if (req.socket.encrypted && !cloudNative()) return jsonRpcError(res, 400, 'Use the normal web address for the AI connector, not the local secure one.');
       const lim = requestLimiter.check(`mcp:${auth.user.ai.connectionId}`, { changesPerMinute: REQUESTS_PER_MINUTE, changesPerDay: 100_000 });
       if (!lim.ok) { res.set('Retry-After', String(lim.retryAfterSec)); return jsonRpcError(res, 429, 'Too many requests. Wait a moment.'); }
       req.mcp = { secret: m[1], user: auth.user, access: auth.access };

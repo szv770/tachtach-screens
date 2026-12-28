@@ -10,6 +10,8 @@ import { isPrivateAddress } from '../../../../src/shared/embedCheck.js';
 import { clientError } from '../../../../src/server/safeError.js';
 
 const PRIVATE_MSG = 'That address is on a private network.';
+/** Names a normal computer finds on itself or its own network; here a public name server would be asked, so refuse them by name. */
+const LOCAL_NAME = /^[^.]+\.?$|(^|\.)(localhost|local|internal|intranet|lan|home|corp|arpa)\.?$/i;
 
 async function defaultResolve(host) {
   const [v4, v6] = await Promise.allSettled([dns.resolve4(host), dns.resolve6(host)]);
@@ -22,6 +24,7 @@ export async function resolvePublic(hostname, { resolve = defaultResolve, isPriv
   const host = String(hostname).replace(/^\[|\]$/g, '');
   if (isPrivate(host)) throw clientError(PRIVATE_MSG);
   if (net.isIP(host)) return [{ address: host, family: net.isIP(host) }];
+  if (LOCAL_NAME.test(host)) throw clientError(PRIVATE_MSG);
   const addrs = await resolve(host);
   if (!addrs || !addrs.length || addrs.some((a) => isPrivate(a.address))) throw clientError(PRIVATE_MSG);
   return addrs.map((a) => ({ address: a.address, family: a.family || net.isIP(a.address) }));
