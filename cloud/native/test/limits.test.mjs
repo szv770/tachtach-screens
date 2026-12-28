@@ -1,0 +1,45 @@
+/** Limits at the front door: they count before a school wakes, per school and address, and one visitor's flood is nobody else's problem. */
+import test, { after, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { startCloud } from './lib.mjs';
+import { addressGroup } from '../src/front.mjs';
+
+let cloud; let one; let two;
+before(async () => {
+  cloud = await startCloud({ limits: { LIMIT_ALL: 30, LIMIT_GET_IN: 5, LIMIT_LINE: 4 } });
+  one = await cloud.addSchool({ host: 'one.test' }); two = await cloud.addSchool({ host: 'two.test' });
+});
+after(async () => { await cloud.stop(); cloud.remove(); });
+const many = async (n, f) => { const out = []; for (let i = 0; i < n; i++) out.push((await f(i)).status); return out; };
+
+test('IPv6 counts per /48, however it is written', () => {
+  assert.equal(addressGroup('2001:db8:1:2::5'), addressGroup('2001:0db8:0001:ffff:1:2:3:4'));
+  assert.notEqual(addressGroup('2001:db8:1::5'), addressGroup('2001:db8:2::5'));
+  assert.equal(addressGroup('2001:db8::7'), '2001:db8:0');
+  assert.equal(addressGroup('::ffff:203.0.113.9'), '203.0.113.9');
+  assert.equal(addressGroup(null), 'none');
+});
+
+test('too many sign-in tries from one address: 429, also from the rest of its /48, and nobody else notices', async () => {
+  const b = one.browser({ ip: '2001:db8:5:1::1' });
+  const got = await many(9, () => b.post('/login', { username: 'admin', password: 'wrong' }));
+  assert.equal(got.filter((s) => s === 429).length >= 4, true, String(got));
+  const r = await one.browser({ ip: '2001:db8:5:9::7' }).post('/login', { username: 'admin', password: 'wrong' });
+  assert.equal(r.status, 429); assert.equal(r.headers.get('retry-after'), '60');
+  assert.notEqual((await one.browser({ ip: '198.51.100.20' }).post('/login', { username: 'nobody', password: 'x' })).status, 429);
+  assert.notEqual((await two.browser({ ip: '2001:db8:5:1::1' }).post('/login', { username: 'nobody', password: 'x' })).status, 429);
+  assert.notEqual((await b.get('/login')).status, 429, 'the page itself still opens');
+});
+
+test('guessing the live word is a try to get in too', async () => {
+  const b = one.browser({ ip: '198.51.100.31' });
+  assert.equal((await many(9, (i) => b.get(`/live/blue-river-${i}`))).at(-1), 429);
+});
+
+test('a flood does not wake the school', async () => {
+  const ip = '198.51.100.40'; const b = two.browser({ ip });
+  await many(40, () => b.get('/api/state'));
+  await two.nap();
+  assert.deepEqual([...new Set(await many(10, () => b.get('/api/state')))], [429]);
+  assert.equal((await two.probe('born')).awake, false, 'still asleep');
+});
