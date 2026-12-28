@@ -30,6 +30,8 @@ import {
 } from '../../shared/oauth.js';
 import { registerClient, getClient, secretMatches, recordTurnedAway } from './clients.js';
 import { createAttemptLog } from './attempts.js';
+import { memoryCodes, storedCodes } from './codes.js';
+import { cloudNative } from '../cloudNative.js';
 import { corsOpen } from './cors.js';
 import { consentPage, continuePage, oauthErrorPage } from './pages.js';
 
@@ -55,12 +57,10 @@ const consentToken = (sessionToken, f) => crypto.createHmac('sha256', sessionTok
   .update(`oauth-consent|${[f.client_id, f.redirect_uri, f.state || '', f.code_challenge, f.resource || ''].join('|')}`).digest('hex');
 const sameToken = (a, b) => typeof a === 'string' && typeof b === 'string' && a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
-export function createOAuthRouter({ now = () => Date.now(), attempts = createAttemptLog() } = {}) {
+export function createOAuthRouter({ now = () => Date.now(), attempts = createAttemptLog(), codes = cloudNative() ? storedCodes({ now }) : memoryCodes({ now }) } = {}) {
   const router = Router();
   const extraAddresses = (settings) => aiAccessFrom(settings).extraApps.map((e) => e.redirect);
   const loadSettings = async () => (await readJSON('settings.json').catch(() => null)) || {};
-  const codes = new Map(); // sha256(code) -> { clientId, redirectUri, challenge, userId, mode, clientName, resource, expiresAt }
-  const sweep = () => { const t = now(); for (const [k, v] of codes) if (v.expiresAt <= t) codes.delete(k); };
   const hashOf = (s) => crypto.createHash('sha256').update(s).digest('hex');
 
   /** Everything here is invisible until an admin switches AI connections on. */
@@ -163,10 +163,8 @@ export function createOAuthRouter({ now = () => Date.now(), attempts = createAtt
     if (b.decision === 'deny') { attempts.record({ step: 'denied', app: a.client.name, ok: false, reason: 'The person chose Cancel' }); return res.json({ redirect: withParams(a.p.redirect_uri, { error: 'access_denied', state: a.p.state, iss: origin }) }); }
     if (!['read', 'change'].includes(b.decision)) return res.status(400).json({ error: 'Choose Allow or Cancel.' });
     if (!effectiveCaps(session.user).includes('ai.connect')) return res.status(403).json({ error: 'Your account is not allowed to connect an AI.' });
-    sweep();
     const code = crypto.randomBytes(32).toString('base64url');
-    codes.set(hashOf(code), { clientId: a.client.id, clientName: a.client.name, redirectUri: a.p.redirect_uri, challenge: a.p.code_challenge, userId: session.user.id, mode: b.decision, resource: a.p.resource, expiresAt: now() + CODE_TTL_MS });
-    if (codes.size > 500) codes.delete(codes.keys().next().value);
+    await codes.put(hashOf(code), { clientId: a.client.id, clientName: a.client.name, redirectUri: a.p.redirect_uri, challenge: a.p.code_challenge, userId: session.user.id, mode: b.decision, resource: a.p.resource, expiresAt: now() + CODE_TTL_MS });
     attempts.record({ step: 'allowed', app: a.client.name, ok: true, reason: b.decision === 'change' ? 'look and change' : 'look only' });
     res.json({ redirect: withParams(a.p.redirect_uri, { code, state: a.p.state, iss: origin }) });
   });
@@ -203,9 +201,7 @@ export function createOAuthRouter({ now = () => Date.now(), attempts = createAtt
     const refuse = (error, description) => { attempts.record({ step: 'token', app: client.name, ok: false, reason: description }); return tokenError(res, 400, error, description); };
 
     if (b.grant_type === 'authorization_code') {
-      sweep();
-      const entry = typeof b.code === 'string' ? codes.get(hashOf(b.code)) : null;
-      if (entry) codes.delete(hashOf(b.code)); // one use, whatever happens next
+      const entry = typeof b.code === 'string' ? await codes.take(hashOf(b.code)) : null; // one use, whatever happens next
       if (!entry || entry.expiresAt <= now()) return refuse('invalid_grant', 'That code is not valid any more. Start the connection again.');
       if (entry.clientId !== client.id || entry.redirectUri !== String(b.redirect_uri || '')) return refuse('invalid_grant', 'That code was issued to a different app or address.');
       if (!isVerifier(b.code_verifier) || !pkceOk(b.code_verifier, entry.challenge)) return refuse('invalid_grant', 'The PKCE check failed.');

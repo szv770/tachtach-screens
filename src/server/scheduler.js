@@ -1,7 +1,8 @@
 import schedule from 'node-schedule';
-import { readJSON, writeJSON } from './storage.js';
+import { readJSON, writeJSON, updateJSON, SKIP } from './storage.js';
 import { fetchWeather } from '../fetchers/weather.js';
 import { broadcast } from './sse.js';
+import { cloudNative } from './cloudNative.js';
 
 let trackAJobs = [];
 let trackBJob = null;
@@ -273,6 +274,13 @@ export async function applySettingsChange(prev, next) {
       JSON.stringify(prev?.weather ?? null) !== JSON.stringify(next?.weather ?? null) ||
       prevLoc.timezone !== config.timezone;
     if (!locChanged && !wxChanged) return;
+
+    if (cloudNative()) {
+      // The save itself moves the school's alarm, and the new place is fetched there (cloud/native/app/plan.mjs). Only the old place's weather goes now.
+      const zip = String(next?.weather?.zip || config.zip || '').trim();
+      await updateJSON('cache.json', (c) => (c?.weather?.location?.zip && c.weather.location.zip !== zip ? { ...c, weather: null } : SKIP));
+      return;
+    }
 
     if (locChanged) setupTrackC(config);
 

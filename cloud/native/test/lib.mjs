@@ -16,8 +16,8 @@ export const PASSWORD = 'Made-Up-Password-12';
 const HASH = bcrypt.hashSync(PASSWORD, 4);
 export const tick = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** `outside(request)` answers every fetch a school makes to the internet; without it such a fetch fails and is counted. */
-export async function startCloud({ dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tt-native-')), masterKey = randomBytes(32).toString('base64'), extraEnv = {}, outside, inspectorPort, https = false } = {}) {
+/** `outside(request)` answers every fetch a school makes to the internet; without it such a fetch fails and is counted. `alarms`: let the schools' alarms really ring. */
+export async function startCloud({ dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tt-native-')), masterKey = randomBytes(32).toString('base64'), extraEnv = {}, outside, inspectorPort, https = false, alarms = false } = {}) {
   const school = config('wrangler.jsonc'); const vault = config('wrangler.vault.jsonc');
   const outsideCalls = [];
   const mf = new Miniflare(convertV4MiniflareOptions({
@@ -28,7 +28,7 @@ export async function startCloud({ dir = fs.mkdtempSync(path.join(os.tmpdir(), '
         compatibilityDate: school.compatibility_date, compatibilityFlags: school.compatibility_flags,
         durableObjects: { SCHOOL: { className: 'School', useSQLite: true } }, kvNamespaces: { REGISTRY: 'registry' }, serviceBindings: { VAULT: { name: vault.name } },
         assets: { directory: path.join(OUT, 'assets'), binding: 'ASSETS', routerConfig: { has_user_worker: true, invoke_user_worker_ahead_of_assets: true }, assetConfig: { html_handling: 'none', not_found_handling: 'none' } },
-        bindings: extraEnv,
+        bindings: { ...(alarms ? { ALARMS: 'on' } : {}), ...extraEnv },
         outboundService: async (request) => { outsideCalls.push(request.url); return outside ? outside(request) : new Response('no internet in this test', { status: 503 }); },
       },
       { name: vault.name, modules: [{ type: 'ESModule', path: path.join(OUT, 'vault.js') }], modulesRoot: OUT, compatibilityDate: vault.compatibility_date, compatibilityFlags: vault.compatibility_flags, bindings: { MASTER_KEY: masterKey } },

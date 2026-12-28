@@ -54,8 +54,8 @@ test('waking up asks no site anything; the refresh is a separate call, and what 
   const b = school.browser(); await b.login();
   assert.deepEqual(asked, []);
   const done = await school.probe('refresh');
-  assert.equal(done.newsFeeds, true); assert.equal(done.averagesSheet, true);
-  assert.equal(done.screenData, false, 'every zmanim site is down here, and it says so');
+  assert.equal(done['feed:feed1'], true); assert.equal(done.newDay, true);
+  assert.equal(done.dayData, false, 'every zmanim site is down here, and it says so');
   await school.nap();
   assert.match(await school.app({ what: 'file', name: 'rss-cache/feed1.json' }), /First made-up item/, 'still there after a nap');
   assert.equal((await b.get('/api/rss/feeds')).body[0].itemCount, 1);
