@@ -5,6 +5,7 @@ import { fileURLToPath } from 'url';
 import { SECRET_FILES, SECRET_FILE_MODE, DATA_DIR_MODE, tightenDataPermissions } from './dataPerms.js';
 import { renameWithRetry } from './platform.js';
 import { dataDir } from './dataDir.js';
+import { storeDocument } from './cloudStore.js';
 
 // TACHTACH_DATA_DIR lets the tests use a scratch folder; nothing sets it in production (see dataDir.js).
 const DATA_DIR = dataDir();
@@ -147,6 +148,8 @@ async function writeLocked(filename, data) {
 
   const filePath = path.join(DATA_DIR, filename);
   const tmpPath = filePath + '.tmp';
+  const jsonStr = JSON.stringify(data, null, 2);
+  await storeDocument(filename, jsonStr); // cloud copy only (no-op on the Pi): a save that is not in permanent storage fails
 
   // Back up the existing file if it is intact (a corrupt one must never replace the last good .bak).
   // Secret files get a 0600 .bak too, so a damaged users.json can be recovered from it (audit H2).
@@ -158,7 +161,6 @@ async function writeLocked(filename, data) {
   }
 
   // Write to temp file, then atomically rename
-  const jsonStr = JSON.stringify(data, null, 2);
   // Secret files are born 0600 (the rename keeps the mode), never briefly world-readable.
   // fsync before the rename: otherwise a power cut can leave the renamed file empty.
   const fh = await open(tmpPath, 'w', mode);

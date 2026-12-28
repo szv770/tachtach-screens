@@ -3,7 +3,7 @@ import express from 'express';
 import './asyncErrors.js';
 import cookieParser from 'cookie-parser';
 import rateLimit from 'express-rate-limit';
-import { TRUST_PROXY_SETTING, normalizeIp } from './clientIp.js';
+import { trustProxyFor, normalizeIp } from './clientIp.js';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
@@ -290,10 +290,10 @@ export function createApp() {
   }, 2000);
 
   // ── 0. Trust proxy (if configured) ───────────────────────────────────
-  if (process.env.TRUST_PROXY) {
-    // Only the loopback hop (cloudflared) may supply X-Forwarded-For; LAN peers' headers are ignored (audit N2).
-    app.set('trust proxy', TRUST_PROXY_SETTING);
-  }
+  // TRUST_PROXY: only the loopback hop (cloudflared) may supply X-Forwarded-For; LAN peers' headers are ignored (audit N2).
+  // The cloud copy trusts its own front door, one hop (clientIp.js trustProxyFor).
+  const trustProxy = trustProxyFor();
+  if (trustProxy !== null) app.set('trust proxy', trustProxy);
 
   app.disable('x-powered-by');
 

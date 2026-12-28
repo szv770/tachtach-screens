@@ -1,0 +1,17 @@
+{
+  // The cloud copy of TachTach. Deploy: docs/saas/CLOUD-DEPLOY.md. Nothing here touches the Pi or its tunnel address.
+  "name": "tachtach-cloud-test",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-17",
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": { "ORG": "test", "INSTANCE": "basic" },
+  "r2_buckets": [{ "binding": "DATA", "bucket_name": "tachtach-cloud-test" }],
+  "containers": [{
+    "class_name": "SchoolApp",
+    "scheduling_policy": "durable_object",
+    "images": { "app": { "dockerfile": "./Dockerfile", "build_context": ".." } }
+  }],
+  "durable_objects": { "bindings": [{ "name": "SCHOOL", "class_name": "SchoolApp" }] },
+  "exports": { "SchoolApp": { "type": "durable-object", "storage": "sqlite" } }
+}

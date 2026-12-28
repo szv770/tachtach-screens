@@ -1,0 +1,9 @@
+# Allow-list: nothing personal (data/, .env, keys) can ever end up inside the image.
+*
+!package.json
+!package-lock.json
+!server.js
+!vite.config.js
+!src
+!public
+!cloud/start.mjs

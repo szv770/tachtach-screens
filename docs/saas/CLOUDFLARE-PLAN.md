@@ -1,6 +1,6 @@
 # TachTach as a service on Cloudflare: the plan (2026-12-20)
 
-Status: **plan, nothing built yet.** Replaces the hosting choice in `CLOUD-PLAN.md` (Vercel + Supabase, Pi as the
+Status: **plan; the first piece (today's app in a container with permanent storage) is built, not deployed: `CLOUD-DEPLOY.md`.** Owner 2026-12-28: cloud first with the Pi as its screen, then the Onn stick. Replaces the hosting choice in `CLOUD-PLAN.md` (Vercel + Supabase, Pi as the
 player). Everything else there (org isolation layers, support visits, platform dashboard, migration care, risks) still
 applies unless this file says otherwise. `FIT-RULES.md` and `NEXT-STEPS.md` stay the rules and the prep backlog.
 
