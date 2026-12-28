@@ -8,6 +8,7 @@ import { ToggleSwitch } from '../ui.jsx';
 import useDirtyForm from '../ui/useDirtyForm.js';
 import { diffSettings, deepMerge } from '../../../shared/settingsMerge.js';
 import { notify } from '../../hooks/useAdminState.js';
+import { csrfFromCookies } from '../../../shared/csrfCookie.js';
 
 export const pick = (obj, keys) => Object.fromEntries(keys.map((k) => [k, obj?.[k]]));
 export const firstSet = (...vals) => vals.find((v) => v !== undefined && v !== null && v !== '');
@@ -120,7 +121,4 @@ export function LinkButton({ onClick, children }) {
   );
 }
 
-export function getCsrfToken() {
-  const match = document.cookie.match(/(?:^|;\s*)_csrf=([^;]*)/);
-  return match ? decodeURIComponent(match[1]) : '';
-}
+export const getCsrfToken = () => csrfFromCookies(document.cookie);

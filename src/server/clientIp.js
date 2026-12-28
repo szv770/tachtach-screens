@@ -11,10 +11,10 @@ import net from 'net';
 export const TRUST_PROXY_SETTING = 'loopback';
 
 /**
- * In the cloud copy the only thing that can reach the app is our own front door (cloud/worker.mjs), which REPLACES
+ * In the cloud copy the only thing that can reach the app is our own front door (cloud/worker.mjs, cloud/native/src/front.mjs), which REPLACES
  * X-Forwarded-For with the one address Cloudflare saw. Its connection is not loopback, so exactly one hop is trusted.
  */
-export const trustProxyFor = (env = process.env) => (env.TACHTACH_CLOUD_STORE ? 1 : env.TRUST_PROXY ? TRUST_PROXY_SETTING : null);
+export const trustProxyFor = (env = process.env) => (env.TACHTACH_CLOUD_STORE || env.TACHTACH_CLOUD_NATIVE === '1' ? 1 : env.TRUST_PROXY ? TRUST_PROXY_SETTING : null);
 
 /** Canonical form of an address for use in a counter key; IPv6 collapses to its /64. */
 export function normalizeIp(raw) {

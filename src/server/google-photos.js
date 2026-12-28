@@ -9,6 +9,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { fetchGooglePhotosAlbum, extractAlbumId } from '../fetchers/google-photos.js';
 import { broadcast } from './sse.js';
 import { dataPath } from './dataDir.js';
+import { forgetDocument } from './cloudStore.js';
 import { writeFileAtomic, readJSON } from './storage.js';
 import { safeSharp, readHeader, mediaGate } from './imageLimits.js';
 
@@ -273,6 +274,7 @@ export async function deleteAlbumCache(albumUrl) {
   // Delete manifest
   const manifestPath = path.join(GP_DIR, `${albumId}.json`);
   await unlink(manifestPath).catch(() => {});
+  await forgetDocument(`google-photos/${albumId}.json`);
 }
 
 /**

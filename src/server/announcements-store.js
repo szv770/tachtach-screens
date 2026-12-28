@@ -10,7 +10,8 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { mkdir, writeFile } from 'fs/promises';
 import { existsSync } from 'fs';
-import { readJSON, writeJSON, updateJSON, SKIP } from './storage.js';
+import { readJSON, writeJSON, updateJSON, writeFileAtomic, SKIP } from './storage.js';
+import { cloudNative } from './cloudNative.js';
 import { broadcast } from './sse.js';
 import { dataDir } from './dataDir.js';
 import {
@@ -71,6 +72,7 @@ async function backupLegacy(name, data) {
   // Never overwrite an earlier backup: a second migration (e.g. an old admin
   // tab POSTed to the legacy file) gets its own timestamped copy.
   if (existsSync(target)) target = path.join(LEGACY_DIR, `${base}.pre-announcements.${Date.now()}.json`);
+  if (cloudNative()) return writeFileAtomic(target, JSON.stringify(data, null, 2)); // through the store, or the copy is gone after a nap
   await writeFile(target, JSON.stringify(data, null, 2), 'utf-8');
 }
 

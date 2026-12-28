@@ -79,6 +79,7 @@ import { startMivtzahScheduler } from './mivtzah-scheduler.js';
 import { migrateSettingsKeys } from './settings-migrate.js';
 import { ensureBuiltinSlides } from './builtin-slides.js';
 import { isWindowsReservedName } from './platform.js';
+import { cloudNative, hostCookies, cloudLater, explainRefusals, noStreamYet } from './cloudNative.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -123,7 +124,8 @@ export function createApp() {
   initScheduler({ fetchZmanimOnly, fetchAll });
 
   // Start scheduler after a short delay (allow server to be ready)
-  setTimeout(async () => {
+  // (the cloud version starts no timers and fetches nothing here: cloud/native/app/jobs.mjs has the same work as named functions)
+  if (!cloudNative()) setTimeout(async () => {
     try {
       // Fold stray top-level zipCode/chabadLocationId/trackA/trackBTime
       // (written by older admin builds) into settings.location/.scheduler
@@ -296,6 +298,7 @@ export function createApp() {
   if (trustProxy !== null) app.set('trust proxy', trustProxy);
 
   app.disable('x-powered-by');
+  if (cloudNative()) app.use(explainRefusals);
 
   // ── 0b. Security headers ───────────────────────────────────────────
   app.use((_req, res, next) => {
@@ -330,6 +333,7 @@ export function createApp() {
 
   // ── 2. Cookie parsing ────────────────────────────────────────────────
   app.use(cookieParser());
+  if (cloudNative()) app.use(hostCookies);
 
   // ── 3. Setup check (reject requests if setup.js hasn't been run) ───
   app.use(setupCheck);
@@ -360,7 +364,7 @@ export function createApp() {
   app.use(liveRouter); // public /live (type the word) and /live/:word (read-only copy of the screen)
 
   // ── 6b. SSE stream route (before static serving) ────────────────────
-  app.use('/stream', screenRouter);
+  app.use('/stream', cloudNative() ? noStreamYet : screenRouter);
 
   // ── 6c. State endpoint — kiosk (localhost, no login) or a logged-in admin ─
   // csrfProtection is included here NOT to validate (GET is exempt) but so the
@@ -636,6 +640,7 @@ export function createApp() {
   const bigJson = express.json({ limit: '256kb' });
   const parseBigBodies = (req, res, next) => (/^\/api\/announcements(\/|$)/.test(req.baseUrl + req.path) ? bigJson(req, res, next) : next());
   app.use('/api', requireAuth, csrfProtection, apiMutationLimiter, parseBigBodies, enforceRole, aiLimiter, readBudget(), logActivity); // readBudget: per-person limit on the expensive GETs listed in READ_ROUTES
+  if (cloudNative()) app.use(cloudLater);
 
   // ── 9. API routes ────────────────────────────────────────────────────
   // Announcements first: it also answers the legacy /messages, /pinned and

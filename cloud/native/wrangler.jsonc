@@ -1,0 +1,16 @@
+// The school Worker (front door + one Durable Object per school). NOT deployed yet; the tests read the flags and names from here.
+{
+  "name": "tachtach",
+  "main": "out/worker.js",
+  "no_bundle": true,
+  "workers_dev": false,
+  "preview_urls": false,
+  "compatibility_date": "2026-06-01",
+  "compatibility_flags": ["nodejs_compat", "nodejs_compat_do_not_populate_process_env", "disallow_importable_env", "global_fetch_strictly_public"],
+  "assets": { "directory": "out/assets", "binding": "ASSETS", "run_worker_first": true, "html_handling": "none", "not_found_handling": "none" },
+  "durable_objects": { "bindings": [{ "name": "SCHOOL", "class_name": "School" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["School"] }],
+  "services": [{ "binding": "VAULT", "service": "tachtach-vault" }],
+  // host:<web address> -> { "id": "s-..." }. The real id is filled in when the owner allows the first deploy.
+  "kv_namespaces": [{ "binding": "REGISTRY", "id": "FILL-IN-AT-FIRST-DEPLOY" }]
+}

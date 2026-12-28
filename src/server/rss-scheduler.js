@@ -73,6 +73,7 @@ export async function refreshAllRSSFeeds() {
   const results = await Promise.allSettled(feeds.map(f => refreshRSSFeed(f)));
   const succeeded = results.filter(r => r.status === 'fulfilled').length;
   console.log(`[rss-scheduler] Refreshed ${succeeded}/${feeds.length} feeds`);
+  return { succeeded, total: feeds.length };
 }
 
 /**

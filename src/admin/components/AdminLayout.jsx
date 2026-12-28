@@ -12,6 +12,7 @@ import UpdateBanner from './ops/UpdateBanner.jsx';
 import useSystemInfo from '../hooks/useSystemInfo.js';
 import { subtitleFor } from '../../shared/systemInfoUi.js';
 import { lockScroll } from './ui/scrollLock.js';
+import { csrfFromCookies } from '../../shared/csrfCookie.js';
 
 export { navItems };
 
@@ -44,8 +45,7 @@ export function RoleChip({ role, style }) {
 }
 
 export function handleLogout() {
-  const csrfMatch = document.cookie.match(/(^| )_csrf=([^;]+)/);
-  const csrfToken = csrfMatch ? decodeURIComponent(csrfMatch[2]) : '';
+  const csrfToken = csrfFromCookies(document.cookie);
   fetch('/logout', { method: 'POST', headers: { 'X-CSRF-Token': csrfToken } })
     .then(() => { window.location.href = '/login'; })
     .catch(() => { window.location.href = '/login'; });

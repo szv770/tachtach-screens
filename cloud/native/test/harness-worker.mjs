@@ -1,0 +1,54 @@
+/** The real Worker plus a test-only door (/probe) into one school. Built only by test/lib.mjs, never by build.mjs. */
+import { School as RealSchool } from '../src/school.mjs';
+import { handle } from '../src/front.mjs';
+
+export class School extends RealSchool {
+  born = crypto.randomUUID();
+  logs = [];
+  log(level, args) { this.logs.push(`${level} ${args.map((a) => (a instanceof Error ? a.stack : typeof a === 'string' ? a : JSON.stringify(a))).join(' ')}`.slice(0, 600)); if (this.logs.length > 200) this.logs.shift(); super.log(level, args); }
+  fault = {}; // one step of the next save made slow or broken (see probe 'fault')
+  async encrypt(name, bytes) { const ms = this.fault.slowOnce; this.fault.slowOnce = 0; if (ms) await new Promise((r) => setTimeout(r, ms)); return super.encrypt(name, bytes); }
+  writeRows(name, sealed) { if (this.fault.refuse) throw new Error('made-up: the database refused'); super.writeRows(name, sealed); }
+  async onDisk() { if (this.fault.slowDisk) await new Promise((r) => setTimeout(r, this.fault.slowDisk)); return super.onDisk(); }
+  async probe(what, arg) {
+    if (what === 'fault') { this.fault = arg; return null; }
+    if (what === 'twoSaves') { this.fault = { slowOnce: 300 }; await Promise.all([this.putDocument('menu.json', '{"v":"older"}'), this.putDocument('menu.json', '{"v":"newer"}')]); return null; }
+    if (what === 'env') return Object.keys(this.env);
+    if (what === 'born') return { born: this.born, awake: !!this.current() };
+    if (what === 'logs') return this.logs;
+    if (what === 'rows') return this.sql.exec('SELECT name, part, length(data) AS bytes FROM docs ORDER BY name, part').toArray();
+    if (what === 'wrapped') return this.sql.exec("SELECT value FROM meta WHERE name = 'key'").toArray()[0]?.value ?? null;
+    if (what === 'swapRows') { // what a thief with write access to the database could try
+      const [a, b] = arg; const rows = this.sql.exec('SELECT part, data FROM docs WHERE name = ?', a).toArray();
+      this.sql.exec('DELETE FROM docs WHERE name = ?', b);
+      for (const r of rows) this.sql.exec('INSERT INTO docs VALUES(?, ?, ?)', b, r.part, r.data);
+      return null;
+    }
+    if (what === 'takeRow') return this.sql.exec('SELECT data FROM docs WHERE name = ? AND part = 0', arg).toArray()[0]?.data ?? null;
+    if (what === 'putBytes') {
+      this.sql.exec("DELETE FROM docs WHERE name = 'users.json'"); this.sql.exec("INSERT INTO docs VALUES('users.json', 0, ?)", Buffer.from(arg.users, 'base64'));
+      this.sql.exec("INSERT OR REPLACE INTO meta VALUES('key', ?)", Buffer.from(arg.wrapped, 'base64'));
+      return null;
+    }
+    if (what === 'save') { try { await this.putDocument(arg.name, arg.json ?? JSON.stringify('x'.repeat(arg.bytes))); return { ok: true }; } catch (e) { return { ok: false, error: e.message, refused: !!e.refused }; } }
+    const copy = await this.running();
+    if (what === 'timers') return { held: copy.timers.held, open: copy.timers.open.size };
+    if (what === 'app') return copy.app.inspect(arg);
+    if (what === 'refresh') return this.refreshOutside();
+    throw new Error(`unknown probe ${what}`);
+  }
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (url.hostname !== 'probe.test') return handle(request, env);
+    const { school, what, arg, provision } = await request.json();
+    const stub = env.SCHOOL.getByName(school);
+    try {
+      if (provision) { await stub.provision(provision); return Response.json({ ok: true }); }
+      const out = await stub.probe(what, arg);
+      return Response.json(out instanceof ArrayBuffer ? { b64: Buffer.from(out).toString('base64') } : out ?? null);
+    } catch (e) { return Response.json({ threw: String(e?.message ?? e) }); }
+  },
+};

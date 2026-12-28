@@ -19,6 +19,7 @@
     "reset-admin": "node scripts/reset-admin-credentials.js",
     "build-pack": "node scripts/build-data-pack.js --fetch --install",
     "test": "node --test test/*.test.js",
+    "test:cloud": "vite build && npm --prefix cloud/native test",
     "test:hayom-yom": "node scripts/test-hayom-yom.js",
     "test:google-album": "node scripts/test-google-album.js",
     "audit:takeovers": "node scripts/takeover-audit.mjs"
