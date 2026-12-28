@@ -16,13 +16,16 @@ export class School extends RealSchool {
   limits() { return this.jobLimits ?? super.limits(); }
   setAlarm(at) { this.wanted = at; return this.env.ALARMS === 'on' ? super.setAlarm(at - this.skew) : undefined; }
   async alarm(info) { this.rang.push({ at: this.now(), retry: info?.isRetry ?? false }); await super.alarm(info); this.rang.at(-1).ended = this.now(); }
+  mayCut = true;
+  cut() { if (this.mayCut) super.cut(); }
   async oneJob(copy, id, ms) { if (this.dieIn === id) this.ctx.abort('made-up: the process died'); return super.oneJob(copy, id, ms); }
   async probe(what, arg) {
     if (what === 'alarm') {
       const row = this.sql.exec("SELECT value FROM meta WHERE name = 'marks'").toArray()[0]?.value;
       return { at: await this.ctx.storage.getAlarm(), wanted: this.wanted, rang: this.rang, marks: await this.marks(), sealed: row ? Buffer.from(row).toString('latin1') : null, born: this.born };
     }
-    if (what === 'clock') { Object.assign(this, arg); return null; } // skew, jobLimits, dieIn
+    if (what === 'clock') { Object.assign(this, arg); return null; } // skew, jobLimits, dieIn, mayCut
+    if (what === 'skew') return this.skew;
     if (what === 'ringNow') { await this.ctx.storage.setAlarm(Date.now() + (arg ?? 0)); return null; }
     if (what === 'dropAlarm') { await this.ctx.storage.deleteAlarm(); return null; }
     if (what === 'twice') { const both = await Promise.all([this.runDue(), this.runDue()]); return both; }

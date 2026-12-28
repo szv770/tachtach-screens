@@ -105,6 +105,11 @@ export async function viewerPass() {
   return cfg.enabled ? crypto.createHash('sha256').update(tokenFor(cfg)).digest('hex') : null;
 }
 
+/** What an open live line keeps to tell one address from another (IPv6 per /48: one home has thousands of the smaller ones), and nobody can read the address from it. */
+export async function viewerGroup(ip) {
+  return crypto.createHmac('sha256', (await readConfig()).secret).update(`addr:${guessKey(ip)}`).digest('hex').slice(0, 32);
+}
+
 /** Wrap a kiosk-only guard so a live viewer also passes (the request is tagged req.liveViewer). */
 export const orViewer = (guard) => async (req, res, next) => {
   if (await isViewer(req)) { req.liveViewer = true; return next(); }

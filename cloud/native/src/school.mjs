@@ -19,6 +19,7 @@ const MARKS = 'marks'; // a row of `meta`, sealed like a document: when each tim
 const SAFETY_MS = 10 * 60_000; // the alarm set before any work, so a crash half way never leaves a school without one
 const GAP_MS = 60_000; // the shortest time between two alarms of a school that is not being edited
 const START_RETRY = [5, 10, 20, 40, 60]; // minutes, when a school can not start
+const CUT_MS = 10 * 60_000; // all connections of a school are cut at most this often
 /** How long one job, and all jobs of one alarm together, may wait for other sites: a dead site must not keep a school awake. */
 export const LIMITS = { job: 30_000, alarm: 90_000 };
 /** Saving one of these changes nothing on a screen, so nobody is told. Anything else, also a document that is new one day, is news. */
@@ -39,7 +40,7 @@ const freePort = () => { nextPort = nextPort >= 60_000 ? 10_000 : nextPort + 1; 
 const plain = (status, message) => new Response(message, { status, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
 
 export class School extends DurableObject {
-  #key = null; #copy = null; #starting = null; #writes = Promise.resolve(); #sizes = new Map(); #busy = 0; #zoneChanged = false; #marks = null; #planAgain = false; #planned = {}; #working = null; #lines;
+  #key = null; #copy = null; #starting = null; #writes = Promise.resolve(); #sizes = new Map(); #busy = 0; #zoneChanged = false; #marks = null; #planAgain = false; #planned = {}; #working = null; #lines; #saves = 0; #cutting = false;
 
   constructor(ctx, env) {
     super(ctx, env);
@@ -47,8 +48,8 @@ export class School extends DurableObject {
     this.sql.exec('CREATE TABLE IF NOT EXISTS docs(name TEXT, part INTEGER, data BLOB, PRIMARY KEY(name, part)) WITHOUT ROWID');
     this.sql.exec('CREATE TABLE IF NOT EXISTS meta(name TEXT PRIMARY KEY, value BLOB) WITHOUT ROWID');
     this.#lines = new Lines(ctx, {
-      stillGood: async (grants) => (await this.#running()).line.stillGood(grants),
-      busy: () => this.#busy > 0, now: () => this.now(), log: (e) => this.log('error', ['[line]', e]),
+      stillGood: async (grants) => (this.#copy ?? await this.#running()).line.stillGood(grants), // the copy that is there: asking for a new one here would close this one in the middle of its last saves
+      busy: () => this.#busy > 0, cut: () => this.cut(), now: () => this.now(), log: (e) => this.log('error', ['[line]', e]),
       seen: { read: () => Number(this.#meta('tv-seen')) || null, write: (ms) => this.#setMeta('tv-seen', String(ms)) },
     });
   }
@@ -73,6 +74,7 @@ export class School extends DurableObject {
 
   /** Resolves only when the document is encrypted and on disk. One at a time, so an older save can never land on a newer one. */
   putDocument(name, json) {
+    this.#saves++;
     const run = this.#writes.then(() => this.#put(name, json));
     this.#writes = run.catch(() => {});
     return run;
@@ -160,10 +162,29 @@ export class School extends DurableObject {
     return copy;
   }
   async #running() {
-    if (this.#copy && this.#zoneChanged && !this.#busy && !this.#starting) { await this.#writes; this.#copy = null; } // the school moved to another time zone: Date is fixed per copy
-    if (this.#copy) return this.#copy;
-    this.#starting ||= this.#start().finally(() => { this.#starting = null; });
+    if (this.#starting) return this.#starting;
+    const moved = this.#zoneChanged && !this.#busy; // to another time zone: Date is fixed per copy
+    if (this.#copy && !moved) return this.#copy;
+    this.#starting = (async () => { if (this.#copy) { await this.#settled(); this.#copy = null; } return this.#start(); })().finally(() => { this.#starting = null; });
     return this.#starting;
+  }
+  /** The history row and the undo of a change are saved after its answer: wait until a quarter of a second brought no new save, three seconds at most. */
+  async #settled() {
+    for (let i = 0, was = -1; i < 12 && was !== this.#saves; i++) { was = this.#saves; await new Promise((r) => { setTimeout(r, 250); }); await this.#writes; }
+  }
+  /**
+   * Ends every connection of this school, also those that ignore a close: nothing smaller ends one (tested 2026-12-28). This object starts
+   * anew, nothing saved is lost, the alarm stays, and good pages are back within seconds. Never in the middle of a request or a job.
+   */
+  cut() {
+    if (this.#cutting || Math.abs(this.now() - Number(this.#meta('cut') ?? 0)) < CUT_MS) return;
+    this.#cutting = true;
+    this.ctx.waitUntil((async () => {
+      await this.#settled();
+      const quiet = () => !this.#busy && !this.#starting;
+      if (quiet()) { this.#setMeta('cut', String(this.now())); await this.ctx.storage.sync(); if (quiet()) this.ctx.abort('connections that ignore a close'); }
+      this.#cutting = false; // not now: the next message, or the next try, asks again
+    })());
   }
   #large() { return [...this.#sizes].filter(([, bytes]) => bytes > WARN_BYTES).map(([name, bytes]) => ({ name, bytes, limitBytes: LIMIT_BYTES })); }
   /** Only the "[part]" label of a log line leaves the school: the rest can hold names. */
@@ -237,15 +258,23 @@ export class School extends DurableObject {
       for (const { id, key, fails } of due) {
         const ms = Math.min(limits.job, end - Date.now());
         if (ms < limits.job / 10) break; // the rest stays due
-        await this.#edge(copy); // a slow website may not hold up a countdown
+        await this.#edge(copy);
         const now = this.now();
         // Counted as failed until it is done: a job that takes the whole school down is then not the first one tried again.
         await this.#mark(id, { ...this.#marks[id], tried: now, triedKey: key, fails: fails + 1 });
-        done[id] = await this.oneJob(copy, id, ms);
+        done[id] = await this.#meanwhile(copy, this.oneJob(copy, id, ms));
         if (done[id]) await this.#mark(id, { ok: now, key });
       }
     } finally { this.#busy--; }
     return done;
+  }
+  /** Waits for a job, and tells the screens about a moment that comes meanwhile: a slow website may not hold up a countdown. */
+  async #meanwhile(copy, job) {
+    let timer;
+    const ring = async () => { const edge = Number(this.#meta('edge')) || Infinity; return new Promise((r) => { timer = setTimeout(r, Math.min(5000, Math.max(5, edge - this.now())), 'ring'); }); };
+    while (await Promise.race([job, ring()]) === 'ring') await this.#edge(copy);
+    clearTimeout(timer);
+    return job;
   }
   async oneJob(copy, id, ms) {
     let timer;
@@ -308,6 +337,7 @@ export class School extends DurableObject {
     const allowed = await copy.handle(new Request(new URL('/stream', request.url), { headers: ask }));
     const got = copy.line.take(ticket);
     if (allowed.status !== 204 || !got) return no(allowed.status === 429 ? 429 : 404);
+    if (this.#lines.full(got.grant)) return no(429);
     const { 0: client, 1: server } = new WebSocketPair();
     if (!this.#lines.count()) this.#planAgain = true; // the first page: from now on the alarm also rings for countdowns and freezes
     this.#lines.accept(server, got);

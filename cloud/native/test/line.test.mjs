@@ -175,12 +175,12 @@ test('a line that says anything but "ping" is closed, big or small, and that doe
   assert.equal(good.closed, null); assert.equal((await s.probe('born')).awake, false);
 });
 
-test('limits: 4 viewers at one address, 12 lines of one person; the oldest makes room and is told so', async () => {
+test('limits: 20 viewers at one address, 12 lines of one person; the oldest makes room and is told so', async () => {
   const s = await school(); const v = await s.viewer('198.51.100.9'); const far = await s.line(await s.viewer('198.51.100.10')); await s.settled();
   const lines = []; for (let i = 0; i < MOST.viewer.group + 1; i++) { lines.push(await s.line(v)); await tick(3); }
-  assert.equal(await lines[0].wait('close'), 4008); assert.deepEqual(lines.slice(1).map((l) => l.closed), [null, null, null, null]); assert.equal(far.closed, null);
+  assert.equal(await lines[0].wait('close'), 4008); assert.ok(lines.slice(1).every((l) => l.closed === null)); assert.equal(far.closed, null);
   await s.nap(); const next = await s.line(v); assert.equal(await lines[1].wait('close'), 4008, 'counted across a nap'); assert.equal(next.closed, null);
-  assert.equal((await s.admin.get('/api/system/live')).body.viewers, 5);
+  assert.equal((await s.admin.get('/api/system/live')).body.viewers, MOST.viewer.group + 1);
   const mine = []; for (let i = 0; i < MOST.page.group + 1; i++) mine.push(await s.line(s.admin));
   assert.equal(await mine[0].wait('close'), 4008); assert.equal(mine.filter((l) => l.closed === null).length, MOST.page.group);
   assert.equal(next.closed, null, 'admins do not push viewers out');

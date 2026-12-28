@@ -4,8 +4,8 @@
  * same gate the SSE stream has on the Pi (app.js: /stream behind stateGate and viewerStreamLimiter).
  */
 import users from './users.js';
-import { viewerPass } from './live.js';
-import { normalizeIp } from './clientIp.js';
+import { viewerPass, viewerGroup } from './live.js';
+import { broadcast, getKioskClientCount } from './sse.js';
 import { getScreenState, followPayload } from './screenState.js';
 
 /**
@@ -33,8 +33,10 @@ async function answer(req, res) {
     const s = req.tv ? null : await users.getSession(req.cookies?.tachtach_session);
     const grant = req.tv ? { kind: 'tv', tv: req.tv, group: `tv:${req.tv}` }
       : s ? { kind: 'page', session: s.sessionHash, group: `person:${s.user.id}` }
-        : req.liveViewer ? { kind: 'viewer', pass: await viewerPass(), group: `addr:${normalizeIp(req.ip)}` } : null;
-    if (grant) asked.set(ticket, { grant, first: grant.kind !== 'tv' && getScreenState().reportedAt ? [{ type: 'screen-slide', data: followPayload() }] : [] });
+        : req.liveViewer ? { kind: 'viewer', pass: await viewerPass(), group: await viewerGroup(req.ip) } : null;
+    const known = getScreenState().reportedAt;
+    if (grant && grant.kind !== 'tv' && !known && getKioskClientCount()) broadcast('screen-command', { action: 'report' }); // where the TV is was forgotten in a nap: it says so at its next slide
+    if (grant) asked.set(ticket, { grant, first: grant.kind !== 'tv' && known ? [{ type: 'screen-slide', data: followPayload() }] : [] });
   }
   res.status(204).end();
 }

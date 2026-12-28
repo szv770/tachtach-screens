@@ -9,6 +9,8 @@ export const ALIVE_EVERY_MS = 20_000;
 export const NO_ALIVE_MS = 90_000;      // no note for this long = the page is not running
 export const FRAME_STALL_MS = 45_000;   // last painted frame older than this = the page is not painting
 export const CONNECT_GRACE_MS = 3 * 60_000; // a screen that just (re)connected gets this long to send its first note
+/** Cloud version: the page sends its note every five minutes, and a nap forgets the last one. So no note proves nothing, and one is old only after two missed ones. */
+export const CLOUD_LIMITS = { noAliveMs: 11 * 60_000, graceMs: Infinity };
 export const CLOCK_SKEW_WARN_MS = 2 * 60_000;
 
 const num = (v, min, max) => (Number.isFinite(Number(v)) && Number(v) >= min && Number(v) <= max ? Math.round(Number(v)) : null);
@@ -32,14 +34,14 @@ export function sanitizeAlive(body) {
  * @param {{ connected: boolean, connectedSince: number|null, aliveAt: number|null, frameAgeMs: number|null, visible: boolean, now: number }} f
  * @returns {{ status: 'ok'|'frozen'|'unknown', reason: ''|'no-signal'|'not-painting', sinceMs: number|null }}
  */
-export function judgeAlive(f) {
+export function judgeAlive(f, { noAliveMs = NO_ALIVE_MS, graceMs = CONNECT_GRACE_MS } = {}) {
   const { connected, connectedSince, aliveAt, frameAgeMs, visible = true, now } = f;
   if (!connected) return { status: 'unknown', reason: '', sinceMs: null };
-  const fresh = aliveAt != null && now - aliveAt <= NO_ALIVE_MS;
+  const fresh = aliveAt != null && now - aliveAt <= noAliveMs;
   if (!fresh) {
     // never heard from this page: give a freshly connected one time to start
     const waitedFrom = aliveAt != null ? aliveAt : connectedSince;
-    if (waitedFrom == null || now - waitedFrom <= (aliveAt != null ? NO_ALIVE_MS : CONNECT_GRACE_MS)) return { status: 'unknown', reason: '', sinceMs: null };
+    if (waitedFrom == null || now - waitedFrom <= (aliveAt != null ? noAliveMs : graceMs)) return { status: 'unknown', reason: '', sinceMs: null };
     return { status: 'frozen', reason: 'no-signal', sinceMs: now - waitedFrom };
   }
   if (visible && frameAgeMs != null && frameAgeMs > FRAME_STALL_MS) return { status: 'frozen', reason: 'not-painting', sinceMs: frameAgeMs };

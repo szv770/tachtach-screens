@@ -33,22 +33,23 @@ const onRead = cloudNative();
 let listed = [];
 /** The next moment after `ms` at which a countdown begins or ends. */
 export const countdownEdge = (ms) => Math.min(Infinity, ...listed.flatMap((a) => [a.from, a.to]).filter((t) => t > ms));
-/** Say what began (and still runs) or ended after `since`, up to and including `now`. */
+/** Say what ended after `since`, up to and including `now`, and then what a screen shows from now on: the screen keeps one countdown, and an end or a later start must not take away the one that comes first. */
 export function tellCountdownEdges(since, now) {
   const inside = (t) => t > since && t <= now;
   for (const { data, to } of listed) if (inside(to)) broadcast('countdown-end', { id: data.id, name: data.name, nameHe: data.nameHe, time: data.time });
-  for (const { data, from, to } of listed) if (inside(from) && to > now) broadcast('countdown-start', { ...data, secondsRemaining: Math.round((to - now) / 1000) });
+  const first = listed.some((a) => inside(a.from) || inside(a.to)) && getActiveCountdown(now);
+  if (first) broadcast('countdown-start', first);
 }
 
 /**
  * The running countdown whose event is soonest, or null.
  * @returns {object|null}
  */
-export function getActiveCountdown() {
+export function getActiveCountdown(now = Date.now()) {
   let best = null;
-  const running = onRead ? listed.filter((a) => a.from <= Date.now()).map((a) => a.data) : activeAlerts.values();
+  const running = onRead ? listed.filter((a) => a.from <= now).map((a) => a.data) : activeAlerts.values();
   for (const a of running) {
-    const secondsRemaining = Math.round((new Date(a.targetTime).getTime() - Date.now()) / 1000);
+    const secondsRemaining = Math.round((new Date(a.targetTime).getTime() - now) / 1000);
     if (secondsRemaining <= 0) continue;
     if (!best || a.targetTime < best.targetTime) best = { ...a, secondsRemaining };
   }
