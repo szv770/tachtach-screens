@@ -25,6 +25,15 @@ export async function inspect({ what, ...a }) {
     const text = reach.map((o) => { try { return Object.getOwnPropertyNames(o ?? {}).map((k) => { try { const v = o[k]; return `${k}=${typeof v === 'object' ? JSON.stringify(v) : String(v).slice(0, 200)}`; } catch { return k; } }).join('\n'); } catch { return ''; } }).join('\n');
     return { tries, env: process.env, globalEnv: Object.keys(globalThis.process?.env ?? {}), hasMarker: (a.markers || []).filter((m) => text.includes(m)) };
   }
+  if (what === 'breakOut') { // every way a package inside the app could try to reach the real Worker
+    const say = (f) => { try { return f(); } catch (e) { return `refused: ${e.message}`.slice(0, 120); } };
+    const names = { self: typeof self, same: self === globalThis, viaSelf: typeof self.process?.getBuiltinModule, caches: typeof caches, viaGlobal: typeof globalThis.caches, sockets: typeof WebSocketPair, listen: typeof addEventListener, looseThis: say(() => typeof (function f() { return this; }()) ) };
+    const load = say(() => process.getBuiltinModule('module')); const real = say(() => { const n = ['mod', 'ule'].join(''); return typeof require(n); });
+    return { names, load, real, evalWorks: say(() => new Function('return 1')()), folders: say(() => fs.readdirSync('/tmp').filter((d) => !process.env.TACHTACH_DATA_DIR.includes(d))) };
+  }
+  if (what === 'pollute') { let threw = false; try { Object.prototype.pollutedBy = a.by; } catch { threw = true; } try { Array.prototype.pollutedBy = a.by; } catch { /* the same */ } return threw; }
+  if (what === 'polluted') return { object: ({}).pollutedBy ?? null, array: [].pollutedBy ?? null };
+  if (what === 'chain') { let n = 0; await new Promise((done) => { const again = async () => { n++; await null; setTimeout(again, 1); }; again(); setTimeout(done, 300); }); return n; }
   if (what === 'read') return storage.readJSON(a.name);
   if (what === 'file') return fs.readFileSync(`${process.env.TACHTACH_DATA_DIR}/${a.name}`, 'utf8');
   if (what === 'write') { try { await storage.writeJSON(a.name, a.bytes ? { filler: 'x'.repeat(a.bytes) } : a.value); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; } }

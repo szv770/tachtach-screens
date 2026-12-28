@@ -245,6 +245,9 @@ export function csrfProtection(req, res, next) {
     return crypto.timingSafeEqual(expectedBuf, hmacBuf);
   }
 
+  // A browser that used the cloud version at this address still holds its cookie, and the page would send that one: remove it.
+  if (req.cookies?.['__Host-_csrf']) res.clearCookie('__Host-_csrf', { path: '/', secure: true, sameSite: 'strict' });
+
   // Ensure _csrf cookie exists (or refresh if session changed)
   if (!req.cookies?._csrf || !isValidCsrfToken(req.cookies._csrf)) {
     const csrfToken = generateCsrfToken();

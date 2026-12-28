@@ -35,6 +35,26 @@ test('messages written at the same moment stay in their own school, awake and af
   assert.equal(new Set(folders).size, names.length, 'each has its own folder');
 });
 
+test('code inside the app can not reach the Worker, its bindings or another school', async () => {
+  const r = await at.ny.app({ what: 'breakOut' });
+  assert.deepEqual(r.names, { self: 'object', same: true, viaSelf: 'undefined', caches: 'undefined', viaGlobal: 'undefined', sockets: 'undefined', listen: 'undefined', looseThis: 'undefined' });
+  for (const k of ['load', 'real', 'evalWorks']) assert.match(String(r[k]), /^refused/, k);
+  assert.deepEqual(r.folders, [], 'the folders of the other awake schools are not visible');
+  assert.equal(await at.ny.app({ what: 'pollute', by: 'ny' }), true, 'adding to Object.prototype is an error');
+  await each(async (n, s) => assert.deepEqual(await s.app({ what: 'polluted' }), { object: null, array: null }, n));
+});
+
+test('the engine itself hands the bindings to nobody who imports them', async () => {
+  // The same flags as the real Worker; this one tries the import that code in a package would need.
+  const { Miniflare, convertV4MiniflareOptions } = await import('miniflare');
+  const { compatibility_date, compatibility_flags } = JSON.parse((await import('node:fs')).readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8').replace(/^\s*\/\/.*$/gm, ''));
+  const script = "import * as w from 'cloudflare:workers'; export default { fetch: (_r, env) => Response.json({ given: Object.keys(env), imported: Object.keys(w.env ?? {}), exports: Object.keys(w.exports ?? {}) }) };";
+  const ask = async (flags) => { const mf = new Miniflare(convertV4MiniflareOptions({ telemetry: { enabled: false }, cf: false, modules: true, script, compatibilityDate: compatibility_date, compatibilityFlags: flags, bindings: { MARKER: 'x' } })); try { return await (await mf.dispatchFetch('http://x/')).json(); } finally { await mf.dispose(); } };
+  assert.deepEqual((await ask(compatibility_flags)).imported, []);
+  assert.deepEqual((await ask(compatibility_flags)).given, ['MARKER']);
+  assert.deepEqual((await ask(compatibility_flags.filter((f) => f !== 'disallow_importable_env'))).imported, ['MARKER'], 'it is this flag that does it');
+});
+
 test('each school lives in its own time zone while all are awake', async () => {
   const now = '2027-01-15T20:30:00Z';
   const want = { ny: 15, la: 12, jm: 22, sy: 7, ln: 20, in: 2 };

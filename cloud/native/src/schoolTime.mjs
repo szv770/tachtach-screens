@@ -11,7 +11,7 @@ export function zoneOr(tz, fallback = DEFAULT_ZONE) {
 
 const ISO_LOCAL = /^\s*(?:\d{4}|[+-]\d{6})-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:[.,]\d+)?)?\s*$/;
 const ISO_DAY = /^\s*(?:\d{4}|[+-]\d{6})(?:-\d\d(?:-\d\d)?)?\s*$/;
-const HAS_ZONE = /(?:Z|UTC|GMT|[+-]\d{2}:?\d{2}|\b[ECMP][SD]T)\s*(?:\(.*\))?\s*$/i;
+const HAS_ZONE = /(?:Z|UTC?|GMT|\d:\d\d.*[+-]\d{2}:?\d{2}|\b[ECMP][SD]T)\s*(?:\(.*\))?\s*$/i; // an offset only counts after a time: '01-15-2026' ends in a year
 const QUARTER = 15 * 60 * 1000; // offsets only change on quarter hours
 
 export function makeSchoolDate(tz, D = Date) {

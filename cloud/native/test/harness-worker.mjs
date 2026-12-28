@@ -6,7 +6,14 @@ export class School extends RealSchool {
   born = crypto.randomUUID();
   logs = [];
   log(level, args) { this.logs.push(`${level} ${args.map((a) => (a instanceof Error ? a.stack : typeof a === 'string' ? a : JSON.stringify(a))).join(' ')}`.slice(0, 600)); if (this.logs.length > 200) this.logs.shift(); super.log(level, args); }
+  fault = {}; // one step of the next save made slow or broken (see probe 'fault')
+  async encrypt(name, bytes) { const ms = this.fault.slowOnce; this.fault.slowOnce = 0; if (ms) await new Promise((r) => setTimeout(r, ms)); return super.encrypt(name, bytes); }
+  writeRows(name, sealed) { if (this.fault.refuse) throw new Error('made-up: the database refused'); super.writeRows(name, sealed); }
+  async onDisk() { if (this.fault.slowDisk) await new Promise((r) => setTimeout(r, this.fault.slowDisk)); return super.onDisk(); }
   async probe(what, arg) {
+    if (what === 'fault') { this.fault = arg; return null; }
+    if (what === 'twoSaves') { this.fault = { slowOnce: 300 }; await Promise.all([this.putDocument('menu.json', '{"v":"older"}'), this.putDocument('menu.json', '{"v":"newer"}')]); return null; }
+    if (what === 'env') return Object.keys(this.env);
     if (what === 'born') return { born: this.born, awake: !!this.current() };
     if (what === 'logs') return this.logs;
     if (what === 'rows') return this.sql.exec('SELECT name, part, length(data) AS bytes FROM docs ORDER BY name, part').toArray();

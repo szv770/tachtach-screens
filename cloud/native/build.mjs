@@ -67,7 +67,9 @@ const appPlugin = (seen) => ({
   },
 });
 
-const PARAMS = ['Date', 'Intl', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'process', 'console', 'require', 'globalThis', '__host', '__fileUrl'];
+/** Things of the real Worker the app has no business with: inside it these names are undefined. `self` is its own global object. */
+export const HIDDEN = ['caches', 'WebSocketPair', 'addEventListener', 'removeEventListener', 'dispatchEvent', 'Cloudflare', 'scheduler', 'WebAssembly'];
+const PARAMS = ['Date', 'Intl', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'process', 'console', 'require', 'globalThis', 'self', 'window', ...HIDDEN, '__host', '__fileUrl'];
 
 async function buildApp(entry) {
   const seen = new Set();
@@ -108,7 +110,7 @@ export async function buildAll({ test = false } = {}) {
   const app = await buildApp(at('app/entry.mjs'));
   fs.writeFileSync(path.join(OUT, 'app.mjs'), app.code);
   const version = createHash('sha256').update(app.code).digest('hex').slice(0, 16);
-  const constants = { VERSION: version, NODE_MODULES: app.used, SHELLS: shells, FILES: files.map((f) => `/${f}`) };
+  const constants = { VERSION: version, NODE_MODULES: app.used, SHELLS: shells, FILES: files.map((f) => `/${f}`), HIDDEN };
   fs.writeFileSync(path.join(OUT, 'meta.mjs'), Object.entries(constants).map(([k, v]) => `export const ${k} = ${JSON.stringify(v)};\n`).join(''));
 
   await bundleWorker(at('src/worker.mjs'), path.join(OUT, 'worker.js'));

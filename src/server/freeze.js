@@ -14,6 +14,7 @@ import {
   untilFor, MODES, STYLES, DURATIONS, defaultConfig, resolveTz,
 } from '../shared/freeze.js';
 import { zmanMinutes } from '../shared/dayNight.js';
+import { cloudNative } from './cloudNative.js';
 
 const FILE = 'freeze.json';
 const MAX_TICK = 15000;
@@ -31,7 +32,7 @@ export function createFreezeController({
   read = () => readJSON(FILE), write = (d) => writeJSON(FILE, d), now = () => Date.now(),
   // sse.js is loaded on first use (its heartbeat timer would keep a unit-test process alive)
   broadcast = async (type, data) => (await import('./sse.js')).broadcastToAll(type, data), context = defaultContext,
-  setTimer = setTimeout, clearTimer = clearTimeout,
+  setTimer = setTimeout, clearTimer = clearTimeout, onRead = cloudNative(), // cloud: no timer (it would keep the school awake); every read works it out again
 } = {}) {
   let config = defaultConfig();
   let ctx = { tz: undefined, netzMinutes: null };
@@ -72,7 +73,7 @@ export function createFreezeController({
 
   function arm() {
     clearTimer(timer);
-    if (stopped) return;
+    if (stopped || onRead) return;
     let delay = MAX_TICK;
     const until = view.active?.until;
     if (until != null) delay = Math.min(delay, Math.max(250, until - now() + 50));
@@ -88,10 +89,13 @@ export function createFreezeController({
     return view;
   }
 
+  const current = () => { if (onRead) { config = expireManual(config, now()); view = kioskView(config, now(), ctx.tz); } return view; };
+
   function stop() { stopped = true; clearTimer(timer); }
 
   /** What the admin sees (GET /api/freeze). */
   function snapshot() {
+    current();
     return {
       ...view,
       manual: config.manual,
@@ -148,7 +152,7 @@ export function createFreezeController({
     return snapshot();
   }
 
-  return { init, stop, evaluate, snapshot, set, resume, saveSchedule, getKioskView: () => view, _config: () => config };
+  return { init, stop, evaluate, snapshot, set, resume, saveSchedule, getKioskView: current, _config: () => config };
 }
 
 export const freeze = createFreezeController();

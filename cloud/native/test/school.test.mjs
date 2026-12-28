@@ -66,6 +66,22 @@ test('saves at the same moment all arrive', async () => {
   for (let i = 0; i < 12; i++) assert.ok(text.includes(`"Together ${i}"`), `message ${i}`);
 });
 
+test('a save is on disk before the answer, a refused one is an error, and an older one never wins', async () => {
+  const b = school.browser(); await b.login();
+  await school.probe('fault', { slowDisk: 700 });
+  const t = Date.now(); assert.equal((await b.post('/api/announcements', notice('Slow disk'))).status, 201);
+  assert.ok(Date.now() - t >= 690, 'the answer waited for the disk');
+  await school.probe('fault', { refuse: true });
+  assert.equal((await b.post('/api/announcements', notice('Never kept'))).status, 500);
+  await school.probe('fault', {});
+  assert.ok(!(await b.get('/api/announcements')).text.includes('Never kept'), 'not in memory either');
+  await school.probe('twoSaves');
+  await school.nap();
+  assert.deepEqual(await school.app({ what: 'read', name: 'menu.json' }), { v: 'newer' });
+  const { text } = await b.get('/api/announcements');
+  assert.ok(text.includes('Slow disk') && !text.includes('Never kept'));
+});
+
 test('too big: 9 MB is refused with a clear message and the old one stays', async () => {
   await school.app({ what: 'write', name: 'menu.json', value: { made: 'up' } });
   const r = await school.app({ what: 'write', name: 'menu.json', bytes: 9_000_000 });
@@ -157,4 +173,25 @@ test('a school that is not set up, and setting one up twice', async () => {
   assert.equal(r.status, 503);
   const twice = await cloud.post({ school: school.id, provision: await madeUpSchool() });
   assert.match(twice.threw, /already exists/);
+});
+
+test('a set-up that fails half way leaves nothing and can be tried again', async () => {
+  const { browser, madeUpSchool } = await import('./lib.mjs');
+  const id = 's-retry000000'; await (await cloud.registry()).put('host:retry.test', JSON.stringify({ id }));
+  const docs = await madeUpSchool();
+  const big = await cloud.post({ school: id, provision: { ...docs, 'zz.json': 'x'.repeat(8_100_000) } });
+  assert.match(big.threw, /too big to save/);
+  assert.deepEqual(await cloud.probe(id, 'rows'), []);
+  const b = browser(cloud.mf, 'retry.test');
+  assert.equal((await b.get('/login')).status, 503);
+  assert.deepEqual(await cloud.post({ school: id, provision: docs }), { ok: true });
+  assert.equal((await b.login()).body.status, 'authenticated');
+});
+
+test('one damaged list does not take the school offline', async () => {
+  const s = await cloud.addSchool({ host: 'odd.test', docs: { 'schedule.json': 'not an object' } });
+  const b = s.browser();
+  assert.equal((await b.login()).body.status, 'authenticated');
+  assert.equal((await b.post('/api/announcements', notice('Still works'))).status, 201);
+  assert.ok((await s.probe('logs')).some((l) => l.includes('[setup]')), 'and it is in the log');
 });

@@ -17,7 +17,7 @@ const FACTS = `(Date) => {
   for (let y = 2025; y < 2030; y++) for (const m of [2, 3, 8, 9, 10]) for (let d = 1; d <= 31; d++) for (const h of [0, 1, 2, 3]) for (const mi of [0, 30]) {
     out.push(facts(new Date(y, m, d, h, mi))); out.push(facts(new Date(y + '-' + z(m + 1) + '-' + z(Math.min(d, 28)) + 'T' + z(h) + ':' + z(mi) + ':00')));
   }
-  for (const x of ['2026-12-28', '2026-12-28T10:00:00Z', '2026-12-28T10:00:00-05:00', 'December 28, 2026', 'Dec 28, 2026 7:15 PM', '12/28/2026', 'Mon, 28 Dec 2026 10:00:00 GMT', '2026-07-04T09:00']) out.push(x + ' ' + facts(new Date(x)));
+  for (const x of ['2026-12-28', '2026-12-28T10:00:00Z', '2026-12-28T10:00:00-05:00', 'December 28, 2026', 'Dec 28, 2026 7:15 PM', '12/28/2026', 'Mon, 28 Dec 2026 10:00:00 GMT', '2026-07-04T09:00', '01-15-2026', '1-5-2026', '15-Jan-2026', '15 Jan 2026 10:00 UT', '15 Jan 2026 10:00 -0800', 'Jan 15 2026 10:00 EST']) out.push(x + ' ' + facts(new Date(x)));
   out.push(typeof Date(), String(new Date(NaN).getHours()), new Date('nonsense').toString(), String(new Date() instanceof Date));
   return out;
 }`;

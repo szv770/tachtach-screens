@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cloudNative, newInternalTicket, takeInternalTicket, notInCloudYet } from '../src/server/cloudNative.js';
 import { storeIsTheOnlyCopy, largeDocuments, storeDocument, forgetDocument } from '../src/server/cloudStore.js';
-import { isLocalRequest } from '../src/server/middleware.js';
+import { isLocalRequest, csrfProtection } from '../src/server/middleware.js';
 import { trustProxyFor } from '../src/server/clientIp.js';
 import { csrfFromCookies } from '../src/shared/csrfCookie.js';
 
@@ -45,4 +45,10 @@ test('the anti-forgery cookie: the locked name wins, the Pi name still works', (
   assert.equal(csrfFromCookies('x_csrf=no'), '');
   assert.equal(csrfFromCookies(undefined), '');
   assert.match(notInCloudYet('This'), /not available in the cloud version yet/);
+});
+
+test('going back to the Pi at the same address: the cloud cookie is removed, and only then', () => {
+  const run = (cookies) => { const cleared = []; const res = { cookie() {}, clearCookie: (n, o) => cleared.push([n, o.path, o.secure]) }; csrfProtection({ method: 'GET', cookies: { tachtach_session: 's', ...cookies }, headers: {} }, res, () => {}); return cleared; };
+  assert.deepEqual(run({ '__Host-_csrf': 'old' }), [['__Host-_csrf', '/', true]]);
+  assert.deepEqual(run({}), []);
 });

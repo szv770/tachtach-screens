@@ -1,6 +1,8 @@
 /**
  * One running copy of the app: a fresh one per school and per wake. Everything it could use to see another school, the machine
- * or our secrets is handed to it here (own Date, process, timers, folder); the bundle (../build.mjs) has no other way out.
+ * or our secrets is handed to it here (own Date, process, timers, folder). Three walls, outermost first: the engine does not let any
+ * code import the Worker's bindings (wrangler.jsonc: disallow_importable_env; only school.mjs is given them), the bundle can not name
+ * the real global object (../build.mjs), and the built-in prototypes all schools share take no new properties (below).
  */
 import { handleAsNodeRequest } from 'cloudflare:node';
 import { createRequire } from 'node:module';
@@ -8,10 +10,17 @@ import nodeProcess from 'node:process';
 import fs from 'node:fs';
 import { makeSchoolDate, makeSchoolIntl } from './schoolTime.mjs';
 import { makeApp } from '../out/app.mjs';
-import { NODE_MODULES, SHELLS } from '../out/meta.mjs';
+import { HIDDEN, NODE_MODULES, SHELLS } from '../out/meta.mjs';
+import { AsyncLocalStorage } from 'node:async_hooks';
 
 const LONG = 60_000; // nothing may be planned further ahead than this: a sleeping school has no timers (step 2: one alarm)
 const DURING_START = 500;
+const CHAIN = 5; // a timer that keeps setting the next one is a repeating timer: the fifth in a row is not started
+const depth = new AsyncLocalStorage();
+
+// All schools in one process share these. Nothing may be added to them, so a mistake (or a polluted object) in one school can not show up in another.
+for (const C of [Object, Array, Function, String, Number, Boolean, Symbol, Promise, RegExp, Error, Map, Set, WeakMap, WeakSet, Uint8Array, ArrayBuffer, Date, Request, Response, Headers, URL]) { Object.preventExtensions(C.prototype); }
+delete nodeProcess.getBuiltinModule;
 
 function makeTimers() {
   const state = { held: 0, open: new Set(), starting: true, closed: false };
@@ -24,9 +33,10 @@ function makeTimers() {
       setInterval: held,
       clearInterval: clear,
       setTimeout: (fn, ms = 0, ...args) => {
-        if (state.closed || ms > LONG || (state.starting && ms >= DURING_START)) return held();
+        const link = depth.getStore() ?? 0;
+        if (state.closed || ms > LONG || (state.starting && ms >= DURING_START) || link >= CHAIN) return held();
         const h = handle(undefined);
-        h.id = setTimeout(() => { state.open.delete(h); fn(...args); }, ms);
+        h.id = setTimeout(() => { state.open.delete(h); depth.run(link + 1, fn, ...args); }, ms);
         state.open.add(h);
         return h;
       },
@@ -64,8 +74,8 @@ function makeRequire(process) {
 
 /** What the app takes for the global object: its own things first, writes stay in this copy (some packages replace global.Request). */
 const makeGlobal = (own) => new Proxy(own, {
-  get: (t, k) => { if (Object.hasOwn(t, k)) return t[k]; const v = globalThis[k]; return v === globalThis ? undefined : v; },
-  has: (t, k) => Object.hasOwn(t, k) || k in globalThis,
+  get: (t, k) => { if (Object.hasOwn(t, k)) return t[k]; if (HIDDEN.includes(k)) return undefined; const v = globalThis[k]; return v === globalThis ? undefined : v; },
+  has: (t, k) => Object.hasOwn(t, k) || (!HIDDEN.includes(k) && k in globalThis),
 });
 
 /**
@@ -97,8 +107,9 @@ export async function startCopy({ dir, port, timezone, docs, previewKey, store, 
     ...timers.api, process, Date: makeSchoolDate(timezone), Intl: makeSchoolIntl(timezone),
     console: { log: say('log'), info: say('log'), debug: say('log'), warn: say('warn'), error: say('error'), trace: say('error') },
   };
+  const global = makeGlobal({ ...own });
   const app = makeApp({
-    ...own, globalThis: makeGlobal({ ...own }), require: makeRequire(process), __host: host, __fileUrl: (file) => `file://${root}/${file}`,
+    ...own, globalThis: global, self: global, window: undefined, require: makeRequire(process), __host: host, __fileUrl: (file) => `file://${root}/${file}`,
   });
   let running = null;
   const copy = {

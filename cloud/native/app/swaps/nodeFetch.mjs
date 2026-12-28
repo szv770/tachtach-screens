@@ -1,7 +1,8 @@
-/** Instead of the node-fetch package (it needs raw sockets): Cloudflare's own fetch, with node-fetch's `timeout` option. */
+/** Instead of the node-fetch package (it needs raw sockets): Cloudflare's own fetch, with node-fetch's `timeout` option. Without one it is 20 s: a site that never answers would keep the school awake. */
+const MOST = 20_000;
 export default async function fetchLikeNode(url, options = {}) {
-  const { agent, timeout, compress, size, ...rest } = options;
-  if (!timeout || rest.signal) return fetch(url, rest);
+  const { agent, timeout = MOST, compress, size, ...rest } = options;
+  if (rest.signal) return fetch(url, rest);
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(), timeout); // cleared below: a forgotten timer would keep the school awake
   try {

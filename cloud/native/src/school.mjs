@@ -61,23 +61,33 @@ export class School extends DurableObject {
   async #put(name, json) {
     if (!validKey(name) || !name.endsWith('.json')) throw new Error('That file can not be kept in the cloud version yet.');
     const bytes = text.encode(json);
-    if (bytes.length > LIMIT_BYTES) {
-      throw Object.assign(new Error(`This list is too big to save (${(bytes.length / 1e6).toFixed(1)} MB, the most is ${LIMIT_BYTES / 1e6} MB). Nothing was changed. Delete old entries first.`), { refused: true });
-    }
-    const sealed = await seal(await this.#cryptoKey(), this.schoolId, name, bytes);
-    this.ctx.storage.transactionSync(() => {
-      this.sql.exec('DELETE FROM docs WHERE name = ?', name);
-      for (let part = 0; part * PART_BYTES < sealed.length; part++) this.sql.exec('INSERT INTO docs VALUES(?, ?, ?)', name, part, sealed.slice(part * PART_BYTES, (part + 1) * PART_BYTES));
-    });
-    await this.ctx.storage.sync();
+    const sealed = await this.encrypt(name, bytes);
+    this.ctx.storage.transactionSync(() => this.writeRows(name, sealed));
+    await this.onDisk();
     this.#sizes.set(name, bytes.length);
     if (name === 'settings.json' && this.#copy && this.#zoneOf(json) !== this.#copy.timezone) this.#zoneChanged = true;
   }
-  async removeDocument(name) {
-    await this.#writes;
+  // Three steps of a save with a name of their own, so the tests can make each one slow or fail (test/harness-worker.mjs).
+  async encrypt(name, bytes) {
+    if (bytes.length > LIMIT_BYTES) {
+      throw Object.assign(new Error(`This list is too big to save (${(bytes.length / 1e6).toFixed(1)} MB, the most is ${LIMIT_BYTES / 1e6} MB). Nothing was changed. Delete old entries first.`), { refused: true });
+    }
+    return seal(await this.#cryptoKey(), this.schoolId, name, bytes);
+  }
+  writeRows(name, sealed) {
     this.sql.exec('DELETE FROM docs WHERE name = ?', name);
-    this.#sizes.delete(name);
-    await this.ctx.storage.sync();
+    for (let part = 0; part * PART_BYTES < sealed.length; part++) this.sql.exec('INSERT INTO docs VALUES(?, ?, ?)', name, part, sealed.slice(part * PART_BYTES, (part + 1) * PART_BYTES));
+  }
+  onDisk() { return this.ctx.storage.sync(); }
+
+  async removeDocument(name) {
+    const run = this.#writes.then(async () => {
+      this.sql.exec('DELETE FROM docs WHERE name = ?', name);
+      this.#sizes.delete(name);
+      await this.onDisk();
+    });
+    this.#writes = run.catch(() => {});
+    return run;
   }
   /** Every document, decrypted. A damaged one stops the start: an app that starts without its logins or settings would write new ones over them. */
   async #readAll() {
@@ -113,7 +123,8 @@ export class School extends DurableObject {
     });
     try {
       const done = this.#meta('setup');
-      if (!done || utf8.decode(done) !== VERSION) { await copy.jobs.runLocalSetup(); this.#setMeta('setup', text.encode(VERSION)); }
+      // A step that failed is tried again on the next wake; the school works without it meanwhile, as on the Pi.
+      if (!done || utf8.decode(done) !== VERSION) { const failed = await copy.jobs.runLocalSetup(); if (!failed.length) this.#setMeta('setup', text.encode(VERSION)); }
       await copy.jobs.everyWake();
     } catch (e) { copy.close(); throw e; }
     copy.started();
@@ -137,7 +148,7 @@ export class School extends DurableObject {
 
   // ── Requests ──────────────────────────────────────────────────────────────
   async fetch(request) {
-    if (!this.#hasDocs()) return plain(503, 'This school is not set up yet.');
+    if (!this.#meta('ready')) return plain(503, 'This school is not set up yet.');
     let copy;
     try { copy = await this.#running(); } catch (e) {
       console.error(`${this.schoolId} could not start: ${e.name}`);
@@ -166,13 +177,23 @@ export class School extends DurableObject {
   webSocketClose(ws, code) { try { ws.close(code === 1005 || code === 1006 ? 1000 : code); } catch { /* already closed */ } }
 
   // ── For this Worker only (no web address leads here) ──────────────────────
-  /** First documents of a new school. Refused once a school has any, so it can never overwrite one. */
+  /**
+   * First documents of a new school: all of them or none, so a set-up that failed can simply be tried again. Refused once a school is
+   * ready, so it can never overwrite one. One call carries 32 MB at most (the engine's limit); a bigger school needs the move tool (step 8).
+   */
   async provision(docs) {
-    if (this.#hasDocs()) throw new Error('This school already exists.');
-    for (const [name, value] of Object.entries(docs)) if (!validKey(name) || !name.endsWith('.json') || value === undefined) throw new Error(`Not a document: ${name}`);
-    const { 'users.json': users, ...rest } = docs;
-    if (!users) throw new Error('A school needs at least one login.');
-    for (const [name, value] of Object.entries({ ...rest, 'users.json': users })) await this.putDocument(name, JSON.stringify(value));
+    const exists = () => { if (this.#meta('ready')) throw new Error('This school already exists.'); };
+    exists();
+    if (!docs['users.json']) throw new Error('A school needs at least one login.');
+    const all = [];
+    for (const [name, value] of Object.entries(docs)) {
+      if (!validKey(name) || !name.endsWith('.json') || value === undefined) throw new Error(`Not a document: ${name}`);
+      const bytes = text.encode(JSON.stringify(value));
+      all.push({ name, size: bytes.length, sealed: await this.encrypt(name, bytes) });
+    }
+    this.ctx.storage.transactionSync(() => { exists(); for (const d of all) this.writeRows(d.name, d.sealed); this.#setMeta('ready', text.encode('1')); });
+    for (const d of all) this.#sizes.set(d.name, d.size);
+    await this.onDisk();
   }
   /** What step 2's alarm will call. */
   async refreshOutside() {

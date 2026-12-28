@@ -139,3 +139,14 @@ test('activity log lines', () => {
   assert.equal(describeAction('DELETE', '/api/freeze'), 'Resumed the screen');
   assert.equal(describeAction('PUT', '/api/freeze/schedule'), 'Changed the screen off-hours schedule');
 });
+
+test('cloud: no timer at all, and every read works out the answer again', async () => {
+  let clock = at('2026-10-19', '12:00'); let timers = 0; let disk = null;
+  const c = createFreezeController({ read: async () => disk, write: async (d) => { disk = d; }, now: () => clock, broadcast: () => {}, context: async () => ({ tz: NY, netzMinutes: 425 }), setTimer: () => { timers++; }, clearTimer: () => {}, onRead: true });
+  await c.init();
+  await c.set({ mode: 'message', message: 'x', duration: '30m' }, { name: 'Dina' });
+  assert.equal(c.getKioskView().active.mode, 'message');
+  clock += 31 * 60000;
+  assert.equal(c.getKioskView().active, null); assert.equal(c.snapshot().manual, null);
+  assert.equal(timers, 0);
+});

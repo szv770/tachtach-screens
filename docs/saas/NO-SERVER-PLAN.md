@@ -162,8 +162,10 @@ This replaces the earlier "30 schools, then 20 cents each" estimate: with sleepi
 - [x] Strangers and spoofed Host / forwarded / internal headers get 404 on every TV-only address; unknown web addresses get a plain 404
 - [x] `__Host-` cookies, exact Origin check, login with 2-step across a nap, a real Chrome signs in and saves
 - [x] AI connector works inside the school, and "preview, then yes" survives a nap
-- [x] No timer left after a start; the school really falls asleep with a line open; memory flat over 130 wakes (27.5 to 28.2 MB)
+- [x] No timer left after a start; the school really falls asleep with a line open; memory flat over 130 wakes (about 32 MB)
 - [x] Every readable admin address answers like the Node version with the same made-up data (61 addresses, same status: 52 answer, 9 give the same refusal; for the 49 that do not describe the machine or the clock the content is compared too)
+- [x] Break-in and correctness test by two reviewers, ten findings, all fixed with tests: code inside the app could reach the Worker's keys and other schools (now three walls: `cloud/native/README.md`), and the freeze button kept a school awake for good. The attacker's own script was run again and every try failed
+- [ ] **Before anything goes online:** one more independent break-in test of the fixed version (the fixes were checked by the one who wrote them)
 - [ ] **Not proven:** anything on the real network (speed, real sleep, the bill, CPU time per wake), many days in a row, more than seven schools at once, real data
 - [ ] **Not in it yet:** TV pairing (a TV gets 404), live updates (`/stream` tells the browser to stop), any scheduled job (`refreshOutside()` exists, nothing calls it), pictures / videos / PDF / fonts / Google Photos (clear "not available yet"), claude.ai sign-in codes across a nap, request limits at the front door, a way to add a school other than from code
 

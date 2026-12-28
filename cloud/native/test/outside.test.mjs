@@ -54,7 +54,8 @@ test('waking up asks no site anything; the refresh is a separate call, and what 
   const b = school.browser(); await b.login();
   assert.deepEqual(asked, []);
   const done = await school.probe('refresh');
-  assert.equal(done.newsFeeds, true); assert.equal(done.averagesSheet, true); assert.equal(done.screenData, true);
+  assert.equal(done.newsFeeds, true); assert.equal(done.averagesSheet, true);
+  assert.equal(done.screenData, false, 'every zmanim site is down here, and it says so');
   await school.nap();
   assert.match(await school.app({ what: 'file', name: 'rss-cache/feed1.json' }), /First made-up item/, 'still there after a nap');
   assert.equal((await b.get('/api/rss/feeds')).body[0].itemCount, 1);
@@ -98,4 +99,22 @@ test('preview proofs are per school', async () => {
   await school.nap();
   assert.deepEqual(await school.app({ what: 'previewCheck', id, call }), { ok: true });
   assert.equal((await other.app({ what: 'previewCheck', id, call })).ok, false);
+});
+
+test('an album brought over from a Pi: changing it is refused, removing it stays removed', async () => {
+  const s = await cloud.addSchool({ host: 'album.test', docs: { 'google-albums.json': [{ id: 'g1', url: 'https://photos.google.com/share/madeup1', title: 'Made up', enabled: true }] } });
+  const b = s.browser(); await b.login(); asked.length = 0;
+  const r = await b.put('/api/google-album/g1', { maxPhotos: 5 });
+  assert.equal(r.status, 501, r.text); assert.match(r.body.error, /not available in the cloud version yet/);
+  assert.deepEqual(asked, []); assert.equal((await s.probe('timers')).open, 0);
+  assert.equal((await b.del('/api/google-album/g1')).status, 200);
+});
+
+test('a site that never answers is given up on, also when the caller set no limit', async () => {
+  const { default: get } = await import('../app/swaps/nodeFetch.mjs');
+  const real = { fetch: globalThis.fetch, setTimeout: globalThis.setTimeout }; const limits = [];
+  globalThis.fetch = (_u, o) => new Promise((_r, no) => o.signal.addEventListener('abort', () => no(new Error('gave up'))));
+  globalThis.setTimeout = (fn, ms) => { limits.push(ms); return real.setTimeout(fn, 1); };
+  try { await assert.rejects(get('https://feeds.test/never'), /gave up/); } finally { Object.assign(globalThis, real); }
+  assert.deepEqual(limits, [20_000]);
 });

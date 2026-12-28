@@ -28,7 +28,10 @@ In `src/server` everything cloud-only hangs on `TACHTACH_CLOUD_NATIVE=1` (`src/s
 ## Rules
 
 - The app gets a fixed environment (`envFor` in `src/copy.mjs`), never the Worker's. A new variable is a decision.
-- No timer longer than a minute, no repeating timer: they are swallowed. Work that has to happen later belongs in step 2's alarm.
+- No timer longer than a minute, no `setInterval`, and no timer that keeps setting the next one (the sixth in a row is not started): they are swallowed. Work that has to happen later belongs in step 2's alarm. An endless `await sleep()` loop is NOT caught: never write one.
+- The Worker's bindings (keys, databases, other schools) are given only to `src/school.mjs` and `src/front.mjs`. Keep `disallow_importable_env` in both wrangler files: without it any package could import them. Inside the app `self` and `globalThis` are its own object.
+- All schools in one process share the built-in objects. Nothing can be added to `Object.prototype` and the like, but a package that is hostile on purpose could still change what is already there: vet every new package.
+- Setting up a school is all or nothing (`provision`), at most 32 MB in one call; a bigger school needs the move tool of step 8.
 - A document counts as saved only after `putDocument`. Files written any other way are gone after a nap, so such a route must be in `LATER` (`cloudNative.js`) until it has a home.
 - Log lines leave the school as `[part]` only; the text can hold names.
 - `req.socket` says nothing useful there: the address is always loopback or whatever `cf-connecting-ip` said, and `encrypted` follows `x-forwarded-proto`.

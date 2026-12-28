@@ -61,7 +61,7 @@ export const noStreamYet = (_req, res) => res.status(204).end();
 // ── Not there yet ───────────────────────────────────────────────────────────
 const LATER = [
   [/^\/api\/(upload|logo|fonts|shiurim\/photo)\/?$/, 'Adding pictures, videos, PDFs and fonts'],
-  [/^\/api\/google-album(\/[^/]+\/sync)?\/?$/, 'Google Photos albums'],
+  [/^\/api\/google-album(\/[^/]+(\/sync)?)?\/?$/, 'Google Photos albums'], // changing one would download its photos again
   [/^\/api\/system\/update\/?$/, 'Updating from this page (the cloud version is updated for you)'],
   [/^\/api\/system\/data-pack\/(upload|build)\/?$/, 'Installing a data pack'],
   [/^\/api\/screen\/restart\/?$/, 'Restarting the TV'],
@@ -69,7 +69,7 @@ const LATER = [
 export const notInCloudYet = (what) => `${what} is not available in the cloud version yet.`;
 /** Mounted after sign-in and the role check, so it tells a stranger nothing. */
 export function cloudLater(req, res, next) {
-  if (req.method !== 'POST') return next();
+  if (req.method !== 'POST' && req.method !== 'PUT') return next();
   const path = req.originalUrl.split('?')[0].toLowerCase();
   const hit = LATER.find(([re]) => re.test(path));
   return hit ? res.status(501).json({ error: notInCloudYet(hit[1]), code: 'not_in_cloud' }) : next();

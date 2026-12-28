@@ -18,14 +18,15 @@ import { refreshAllRSSFeeds } from '../../../src/server/rss-scheduler.js';
 import { averagesStore } from '../../../src/server/averagesStore.js';
 import { syncSheet } from '../../../src/server/routes/averages.js';
 
+/** Moving the old messages must work or the school does not start (it would write new ones over them). The rest is as on the Pi: logged, and the others go on. Returns what failed. */
 export async function runLocalSetup() {
   const moved = await ensureMigrated();
   if (moved?.error) throw new Error(moved.error);
-  await migrateSettingsKeys();
-  await ensureBuiltinSlides();
-  await ensureDefaultCategories();
-  await ensureCategoryDefaultAlerts();
-  await ensureCategoryKinds();
+  const failed = [];
+  for (const step of [migrateSettingsKeys, ensureBuiltinSlides, ensureDefaultCategories, ensureCategoryDefaultAlerts, ensureCategoryKinds]) {
+    try { await step(); } catch (e) { failed.push(step.name); console.error('[setup]', step.name, 'failed:', e.message); }
+  }
+  return failed;
 }
 
 export async function everyWake() {
@@ -33,16 +34,20 @@ export async function everyWake() {
   await initCountdowns();
 }
 
-/** One part failing never stops the others. Returns which parts worked. */
+/** One part failing never stops the others. Returns which parts really brought something new: the fetchers themselves keep the old value and never throw. */
 export async function refreshOutside() {
   const parts = {
-    screenData: async () => { const s = await readJSON('settings.json'); await fetchAll(s?.location ?? {}); },
-    newsFeeds: () => refreshAllRSSFeeds(),
-    averagesSheet: async () => { const { sheet } = await averagesStore.read(); if (sheet.url && sheet.auto) await syncSheet(); },
+    screenData: async () => { // done = today's zmanim are new; without them the times on the screen are yesterday's
+      const s = await readJSON('settings.json'); const started = new Date().toISOString();
+      const cache = await fetchAll(s?.location ?? {});
+      return cache.zmanim?.fetchedAt >= started;
+    },
+    newsFeeds: async () => { const { succeeded, total } = await refreshAllRSSFeeds(); return succeeded === total; },
+    averagesSheet: async () => { const { sheet } = await averagesStore.read(); if (sheet.url && sheet.auto) await syncSheet(); return true; },
   };
   const done = {};
   for (const [name, run] of Object.entries(parts)) {
-    try { await run(); done[name] = true; } catch (e) { done[name] = false; console.warn(`[outside] ${name}:`, e.message); }
+    try { done[name] = await run(); } catch (e) { done[name] = false; console.warn(`[outside] ${name}:`, e.message); }
   }
   return done;
 }

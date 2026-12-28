@@ -23,6 +23,27 @@ test('after a start, and after ordinary use, no timer is waiting and no site was
   assert.deepEqual(cloud.outsideCalls, []);
 });
 
+test('freeze, off-hours and resume leave no timer, end by the clock, and the school falls asleep', async () => {
+  const s = await cloud.addSchool({ host: 'freeze.test' });
+  const b = s.browser(); await b.login();
+  const open = async () => (await s.probe('timers')).open;
+  const set = await b.post('/api/freeze', { mode: 'message', message: 'Made up', duration: 'minutes', minutes: 1 });
+  assert.equal(set.status, 200, set.text); assert.equal(set.body.active.mode, 'message');
+  await tick(200); assert.equal(await open(), 0, 'after freeze');
+  const off = await b.put('/api/freeze/schedule', { enabled: true, windows: [{ days: [0, 1, 2, 3, 4, 5, 6], from: '02:00', to: '02:01' }] });
+  assert.equal(off.status, 200, off.text); await tick(200); assert.equal(await open(), 0, 'after off-hours');
+  assert.equal((await b.del('/api/freeze')).status, 200); await tick(200); assert.equal(await open(), 0, 'after resume');
+  const { born } = await s.probe('born');
+  await tick(14_000);
+  assert.notEqual((await s.probe('born')).born, born, 'it fell asleep by itself');
+});
+
+test('a timer that keeps starting itself is stopped', async () => {
+  const s = await cloud.addSchool({ host: 'chain.test' });
+  assert.ok(await s.app({ what: 'chain' }) <= 6);
+  assert.equal((await s.probe('timers')).open, 0);
+});
+
 test('left alone it really falls asleep, with a line open, and the line survives', async () => {
   const s = await cloud.addSchool({ host: 'two.test' });
   const b = s.browser(); await b.login();
