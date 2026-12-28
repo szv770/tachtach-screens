@@ -1,0 +1,160 @@
+# TachTach on Cloudflare without a server: the detailed plan (2026-12-28)
+
+Status: **plan + local proof. Nothing built into the app, nothing deployed, nothing on `main` or the Pi.**
+Replaces the "container first" recommendation in `CLOUDFLARE-PLAN.md`: the real app was run inside Cloudflare's own engine on this machine and it works with small swap-in files, so the months-long rewrite that plan feared is not needed. The container version (`CLOUD-DEPLOY.md`) stays as plan B.
+
+Owner's rules for this: no $8 a month, no real extra cost per school, no lag, the Pi only shows the screen, nothing may break what runs today.
+
+## 1. The shape
+
+```
+ phones (admin)                       TVs (Pi now, Onn stick later)
+      |                                    |  keeps its own copy: works with no internet
+      v                                    v
+ Worker "front door"  ── pages, scripts, fonts: static files (free, never wake the school)
+      |                ── pictures / videos: straight from R2 after a pass check
+      v
+ One Durable Object per school = today's app + its database
+      sleeps when nobody needs it · wakes in a fraction of a second · one alarm clock · live line to every TV
+```
+
+- **One Worker per school**, same code. Own database, own keys, own memory, and an update can go to our school first. One $5 account allows 500.
+- **One codebase.** The Pi and Windows keep running exactly today's code; the cloud build swaps a few files (section 3). The same tests run for both.
+
+## 2. Proof so far
+
+"Local" = Cloudflare's real engine (workerd) on this machine with made-up data. **Nothing has run on the real Cloudflare network.**
+
+| Checked | Result |
+|---|---|
+| Whole app starts | 25-65 ms per wake after the first; first ever ~0.3 s |
+| Sleeps with a TV connected | **Yes**, as long as the app holds no timer. One leftover 60 s timer = never sleeps |
+| TV line survives the nap | Yes, and a push after the nap arrives |
+| Data after a nap | Kept; first answer after a nap 44-86 ms |
+| Several naps | 24 naps over 8 schools: memory flat (85, 88, 88 MB) **only** if the old copy is closed on wake; without that 85, 109, 133 MB (limit 128) |
+| Six schools in one process | 0 messages crossed, 0 logins accepted at the wrong school, each on its own time zone |
+| Time zone | 5 zones including clock changes, ~105,000 lines each, 0 differences from real Node |
+| Save | 11-24 ms, written before the phone hears "saved" |
+| Password check | ~0.4 s (rules out the free plan: 10 ms of work per request) |
+| Outside feeds, AI tool call | Work with the swap-in files |
+| Video | 60 MB in and a jump to the middle work, streamed, not held in memory |
+| Document size | 7 MB saves, 9 MB refused (hard limit 8 MB) |
+
+**Not tested yet:** the real network (speed from Florida, sleeping and the bill there), picture upload through the app, PDF, phone notifications arriving, live view, the start-up job in its cloud form, many days in a row.
+
+## 3. Every problem found, and what we do
+
+Proof: **T** tested locally · **D** from Cloudflare's documentation · **O** open, has to be tested in the step named in section 7.
+
+### Staying asleep (this is what keeps it cheap)
+| # | Problem | Fix | Proof |
+|---|---|---|---|
+| 1 | ~20 repeating timers start with the app, more after its start-up job; any one keeps it awake all day | Cloud build starts no timers. One list of jobs with "next due" times in the database, and one alarm set to the earliest. Each job becomes `runDue(now)`; the Pi keeps its timers calling the same functions | T (muted) / O (alarm list) |
+| 2 | TV asks for everything every 5 s, "alive" every 20 s, Kiddush Levana every 20 s | TV listens on the line; full check only on reconnect and every 5 minutes; ping/pong answered without waking; "alive" goes with the 5-minute check | T (line, ping) / O |
+| 3 | Admin pages poll every 5-30 s | Same line for the admin (only a "something changed" nudge); polls stay as a slow fallback and stop when the tab is hidden (already do) | O |
+| 4 | Today's live updates (SSE) hold a request open = awake the whole time, including the small preview in the admin and the live view | All of them move to the sleeping kind of WebSocket, behind the same `broadcast*` functions, viewer limits kept | T (line) / O (preview, live view) |
+| 5 | Countdown alerts tick from the server every 10 s | Server sends start and end only; the TV counts by itself from the end time | O |
+| 6 | The start-up job runs migrations and fetches every website at every start; in the cloud every wake is a start | Split: migrations once per app version; fetches only when due | O |
+
+### Waking up clean
+| # | Problem | Fix | Proof |
+|---|---|---|---|
+| 7 | About 40 pieces of the code's memory survive a nap although the school's object is new, so the second start fails ("address in use") | The app is bundled as a function; each wake makes its own fresh copy | T |
+| 8 | Old copies pile up (~3 MB per wake) until the 128 MB limit | On wake, close and forget this school's previous copy | T |
+| 9 | **AI connector: "preview, then yes" fails after a nap**, because the signing key is made up at each start | Keep that key in the school's database (secret class) | O |
+| 10 | claude.ai sign-in codes and request limiters live only in memory | Codes: small table with expiry. Limiters: the expensive ones (login, imports, uploads) also at the front door, which does not sleep. Login lockouts are already saved | O |
+| 11 | "Kiosk last seen", screen state, silent-TV alert are memory only | Save last-seen (at most every 5 min); the silent-TV alert becomes a due job | O |
+
+### Time and dates
+| # | Problem | Fix | Proof |
+|---|---|---|---|
+| 12 | Cloud clock is UTC: "today", zmanim, schedule and Shabbos would be hours off | Each school's copy gets a clock in its own time zone, from its settings; also as the default zone for date formatting | T (clock); formatting default per school O |
+| 13 | A TV set to the wrong zone would show wrong times | TV page uses the school's zone, not the device's | O |
+| 14 | An alarm can come late, or twice | Every job checks "is it due, did I already do it" and can safely run twice; one failing job never blocks the others | D / O |
+
+### Outside websites
+| # | Problem | Fix | Proof |
+|---|---|---|---|
+| 15 | Feeds arrive still compressed; the safe-link checker does not run at all | Swap-in versions, same safety rules on every redirect | T |
+| 16 | Chabad.org's normal pages answer "Just a moment" to machines (Hayom Yom); its feeds work | The data pack (prepared ahead, months at a time) is the main source; live pages are a bonus. If a day is missing the slide is skipped, never wrong | T (feeds), pack exists |
+| 17 | Every school fetching the same page | One shared fetch per date / per place, stored once. Never keyed by school, never holds school data | O |
+| 18 | Max 6 outside connections at a time, 30 s of work per request | Fetch jobs in small groups | D |
+
+### Pictures, videos, PDF
+| # | Problem | Fix | Proof |
+|---|---|---|---|
+| 19 | The picture tool (`sharp`) cannot run there | The phone shrinks the picture before sending (also faster on school Wi-Fi) and works out the background colour. Server still checks the real file type and size | O |
+| 20 | A 50 MB upload held in 128 MB of memory | Videos go straight to R2 as a stream, never through the app's memory | T (stream) |
+| 21 | Pictures from the AI connector and Google Photos have no phone to shrink them | Cloudflare Images: 5,000 a month free, stops rather than charges | D / O |
+| 22 | PDF slides need a program that is not there | The admin's own browser turns the pages into pictures | O |
+| 23 | Chazan calendar PDF | Print page (exists already); real PDF through Cloudflare's browser, 10 hours a month included | D / O |
+| 24 | Very long Google Photos albums need a browser | Same included browser time, or the first part only with a clear note | O |
+| 25 | Uploaded files open for anyone who has the address (today too) | In the cloud: school-only pass for TVs and signed-in people; live view only what it may show | O |
+
+### Saving
+| # | Problem | Fix | Proof |
+|---|---|---|---|
+| 26 | A document over 8 MB cannot be saved | Warn at 5 MB on the Health page, split the lists that grow (history, undo, averages), clear message instead of a lost save | T (limit) / O |
+| 27 | Two people saving the same thing | Same per-file lock as today; one school = one object, so there is never a second writer | T (same code) |
+| 28 | Somebody deletes a lot by mistake | Cloudflare can rewind a school to any moment in the last 30 days, plus a nightly copy to R2, plus today's Undo | D / O (practise a restore before go-live) |
+
+### Updates
+| # | Problem | Fix | Proof |
+|---|---|---|---|
+| 29 | An update breaks things for a moment, or a TV still runs the old page | Our school first, others later; old and new must understand each other for one version; one command goes back | D / O |
+| 30 | An open admin page asks for a script the update removed (blank page) | On such an error the page reloads itself once | O |
+| 31 | Buttons that only make sense on a Pi (update the box, restart, vitals, local https) | Hidden in the cloud; "restart the TV" becomes a message to that TV | O |
+
+## 4. Security (checked at every step, not at the end)
+
+1. **The big one:** today "the request comes from this machine" means "this is the TV". On Cloudflare *every* request looks like that. The cloud build must switch that rule **off completely** and a test must prove it: no local trust, whatever the headers say.
+2. **TVs get a pass, never a login.** New TV shows a code, an admin types it in, that TV gets its own random pass (stored hashed, can be cancelled from the phone, sees only what the screen needs). Codes: short life, few tries.
+3. Names (roster, birthdays, chazan), the login file, the JEM link and all keys are encrypted with that school's own key before they are saved. The key is a Cloudflare secret **and in the owner's password manager**: lose both and the data is unreadable.
+4. The JEM link goes only to a paired TV; never to the live view, the AI, History or logs.
+5. Front door: hides that private addresses exist (404), limits logins and uploads before the school wakes (also protects the bill), sets the visitor address itself and ignores what visitors claim.
+6. Schools are separate Workers with separate databases; plus an automatic test that school A's login, TV pass and file addresses fail at school B.
+7. No school data, names or keys in Cloudflare logs.
+
+## 5. TVs: no lag, no black screen
+
+- The TV keeps the page, the pictures and the last content on itself. **Internet down = it keeps running**: clock, schedule, zmanim, slides.
+- For that it must hold several days ahead (schedule, zmanim, daily content); today it gets mostly today. Target: 7 days, then a small "no connection since" note.
+- Motion never depends on the cloud: slides and takeovers are drawn on the TV as today.
+- The line reconnects by itself with growing pauses, then asks for the full content once.
+- Pi: the freeze watcher and nightly restart stay on the Pi; the watcher must learn to look at the cloud page.
+- **Trade-off:** with the internet down, nobody can change anything (today the admin still works inside the building). The TV keeps going either way.
+
+## 6. Cost
+
+| | |
+|---|---|
+| Base | $5 a month for the whole Cloudflare **account**, not per school |
+| While asleep | No running-time charge, also with TVs connected |
+| Included each month | 1 million school requests, 400,000 GB-s of running time (~889 hours awake), 5 GB database, 10 GB files |
+| My estimate per school | 30,000-100,000 requests a month, minutes of real work a day → **at least 10 schools inside the $5**; past that about 15 cents per further million requests, so roughly 1-2 cents per school |
+| Files | After 10 GB: under 2 cents per GB a month |
+
+This replaces the earlier "30 schools, then 20 cents each" estimate: with sleeping proven locally, requests run out first, not hours. **Real numbers only after a week on real Cloudflare.**
+- Guards: warning emails at $6 and $10, **not** a hard stop (a hard stop would switch the TVs' updates off). A test fails if the app starts any timer in the cloud build. The Health page shows "awake today: x minutes".
+- Free plan: not possible, a password check alone is 40 times over its limit.
+
+## 7. Build order (each step has to pass before the next)
+
+| Step | What | Passes when |
+|---|---|---|
+| 1 | Cloud build of the app: swap-in files, own copy per school, database behind `storage.js`, local trust off | Full existing test suite still green on the Pi version; new tests in Cloudflare's engine: strangers get 404, nap test, time-zone test |
+| 2 | One alarm instead of timers; start-up job split | "No timer" test; every job runs once when due, safe when run twice; a pretend week including Shabbos and a clock change |
+| 3 | Live line instead of SSE and polling; TV counts countdowns itself | Change on a phone shows on the TV within 1 s; sleeps with TV, admin and live view open |
+| 4 | **First time online: made-up school on the owner's Cloudflare** (needs the owner's OK and a new key) | Real speed from the school, really sleeps, bill after a few days |
+| 5 | TV pairing and passes | White-hat pass: guessing codes, stolen or cancelled pass, school A against B |
+| 6 | Pictures, videos, PDF, Google Photos, notifications | Upload from an iPhone and an Android; 50 MB video; big albums |
+| 7 | TV's own copy | Internet pulled for a day; power cut with no internet; update while offline |
+| 8 | Backup, restore practice, warnings, move tool | A school restored from yesterday, for real |
+| 9 | **Our school's move** (separate OK for names) | See below |
+| 10 | Onn stick, then a second school | Later |
+
+**The move:** copy the data up, compare both sides item by item. One spare screen shows the cloud for a week while the hallway TV stays on the Pi. Then point the TV at the cloud on a quiet day (not Friday, not before Yom Tov). The Pi's own app stays installed and untouched for two weeks; going back = one setting on the Pi. During the week with two copies only **one** may be edited, the other says "read only", so nothing gets lost. When our web address moves to the cloud, logins, live links, notifications and AI connections keep the same address.
+
+## 8. What would make us stop
+- Step 4 shows it does not sleep on the real network, or starts feel slow from Florida → fix, or plan B (container).
+- Cloudflare changes prices or rules → the same app still runs on a Pi or Windows PC, and the data can be exported.

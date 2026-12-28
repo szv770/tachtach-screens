@@ -1,5 +1,7 @@
 # The cloud copy on Cloudflare: what is built and how to deploy it (CF2, first step, 2026-12-28)
 
+**Plan B since 2026-12-28.** The owner does not want the always-on cost; the first choice is now `NO-SERVER-PLAN.md`.
+
 Status: **built and tested locally in Docker, never deployed.** The Pi does not use any of it (`TACHTACH_CLOUD_STORE` is unset there).
 
 | Piece | File | Job |

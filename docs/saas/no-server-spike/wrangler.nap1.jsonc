@@ -1,0 +1,4 @@
+{
+ "r2_buckets":[{"binding":"MEDIA","bucket_name":"local-only"}],"name":"spike","main":"nap-worker.mjs","compatibility_date":"2026-06-01","compatibility_flags":["nodejs_compat"],
+"durable_objects":{"bindings":[{"name":"SCHOOL","class_name":"School"}]},"migrations":[{"tag":"v1","new_sqlite_classes":["School"]}],
+"vars":{"CLOSE":"1","TACHTACH_DATA_DIR":"/tmp/data","QUIET":"1","NODE_ENV":"production","TACHTACH_CLOUD_STORE":"http://x"}}
