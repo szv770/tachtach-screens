@@ -177,6 +177,7 @@ This replaces the earlier "30 schools, then 20 cents each" estimate: with sleepi
 - [x] Nine pretend days with Shabbos and a clock change, forward and back, in New York, Jerusalem and Sydney: every job at the right local time, once; five days asleep are caught up once
 - [x] A dead site is cut off (30 s per job, 90 s per alarm); saving a new place, unit, feed or sheet link moves the alarm; two schools do not touch each other
 - [x] claude.ai sign-in codes survive a nap, work once, and are kept only as a hash
+- [x] An independent check of step 2 found 6 things, all fixed with a test: a half-failed refresh counted as done; a hostile package could take the key of another school in the same process (now it can not, tested; what it could still do is in the README, Rules); four small ones about waiting times and feeds
 - [ ] **Worked out, not measured:** about 42 wakes and 10 to 15 awake minutes a day per school. The pretend days run in the planner, not in the engine; nothing has run for days on end
 - [ ] **Not proven:** the real websites from inside a Worker (every test uses a made-up internet; Chabad.org may refuse machines), and Chabad.org's answer one minute after midnight
 - [ ] **Left for later:** one shared fetch for all schools (problem 17), phone alerts (step 6), telling a TV that a freeze or countdown begins (step 3), the Health line "awake today", request limits at the front door, Mivtzah names and Google Photos
