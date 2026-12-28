@@ -6,6 +6,7 @@ export async function storeDocument(name, json) {
   try { await __host.store.put(name, json); } catch (e) { if (e.refused) noteRefusal(e.message); throw e; }
 }
 export const forgetDocument = (name) => __host.store.remove(name);
+export const storeIsTheOnlyCopy = () => true;
 export const largeDocuments = () => __host.store.large();
 export const sweep = async () => {};
 export const startSweeping = () => null;

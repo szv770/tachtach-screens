@@ -5,8 +5,7 @@ import { fileURLToPath } from 'url';
 import { SECRET_FILES, SECRET_FILE_MODE, DATA_DIR_MODE, tightenDataPermissions } from './dataPerms.js';
 import { renameWithRetry } from './platform.js';
 import { dataDir } from './dataDir.js';
-import { storeDocument } from './cloudStore.js';
-import { cloudNative } from './cloudNative.js';
+import { storeDocument, storeIsTheOnlyCopy } from './cloudStore.js';
 
 // TACHTACH_DATA_DIR lets the tests use a scratch folder; nothing sets it in production (see dataDir.js).
 const DATA_DIR = dataDir();
@@ -131,7 +130,7 @@ export async function updateJSON(filename, fn, fallback = null) {
  */
 export async function writeFileAtomic(absPath, data) {
   await mkdir(path.dirname(absPath), { recursive: true });
-  if (cloudNative()) { await storeDocument(path.relative(DATA_DIR, absPath), data); return writeFile(absPath, data, 'utf-8'); }
+  if (storeIsTheOnlyCopy()) { await storeDocument(path.relative(DATA_DIR, absPath), data); return writeFile(absPath, data, 'utf-8'); }
   const tmpPath = absPath + '.tmp';
   const fh = await open(tmpPath, 'w');
   try { await fh.writeFile(data, 'utf-8'); await fh.sync(); } finally { await fh.close(); }
@@ -152,7 +151,7 @@ async function writeLocked(filename, data) {
   const tmpPath = filePath + '.tmp';
   const jsonStr = JSON.stringify(data, null, 2);
   await storeDocument(filename, jsonStr); // cloud copy only (no-op on the Pi): a save that is not in permanent storage fails
-  if (cloudNative()) return writeFile(filePath, jsonStr, 'utf-8'); // the store is the real copy; this one is in memory, so no .bak and no fsync
+  if (storeIsTheOnlyCopy()) return writeFile(filePath, jsonStr, 'utf-8'); // the store is the real copy; this one is in memory, so no .bak and no fsync
 
   // Back up the existing file if it is intact (a corrupt one must never replace the last good .bak).
   // Secret files get a 0600 .bak too, so a damaged users.json can be recovered from it (audit H2).

@@ -94,6 +94,8 @@ export const largeDocuments = () => [];
 
 /** Forget one deleted file at once: only the Cloudflare Worker version needs it (the container's sweep does it). */
 export const forgetDocument = async () => {};
+/** True only there: the file next to the app is a copy in memory, so it needs no .bak and no fsync (storage.js). */
+export const storeIsTheOnlyCopy = () => false;
 
 export function startSweeping() {
   const t = setInterval(() => sweep().catch((e) => console.error('[cloud-store] sweep failed:', e.message)), SWEEP_MS);

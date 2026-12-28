@@ -18,8 +18,11 @@ export class School extends RealSchool {
       return null;
     }
     if (what === 'takeRow') return this.sql.exec('SELECT data FROM docs WHERE name = ? AND part = 0', arg).toArray()[0]?.data ?? null;
-    if (what === 'setRow') { this.sql.exec('INSERT OR REPLACE INTO docs VALUES(?, 0, ?)', arg.name, arg.data); return null; }
-    if (what === 'setWrapped') { this.sql.exec("INSERT OR REPLACE INTO meta VALUES('key', ?)", arg); return null; }
+    if (what === 'putBytes') {
+      this.sql.exec("DELETE FROM docs WHERE name = 'users.json'"); this.sql.exec("INSERT INTO docs VALUES('users.json', 0, ?)", Buffer.from(arg.users, 'base64'));
+      this.sql.exec("INSERT OR REPLACE INTO meta VALUES('key', ?)", Buffer.from(arg.wrapped, 'base64'));
+      return null;
+    }
     if (what === 'save') { try { await this.putDocument(arg.name, arg.json ?? JSON.stringify('x'.repeat(arg.bytes))); return { ok: true }; } catch (e) { return { ok: false, error: e.message, refused: !!e.refused }; } }
     const copy = await this.running();
     if (what === 'timers') return { held: copy.timers.held, open: copy.timers.open.size };
