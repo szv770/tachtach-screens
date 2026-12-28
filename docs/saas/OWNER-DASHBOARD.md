@@ -104,8 +104,7 @@ Sign-in: Cloudflare Access in front of the dashboard only (never "all Workers": 
 ## 9. Has to be proven before outside schools
 School A's login, TV pass, ticket and file addresses fail at school B, also with both awake · a school login gets 404 on every dashboard address · nothing trusts "local" · a visit leaves nothing hidden behind · unique fake names never appear before "Show names" · each alert failure case on purpose (school alarm dead, dashboard job dead, no phone subscribed, no location, clock change, 3-day Yom Tov) · export, restore and delete each done once for real.
 
-## 10. The developer still decides
-1. Who is the backup person.
-2. Names hidden during a visit until tapped (recommended; narrows C9).
-3. Whether a school's own admins also get TV-off alerts (recommended: those who switch it on).
-4. When to buy the domain (recommended: before our own school moves, so links and phones change once).
+## 10. Decisions
+- **Backup person: none for now** (owner, 2026-12-28). Keep room for a second sign-in; do not ask again until an outside school joins.
+- **A school's own admins also get TV-off alerts: yes**, those who switch it on (owner, 2026-12-28).
+- Still open: names hidden during a visit until tapped (recommended; narrows C9); when to buy the domain (recommended: before our own school moves, so links and phones change once).
