@@ -180,7 +180,19 @@ This replaces the earlier "30 schools, then 20 cents each" estimate: with sleepi
 - [x] An independent check of step 2 found 6 things, all fixed with a test: a half-failed refresh counted as done; a hostile package could take the key of another school in the same process (now it can not, tested; what it could still do is in the README, Rules); four small ones about waiting times and feeds
 - [ ] **Worked out, not measured:** about 42 wakes and 10 to 15 awake minutes a day per school. The pretend days run in the planner, not in the engine; nothing has run for days on end
 - [ ] **Not proven:** the real websites from inside a Worker (every test uses a made-up internet; Chabad.org may refuse machines), and Chabad.org's answer one minute after midnight
-- [ ] **Left for later:** one shared fetch for all schools (problem 17), phone alerts (step 6), telling a TV that a freeze or countdown begins (step 3), the Health line "awake today", request limits at the front door, Mivtzah names and Google Photos
+- [ ] **Left for later:** one shared fetch for all schools (problem 17), phone alerts (step 6), the Health line "awake today", request limits at the front door, Mivtzah names and Google Photos
+
+**State of step 3 (2026-12-28): built and tested on one machine only, in Cloudflare's own engine and a real Chrome. Nothing is online.** How it works: `cloud/native/README.md`, "The live line".
+
+- [x] One sleeping WebSocket per page instead of SSE and polling, behind the same `broadcast` functions; the Pi keeps SSE
+- [x] **Measured here:** from the save to the message about 50 ms, also out of a nap; from the save to the words on the screen in a real Chrome 130 to 230 ms. The internet, and a real cold start, come on top (step 4)
+- [x] The school falls asleep with a TV line, an admin page and a live view open; two real pages asked nothing at all in 14 quiet seconds; the lines survive naps, and pages come back by themselves after an engine restart
+- [x] Signed out, removed, expired, live view off or another word: that line is closed before the answer; strangers, a wrong Origin and another school get none, and without a cookie of ours the school does not even wake
+- [x] A live viewer never receives an admin event, a name, a command or the stream address: messages carry no content, the page asks through its own gate
+- [x] Countdown and freeze: start and end only, about 50 ms after the moment, by the alarm; no timer left
+- [ ] **Not proven:** anything on the real network (how long lines really stay open there, phones that change from wifi to mobile), many pages at once, days on end. The TV's line is tested with a made-up pairing and no real TV page
+- [ ] **Not checked by anyone else yet:** the break-in tests of this step were written by the one who built it
+- [ ] **Left for later:** the TV itself (404 until pairing, step 5), a limit at the front door on how often one address may try
 
 **The move:** copy the data up, compare both sides item by item. One spare screen shows the cloud for a week while the hallway TV stays on the Pi. Then point the TV at the cloud on a quiet day (not Friday, not before Yom Tov). The Pi's own app stays installed and untouched for two weeks; going back = one setting on the Pi. During the week with two copies only **one** may be edited, the other says "read only", so nothing gets lost. When our web address moves to the cloud, logins, live links, notifications and AI connections keep the same address.
 
