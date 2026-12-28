@@ -198,6 +198,12 @@ This replaces the earlier "30 schools, then 20 cents each" estimate: with sleepi
 
 **The move:** copy the data up, compare both sides item by item. One spare screen shows the cloud for a week while the hallway TV stays on the Pi. Then point the TV at the cloud on a quiet day (not Friday, not before Yom Tov). The Pi's own app stays installed and untouched for two weeks; going back = one setting on the Pi. During the week with two copies only **one** may be edited, the other says "read only", so nothing gets lost. When our web address moves to the cloud, logins, live links, notifications and AI connections keep the same address.
 
+**Step 4, next up (2026-12-28).** The owner said yes to a test copy with a **made-up school** on their Cloudflare account. No real names or data. Nothing is online yet. In this order:
+1. Limits at the front door (`cloud/native/src/front.mjs`): Cloudflare's rate limit binding, keyed by school + address (IPv6 per /48): all requests, opening a line, sign-in tries. The tests need a stand-in in `test/lib.mjs`.
+2. One independent break-in test of everything so far, then fix.
+3. Deploy: vault first with a new master key (tell the owner to keep it in their password manager), then a KV registry, then the school Worker on a workers.dev address. The other Workers on the account belong to other projects: never touch them. The account's plan could not be read with the key we have (no billing right); ask before any charge.
+4. Measure: speed, whether it really sleeps, the bill after a few days.
+
 ## 8. What would make us stop
 - Step 4 shows it does not sleep on the real network, or starts feel slow from Florida → fix, or plan B (container).
 - Cloudflare changes prices or rules → the same app still runs on a Pi or Windows PC, and the data can be exported.

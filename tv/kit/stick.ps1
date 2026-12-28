@@ -40,7 +40,7 @@ function Write-Log([string]$Text) {
         [IO.File]::AppendAllText($LogFile, (Get-Date -Format 'HH:mm:ss') + '  ' + (Protect-Text $Text) + "`r`n")
     } catch { return } # a folder that cannot be written to must not stop the kit
 }
-function Say([string]$Text, [string]$Color = 'White') { Write-Host $Text -ForegroundColor $Color; if ($Text) { Write-Log "SAYS: $Text" } }
+function Say([string]$Text, [string]$Color = 'White') { Write-Host $Text -ForegroundColor $Color; if ($Text -and $Text -notmatch '^  [0-9]  ') { Write-Log "SAYS: $Text" } }
 # Ends the current step only: the menu catches it, so the stick stays connected.
 function Stop-Kit([string]$Text) { throw "TT:$Text" }
 
@@ -221,7 +221,15 @@ function Install-Screen {
         Say 'Which screen? Admin > Health > Live link: switch it on and paste the whole link here (https://.../live/...).'
         $link = (Read-Host 'Live link').Trim()
     }
-    $pin = New-Pin
+    $pin = ''
+    while (-not $Address -and $pin -notmatch '^[0-9]{6}$') {
+        $pin = (Read-Host 'Your own staff code, 6 digits (or only Enter: the kit makes one up)').Trim()
+        if (-not $pin) { break }
+        $script:Secrets += $pin
+        if ($pin -notmatch '^[0-9]{6}$') { Say 'It has to be exactly 6 digits, because it is typed with the remote.' 'Yellow' }
+        elseif ($pin -match '^(\d)\1{5}$' -or '01234567890 09876543210'.Contains($pin)) { Say 'That one is too easy to guess. Please take another.' 'Yellow'; $pin = '' ; continue }
+    }
+    if (-not $pin) { $pin = New-Pin }
     $script:Secrets += @($pin, $link, $link.Split('/')[-1], ($link -replace '^[a-z]+://' -replace '[/:?].*$'))
     $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($link))
     $answer = Send-Order "--es order setup --es address $b64 --es pin $pin"
@@ -404,7 +412,10 @@ function Close-Window {
     foreach ($name in @('window.txt', 'window-errors.txt')) {
         $file = Join-Path $LogFolder $name
         if (-not (Test-Path -LiteralPath $file)) { continue }
-        try { Write-Log "$name`: $(Get-Content -LiteralPath $file -Raw)"; Remove-Item -LiteralPath $file } catch { Write-Log "window: $($_.Exception.Message)" }
+        try { Write-Log "$name`: $(Get-Content -LiteralPath $file -Raw)" } catch { Write-Log "window: $($_.Exception.Message)" }
+        # A helper of the window can hold the file a few seconds longer.
+        for ($i = 0; $i -lt 12 -and (Test-Path -LiteralPath $file); $i++) { try { Remove-Item -LiteralPath $file -ErrorAction Stop } catch { Start-Sleep -Milliseconds 500 } }
+        if (Test-Path -LiteralPath $file) { Write-Log "window: $name is still there" }
     }
 }
 function Show-Window {
@@ -618,7 +629,7 @@ function Write-Report {
     $b = New-Object Text.StringBuilder
     $part = { param($Title, $Text) [void]$b.AppendLine("=== $Title ==="); [void]$b.AppendLine("$Text".Trim()); [void]$b.AppendLine('') }
     $tests = '(not run this time)'; if ($script:Results.Count) { $tests = $script:Results -join "`r`n" }
-    & $part 'TachTach stick report' "$(Get-Date -Format 'yyyy-MM-dd HH:mm')  kit 5, PowerShell $($PSVersionTable.PSVersion), $([Environment]::OSVersion.VersionString)`r`nconnected by $(if ($script:Serial -match ':\d+$|\._adb') { 'Wi-Fi' } else { 'USB cable' }), adb $(if ((Invoke-Adb @('version')) -cmatch 'Version (\S+)') { $Matches[1] })"
+    & $part 'TachTach stick report' "$(Get-Date -Format 'yyyy-MM-dd HH:mm')  kit 6, PowerShell $($PSVersionTable.PSVersion), $([Environment]::OSVersion.VersionString)`r`nconnected by $(if ($script:Serial -match ':\d+$|\._adb') { 'Wi-Fi' } else { 'USB cable' }), adb $(if ((Invoke-Adb @('version')) -cmatch 'Version (\S+)') { $Matches[1] })"
     & $part 'Tests' $tests
     # The report matters most when the stick is in trouble, so no question to it may stop the report.
     $alive = $false

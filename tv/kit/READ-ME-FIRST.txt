@@ -15,7 +15,7 @@ PART 1 - Try it. Nothing gets locked, nothing gets erased. About 10 minutes.
  4. A stick on a USB cable to the computer is found by itself (not every stick can do that). Otherwise
     type its IP address: on the TV, Settings > Network & Internet > your Wi-Fi.
     Then say Always allow on the TV.
- 5. Choose 1 and paste the live link. Write down the staff code it shows.
+ 5. Choose 1 and paste the live link. Then choose your own 6-digit staff code (Enter = the kit makes one up).
  6. Speed: press Left, Right, Left, Right, OK on the remote, type the code, choose Speed meter.
     Let it go through all the pages once and take a photo. Also a photo of Settings > System > About.
 
