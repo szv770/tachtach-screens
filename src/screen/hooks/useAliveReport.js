@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { ALIVE_EVERY_MS } from '../../shared/kioskAlive.js';
+import { hasLine, SLOW_MS } from '../../shared/liveLine.js';
 
 /**
  * Tells the server every 20 s "I am alive and painting" (src/shared/kioskAlive.js). A requestAnimationFrame loop remembers
@@ -27,7 +28,7 @@ export function useAliveReport(enabled) {
       }).catch(() => {});
     };
     send();
-    const id = setInterval(send, ALIVE_EVERY_MS);
+    const id = setInterval(send, hasLine() ? SLOW_MS : ALIVE_EVERY_MS); // cloud: every note wakes the school
     return () => { cancelAnimationFrame(raf); clearInterval(id); };
   }, [enabled]);
 }

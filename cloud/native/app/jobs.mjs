@@ -1,7 +1,8 @@
 /**
  * The start-up job of src/server/app.js, cut into named pieces for the cloud:
  *   runLocalSetup   once per app version: moves old settings and adds new built-in slides and categories. No internet.
- *   everyWake       puts back what only lives in memory (a freeze, a running countdown). No internet, no timer left behind.
+ *   everyWake       puts back what only lives in memory (a freeze, today's countdowns). No internet, no timer left behind.
+ *   nextEdge, tellEdges   the moments an open screen must be told that a countdown or a freeze begins or ends.
  *   plan, runJob    the timed work, one job at a time, for the school's alarm (src/school.mjs). When: plan.mjs. The full list: ../README.md.
  */
 import { readJSON, updateJSON } from '../../../src/server/storage.js';
@@ -10,7 +11,7 @@ import { migrateSettingsKeys } from '../../../src/server/settings-migrate.js';
 import { ensureBuiltinSlides } from '../../../src/server/builtin-slides.js';
 import { ensureDefaultCategories, ensureCategoryDefaultAlerts, ensureCategoryKinds } from '../../../src/server/scheduleStore.js';
 import { freeze } from '../../../src/server/freeze.js';
-import { initCountdowns } from '../../../src/server/countdown.js';
+import { initCountdowns, countdownEdge, tellCountdownEdges } from '../../../src/server/countdown.js';
 import { fetchAll, fetchZmanimOnly } from '../../../src/fetchers/index.js';
 import { dataSourceOf } from '../../../src/fetchers/dataSource.js';
 import { fetchWeather } from '../../../src/fetchers/weather.js';
@@ -40,6 +41,19 @@ export async function runLocalSetup() {
 export async function everyWake() {
   await freeze.init();
   await initCountdowns();
+}
+
+/** Saving one of these can move an edge. */
+export const EDGE_DOCS = ['settings.json', 'schedule.json', 'schedule-dates.json', 'slides.json', 'freeze.json'];
+/** The next moment an open screen must hear something that nobody saves just then: a countdown or a freeze begins or ends. */
+export async function nextEdge(now) {
+  await initCountdowns(); // a save lists them again too, but does not wait for it
+  return Math.min(countdownEdge(now), freeze.nextEdge(now));
+}
+/** Say what began or ended after `since`, up to and including `now`. Start and end only: the screen counts down by itself. */
+export async function tellEdges(since, now) {
+  tellCountdownEdges(since, now);
+  await freeze.evaluate({ force: true }); // always: a freeze that ran out while the school slept is already gone from the config
 }
 
 /** What is due and when the alarm must ring next, from the documents as they are now. `Date` here is the school's own. */

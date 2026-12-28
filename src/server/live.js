@@ -8,7 +8,7 @@ import { readJSON, writeJSON } from './storage.js';
 import { userForRequest, localhostOrAuth, localhostOnly } from './middleware.js';
 import { normalizeIp } from './clientIp.js';
 import { getViewerClientCount } from './sse.js';
-import { buildCsp } from './csp.js';
+import { buildCsp, lineHostOf } from './csp.js';
 import { sendPush } from './push.js';
 import activity from './activity.js';
 import { isActive, zonedParts, DEFAULT_TZ } from '../shared/announcements.js';
@@ -97,6 +97,12 @@ export async function isViewer(req) {
   const c = req.cookies?.[COOKIE];
   if (!c || typeof c !== 'string') return false;
   try { const cfg = await readConfig(); return cfg.enabled && safeEq(tokenFor(cfg), c); } catch { return false; }
+}
+
+/** Cloud version (lineGate.js): what an open live line keeps of a viewer's cookie, or null while the live view is off. Changes with the word. */
+export async function viewerPass() {
+  const cfg = await readConfig();
+  return cfg.enabled ? crypto.createHash('sha256').update(tokenFor(cfg)).digest('hex') : null;
 }
 
 /** Wrap a kiosk-only guard so a live viewer also passes (the request is tagged req.liveViewer). */
@@ -231,9 +237,9 @@ button{margin-top:14px;width:100%;font-size:20px;font-weight:700;padding:14px;bo
 function sendFormPage(res, status, note) {
   res.status(status).set({ 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': PAGE_CSP, 'X-Robots-Tag': 'noindex', 'Cache-Control': 'no-store' }).send(formPage(note));
 }
-function sendViewer(res) {
+function sendViewer(req, res) {
   if (!fs.existsSync(DIST_SCREEN)) return res.status(503).type('text').send('Run `npm run build` first.');
-  res.set({ 'Content-Security-Policy': buildCsp('screen'), 'X-Robots-Tag': 'noindex', 'Cache-Control': 'no-store' });
+  res.set({ 'Content-Security-Policy': buildCsp('screen', undefined, lineHostOf(req)), 'X-Robots-Tag': 'noindex', 'Cache-Control': 'no-store' });
   return res.sendFile(DIST_SCREEN);
 }
 
@@ -279,7 +285,7 @@ const guessGuard = createGuessGuard({
 /** Public routes: /live (type the word; admins go straight in) and /live/:word. */
 export const liveRouter = Router();
 liveRouter.get('/live', async (req, res) => {
-  if (await userForRequest(req)) return sendViewer(res); // a signed-in admin needs no word
+  if (await userForRequest(req)) return sendViewer(req, res); // a signed-in admin needs no word
   const w = typeof req.query.w === 'string' ? req.query.w.trim().toLowerCase() : '';
   if (w) return res.redirect(302, `/live/${encodeURIComponent(w)}`);
   return sendFormPage(res, 200);
@@ -290,7 +296,7 @@ liveRouter.get('/live/:word', async (req, res) => {
   const cfg = await readConfig();
   if (!wordMatches(cfg, req.params.word)) { guessGuard.fail(key); return sendFormPage(res, 404, 'That word is not right, or the live view is switched off.'); }
   res.cookie(COOKIE, tokenFor(cfg), { httpOnly: true, sameSite: 'lax', secure: req.secure || req.headers['x-forwarded-proto'] === 'https', maxAge: COOKIE_MAX_AGE, path: '/' });
-  return sendViewer(res);
+  return sendViewer(req, res);
 });
 
 /** Who switched the public live view on, changed its word or the touch switches (audit L2). Never writes the word itself. */

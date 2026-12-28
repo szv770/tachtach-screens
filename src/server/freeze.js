@@ -11,7 +11,7 @@
 import { readJSON, writeJSON } from './storage.js';
 import {
   sanitizeConfig, sanitizeWindows, sanitizeMessage, resolveFreeze, kioskView, resumeConfig, expireManual, pruneResumed,
-  untilFor, MODES, STYLES, DURATIONS, defaultConfig, resolveTz,
+  nextFreezeEdge, untilFor, MODES, STYLES, DURATIONS, defaultConfig, resolveTz,
 } from '../shared/freeze.js';
 import { zmanMinutes } from '../shared/dayNight.js';
 import { cloudNative } from './cloudNative.js';
@@ -152,7 +152,7 @@ export function createFreezeController({
     return snapshot();
   }
 
-  return { init, stop, evaluate, snapshot, set, resume, saveSchedule, getKioskView: current, _config: () => config };
+  return { init, stop, evaluate, snapshot, set, resume, saveSchedule, getKioskView: current, nextEdge: (ms = now()) => nextFreezeEdge(config, ms, ctx.tz), _config: () => config };
 }
 
 export const freeze = createFreezeController();

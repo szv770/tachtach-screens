@@ -6,6 +6,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { colors, adminFonts, inputStyle } from '../../styles/admin-tokens.js';
 import { can, effectiveCaps } from '../../../shared/permissions.js';
 import { apiFetch, notify } from '../../hooks/useAdminState.js';
+import { pollEvery } from '../../../shared/liveLine.js';
 import { ConfirmDialog, ToggleSwitch } from '../ui.jsx';
 import Icon from '../ui/Icon.jsx';
 
@@ -59,8 +60,8 @@ export default function LiveLinkCard({ me }) {
     alive.current = true;
     if (!allowed) return undefined;
     load();
-    const t = setInterval(load, 15000);
-    return () => { alive.current = false; clearInterval(t); };
+    const stop = pollEvery(load, 15000);
+    return () => { alive.current = false; stop(); };
   }, [allowed, load]);
 
   if (!allowed) return null;

@@ -1,11 +1,13 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { hasLine, pollEvery } from '../../shared/liveLine.js';
 
 /**
  * Load something now and keep it fresh: re-asks every `ms` while the tab is visible (and straight away when
  * it becomes visible again). A failed refresh keeps the last good data and sets `error`.
+ * On a page of the cloud version it re-asks at every news instead (`on`: which news), see src/shared/liveLine.js.
  * Returns { data, error, loading, reload }.
  */
-export default function usePolled(load, ms = 15000, { enabled = true } = {}) {
+export default function usePolled(load, ms = 15000, { enabled = true, on } = {}) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -31,10 +33,11 @@ export default function usePolled(load, ms = 15000, { enabled = true } = {}) {
     if (!enabled) { setLoading(false); return () => { alive.current = false; }; }
     reload();
     const tick = () => { if (document.visibilityState !== 'hidden') reload(); };
-    const t = setInterval(tick, ms);
+    const stop = pollEvery(tick, ms, { on });
+    if (hasLine()) return () => { alive.current = false; stop(); }; // it looks after a hidden tab itself
     document.addEventListener('visibilitychange', tick);
-    return () => { alive.current = false; clearInterval(t); document.removeEventListener('visibilitychange', tick); };
-  }, [reload, ms, enabled]);
+    return () => { alive.current = false; stop(); document.removeEventListener('visibilitychange', tick); };
+  }, [reload, ms, enabled, on]);
 
   return { data, error, loading, reload };
 }

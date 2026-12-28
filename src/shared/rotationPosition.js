@@ -76,6 +76,12 @@ export function simulate(report, now, { currentIds } = {}) {
   return { known: true, index: i, slideId: list[i].id, elapsedMs: 0, remainingMs: null, paused: false, stuck: true };
 }
 
+/** The cloud version's TV does not report an ordinary next slide (each report would wake the school), so a report is walked forward to now. */
+export function walkReport(report) {
+  const at = report && simulate({ list: report.slides, slideId: report.slideId, startedAt: 0, paused: !!(report.paused || report.held) }, Math.max(0, Number(report.elapsedMs) || 0));
+  return at?.known ? { ...report, slideId: at.slideId, elapsedMs: at.elapsedMs } : report;
+}
+
 /**
  * What the Live Preview should do for a `screen-slide` event. report: the server's payload
  * { slideId, index, elapsedMs (at send time), paused, held, slides:[{id,ms}] }, `ownIds` = the preview's own

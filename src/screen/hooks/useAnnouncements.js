@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { pollEvery } from '../../shared/liveLine.js';
 import { selectActive } from '../../shared/announcements.js';
 import { autoItemsFor } from '../../shared/kiddushLevana.js';
 import { guestTakeoverItems } from '../../shared/shiurim.js';
@@ -32,8 +33,8 @@ export function useAnnouncements(items, tz, auto) {
     let alive = true;
     const load = () => fetch('/api/kiddush-levana/shown').then((r) => (r.ok ? r.json() : {})).then((j) => alive && setShown(j || {})).catch(() => {});
     load();
-    const id = setInterval(load, 20000);
-    return () => { alive = false; clearInterval(id); };
+    const stop = pollEvery(load, 20000);
+    return () => { alive = false; stop(); };
   }, [klOn]);
   const extra = klOn ? autoItemsFor({ settings: auto.settings, cache: auto.cache, kiddushLevanaShown: shown }, now) : [];
   // a guest speaker's day banner / one-time takeover (src/shared/shiurim.js): virtual, never stored, same selectActive() as real posts

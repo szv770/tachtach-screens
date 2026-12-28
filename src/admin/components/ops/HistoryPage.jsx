@@ -30,7 +30,7 @@ function dayHeading(iso, now = new Date()) {
 const clock = (iso) => new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 
 export default function HistoryPage({ me, onChanged }) {
-  const { data, error, loading, reload } = usePolled(() => opsApi.history(150), 30000);
+  const { data, error, loading, reload } = usePolled(() => opsApi.history(150), 30000, { on: 'history' });
   const [only, setOnly] = useState('all');
   const [busy, setBusy] = useState(null);
   const [refused, setRefused] = useState({}); // undo id -> plain message from the server

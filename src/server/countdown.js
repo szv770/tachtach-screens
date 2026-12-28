@@ -4,6 +4,7 @@ import { dayCodeFor, countdownDisplayOf, isScheduleSlideOn } from '../shared/sch
 import { getEffectiveSchedule, toISODate } from '../shared/scheduleResolution.js';
 import { resolveStages } from '../shared/scheduleStages.js';
 import { expandForTimers, sanitizeGroups } from '../shared/scheduleGroups.js';
+import { cloudNative } from './cloudNative.js';
 
 /** @type {Map<string, NodeJS.Timeout>} entry id -> alert start timer */
 const alertTimers = new Map();
@@ -24,12 +25,29 @@ const endTimers = new Map();
 const activeAlerts = new Map();
 
 /**
+ * Cloud version: no timers (they would keep the school awake). Today's alerts are only listed ({ data, from, to } in ms), what runs now
+ * is worked out when somebody asks, and the school's alarm rings at the edges (countdownEdge, tellCountdownEdges). The screen counts
+ * down by itself on both.
+ */
+const onRead = cloudNative();
+let listed = [];
+/** The next moment after `ms` at which a countdown begins or ends. */
+export const countdownEdge = (ms) => Math.min(Infinity, ...listed.flatMap((a) => [a.from, a.to]).filter((t) => t > ms));
+/** Say what began (and still runs) or ended after `since`, up to and including `now`. */
+export function tellCountdownEdges(since, now) {
+  const inside = (t) => t > since && t <= now;
+  for (const { data, to } of listed) if (inside(to)) broadcast('countdown-end', { id: data.id, name: data.name, nameHe: data.nameHe, time: data.time });
+  for (const { data, from, to } of listed) if (inside(from) && to > now) broadcast('countdown-start', { ...data, secondsRemaining: Math.round((to - now) / 1000) });
+}
+
+/**
  * The running countdown whose event is soonest, or null.
  * @returns {object|null}
  */
 export function getActiveCountdown() {
   let best = null;
-  for (const a of activeAlerts.values()) {
+  const running = onRead ? listed.filter((a) => a.from <= Date.now()).map((a) => a.data) : activeAlerts.values();
+  for (const a of running) {
     const secondsRemaining = Math.round((new Date(a.targetTime).getTime() - Date.now()) / 1000);
     if (secondsRemaining <= 0) continue;
     if (!best || a.targetTime < best.targetTime) best = { ...a, secondsRemaining };
@@ -83,8 +101,8 @@ function scheduleEntryAlert(entry) {
   const eventMs = eventTime.getTime();
   const alertMs = eventMs - alertMinutes * 60 * 1000;
 
-  // If the event time has already passed today, skip
-  if (eventMs <= now) return;
+  // If the event time has already passed today, skip (the cloud version lists it: its end may still have to be told)
+  if (eventMs <= now && !onRead) return;
 
   // If the alert start time has already passed but event hasn't,
   // fire alert immediately with remaining seconds
@@ -111,6 +129,8 @@ function scheduleEntryAlert(entry) {
     mode: displayMode,
     targetTime: new Date(eventMs).toISOString(),
   };
+
+  if (onRead) { listed.push({ data: alertData, from: alertMs, to: eventMs }); return; }
 
   const startTimer = setTimeout(() => {
     alertTimers.delete(entry.id);
@@ -171,6 +191,7 @@ export async function initCountdowns() {
     readJSON('settings.json').catch(() => null),
   ]);
   const groups = sanitizeGroups(settings?.scheduleGroups);
+  listed = []; // only now: until here the old list still answers
 
   // Schedule slide switched off → no schedule-driven alerts at all.
   if (!isScheduleSlideOn(slides)) {

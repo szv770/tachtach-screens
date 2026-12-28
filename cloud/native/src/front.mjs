@@ -12,6 +12,10 @@ const SAFE = ['GET', 'HEAD', 'OPTIONS'];
 /** Called by programs, not by our pages, so they bring no Origin. Each checks a key or a one-time code instead of a cookie. */
 const NO_ORIGIN = /^\/(mcp|oauth\/(register|token|revoke))\/?$/i;
 
+/** The one address of the live line, and the cookies that can open it (step 5 adds the TV's pass). Without one the answer is the same 404, and no school wakes. */
+const LINE = '/live-line';
+const MAY_ASK = /(?:^|;\s*)__Host-(tachtach_session|tt_live)=[^;]/;
+
 async function schoolFor(url, env) {
   const name = url.hostname.toLowerCase().replace(/\.$/, '');
   if (!/^[a-z0-9.-]{1,253}$/.test(name)) return null;
@@ -38,5 +42,6 @@ export async function handle(request, env) {
   if ((isLine || !SAFE.includes(request.method)) && !NO_ORIGIN.test(url.pathname) && request.headers.get('origin') !== `https://${url.host}`) {
     return Response.json({ error: 'That request did not come from this page. Open the page again and retry.' }, { status: 403, headers: { 'cache-control': 'no-store' } });
   }
+  if ((isLine || url.pathname === LINE) && !(isLine && url.pathname === LINE && request.method === 'GET' && MAY_ASK.test(request.headers.get('cookie') ?? ''))) return notFound();
   return env.SCHOOL.getByName(id).fetch(new Request(request, { headers: cleanHeaders(request, url), redirect: 'manual' }));
 }

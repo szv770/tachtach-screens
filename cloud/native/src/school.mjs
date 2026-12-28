@@ -4,7 +4,9 @@
  */
 import { DurableObject } from 'cloudflare:workers';
 import { keyFrom, seal, unseal, validKey } from '../../gateway.mjs';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { startCopy } from './copy.mjs';
+import { Lines } from './lines.mjs';
 import { zoneOr } from './schoolTime.mjs';
 import { withoutInternalHeaders } from './headers.mjs';
 import { VERSION } from '../out/meta.mjs';
@@ -19,6 +21,13 @@ const GAP_MS = 60_000; // the shortest time between two alarms of a school that 
 const START_RETRY = [5, 10, 20, 40, 60]; // minutes, when a school can not start
 /** How long one job, and all jobs of one alarm together, may wait for other sites: a dead site must not keep a school awake. */
 export const LIMITS = { job: 30_000, alarm: 90_000 };
+/** Saving one of these changes nothing on a screen, so nobody is told. Anything else, also a document that is new one day, is news. */
+const QUIET_DOCS = new Set([KEYS, 'users.json', 'activity.json', 'undo.json', 'push.json', 'oauth-codes.json', 'oauth-clients.json']);
+/** Who may hold a line depends on these. */
+const LINE_DOCS = new Set(['users.json', 'live.json']);
+const HISTORY_DOCS = new Set(['activity.json', 'undo.json']);
+/** True while the app answers a GET: what it saves then is never news. Otherwise a page that asks after every news could go round for ever. */
+const reading = new AsyncLocalStorage();
 const text = new TextEncoder();
 const utf8 = new TextDecoder();
 
@@ -30,14 +39,18 @@ const freePort = () => { nextPort = nextPort >= 60_000 ? 10_000 : nextPort + 1; 
 const plain = (status, message) => new Response(message, { status, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
 
 export class School extends DurableObject {
-  #key = null; #copy = null; #starting = null; #writes = Promise.resolve(); #sizes = new Map(); #busy = 0; #zoneChanged = false; #marks = null; #planAgain = false; #planned = {}; #working = null;
+  #key = null; #copy = null; #starting = null; #writes = Promise.resolve(); #sizes = new Map(); #busy = 0; #zoneChanged = false; #marks = null; #planAgain = false; #planned = {}; #working = null; #lines;
 
   constructor(ctx, env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
     this.sql.exec('CREATE TABLE IF NOT EXISTS docs(name TEXT, part INTEGER, data BLOB, PRIMARY KEY(name, part)) WITHOUT ROWID');
     this.sql.exec('CREATE TABLE IF NOT EXISTS meta(name TEXT PRIMARY KEY, value BLOB) WITHOUT ROWID');
-    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
+    this.#lines = new Lines(ctx, {
+      stillGood: async (grants) => (await this.#running()).line.stillGood(grants),
+      busy: () => this.#busy > 0, now: () => this.now(), log: (e) => this.log('error', ['[line]', e]),
+      seen: { read: () => Number(this.#meta('tv-seen')) || null, write: (ms) => this.#setMeta('tv-seen', String(ms)) },
+    });
   }
 
   // ── Database ──────────────────────────────────────────────────────────────
@@ -72,7 +85,12 @@ export class School extends DurableObject {
     await this.onDisk();
     this.#sizes.set(name, bytes.length);
     if (name === 'settings.json' && this.#copy && this.#zoneOf(json) !== this.#copy.timezone) this.#zoneChanged = true;
-    if (this.#copy?.jobs.PLAN_DOCS.includes(name)) this.#planAgain = true;
+    const copy = this.#copy;
+    if (!copy) return; // a first document, or one written while the school starts
+    if (copy.jobs.PLAN_DOCS.includes(name) || (this.#lines.count() && copy.jobs.EDGE_DOCS.includes(name))) this.#planAgain = true;
+    if (LINE_DOCS.has(name)) this.#lines.checkAll();
+    if (HISTORY_DOCS.has(name)) this.#lines.tell('previews', 'history', {});
+    if (!QUIET_DOCS.has(name) && !reading.getStore()) this.#lines.news();
   }
   // Three steps of a save with a name of their own, so the tests can make each one slow or fail (test/harness-worker.mjs).
   async encrypt(name, bytes) {
@@ -126,6 +144,7 @@ export class School extends DurableObject {
     const copy = await startCopy({
       dir: `/tmp/${crypto.randomUUID()}`, port: freePort(), timezone: this.#zoneOf(docs.get('settings.json')), docs, previewKey: JSON.parse(docs.get(KEYS)).previewKey,
       store: { put: (n, j) => this.putDocument(n, j), remove: (n) => this.removeDocument(n), large: () => this.#large() },
+      line: this.#lines.forApp(),
       log: (level, args) => this.log(level, args),
     });
     try {
@@ -185,8 +204,23 @@ export class School extends DurableObject {
     // Another time zone: the running copy still has the old clock. The alarm starts a new one, and plans with that.
     const plan = this.#zoneChanged || !this.#copy ? null : await this.#plan(this.#copy);
     const waits = planned && plan && !plan.due.some(({ id, key }) => key !== planned[id]);
-    const at = Math.max(this.now() + (waits ? GAP_MS : 1000), plan?.next ?? 0);
+    const edge = plan ? await this.#edge(this.#copy) : Infinity; // to the second: a screen is waiting
+    const at = Math.min(Math.max(this.now() + (waits ? GAP_MS : 1000), plan?.next ?? 0), Math.max(edge, this.now() + 1));
     if (Math.abs((await this.ctx.storage.getAlarm() ?? 0) - at) > 500) await this.setAlarm(at);
+  }
+
+  /**
+   * A countdown or a freeze that begins or ends by the clock: says what passed since the last look and returns the next moment. Only while
+   * somebody listens; a school without an open page does not wake for it. `edge` in the database = the moment the alarm was last set to.
+   */
+  async #edge(copy) {
+    const was = Number(this.#meta('edge')) || Infinity;
+    if (!this.#lines.count()) { if (was < Infinity) this.sql.exec("DELETE FROM meta WHERE name = 'edge'"); return Infinity; }
+    const now = this.now();
+    if (was <= now) { await copy.jobs.tellEdges(was - 1, now); await this.#lines.flush(); }
+    const next = await copy.jobs.nextEdge(now);
+    if (next !== was) this.#setMeta('edge', String(next));
+    return next;
   }
 
   /** Does everything that is due, one job after the other. Asked twice at the same time, it still does it once. */
@@ -203,6 +237,7 @@ export class School extends DurableObject {
       for (const { id, key, fails } of due) {
         const ms = Math.min(limits.job, end - Date.now());
         if (ms < limits.job / 10) break; // the rest stays due
+        await this.#edge(copy); // a slow website may not hold up a countdown
         const now = this.now();
         // Counted as failed until it is done: a job that takes the whole school down is then not the first one tried again.
         await this.#mark(id, { ...this.#marks[id], tried: now, triedKey: key, fails: fails + 1 });
@@ -226,8 +261,10 @@ export class School extends DurableObject {
     try {
       if (!this.#meta('ready')) return; // not set up: provision() sets the first alarm
       await this.setAlarm(this.now() + SAFETY_MS);
+      await this.#edge(await this.#running());
       await this.runDue();
       await this.#setNext(this.#planned);
+      await this.#lines.flush();
       if (this.#meta('alarm-fails')) this.sql.exec("DELETE FROM meta WHERE name = 'alarm-fails'");
     } catch (e) {
       console.error(`${this.schoolId} alarm failed: ${e.name}`);
@@ -253,25 +290,32 @@ export class School extends DurableObject {
     this.#busy++;
     try {
       if (new URL(request.url).pathname === '/live-line') return await this.#liveLine(copy, request, headers);
-      return await copy.handle(new Request(request, { headers }));
+      return await reading.run(['GET', 'HEAD', 'OPTIONS'].includes(request.method), () => copy.handle(new Request(request, { headers })));
     } finally {
       this.#busy--;
+      await this.#lines.flush(); // before the answer: who was just removed has already lost the line when the admin reads "removed"
       if (this.#planAgain) await this.#setNext().catch((e) => this.log('error', ['[alarm] could not be moved:', e])); // the alarm that is set stays
     }
   }
-  /** Step 3 sends updates over this line. For now it only proves that an open line lets the school sleep. The app itself decides who may listen. */
+  /** The live line (src/lines.mjs). The app decides who may have one, with the gate of its own /stream address. */
   async #liveLine(copy, request, headers) {
-    if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') return Response.json({ error: 'Not found' }, { status: 404 });
+    const no = (status) => Response.json({ error: 'Not found' }, { status, headers: { 'cache-control': 'no-store' } });
+    if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') return no(404);
     const ask = new Headers(headers);
     for (const h of [...ask.keys()]) if (/^(upgrade|connection|sec-websocket-)/i.test(h)) ask.delete(h);
+    const ticket = crypto.randomUUID();
+    ask.set('x-tt-line', ticket);
     const allowed = await copy.handle(new Request(new URL('/stream', request.url), { headers: ask }));
-    if (allowed.status !== 204) return Response.json({ error: 'Not found' }, { status: 404 });
+    const got = copy.line.take(ticket);
+    if (allowed.status !== 204 || !got) return no(allowed.status === 429 ? 429 : 404);
     const { 0: client, 1: server } = new WebSocketPair();
-    this.ctx.acceptWebSocket(server);
+    if (!this.#lines.count()) this.#planAgain = true; // the first page: from now on the alarm also rings for countdowns and freezes
+    this.#lines.accept(server, got);
     return new Response(null, { status: 101, webSocket: client });
   }
-  webSocketMessage() {}
-  webSocketClose(ws, code) { try { ws.close(code === 1005 || code === 1006 ? 1000 : code); } catch { /* already closed */ } }
+  webSocketMessage(ws) { this.#lines.unwanted(ws); }
+  webSocketClose(ws, code) { this.#lines.closed(ws, code); }
+  webSocketError(ws) { this.#lines.closed(ws); }
 
   // ── For this Worker only (no web address leads here) ──────────────────────
   /**

@@ -447,6 +447,13 @@ export function createUserStore({
     return token;
   }
 
+  const alive = (s, t) => Date.parse(s.expiresAt) > t && Date.parse(s.createdAt) + SESSION_MAX_MS > t;
+  /** Is the login with this hash still good? Only looks (the cloud version's live line asks it before every message). */
+  async function sessionAlive(hash) {
+    const s = (await load()).users.flatMap((u) => u.sessions).find((x) => x.hash === hash);
+    return !!s && alive(s, now());
+  }
+
   /** token -> { user, sessionHash } | null. Rolls the expiry at most hourly. */
   async function getSession(token) {
     if (!token || typeof token !== 'string') return null;
@@ -456,7 +463,7 @@ export function createUserStore({
     for (const u of d.users) {
       const s = u.sessions.find((x) => x.hash === hash);
       if (!s) continue;
-      if (Date.parse(s.expiresAt) <= t || Date.parse(s.createdAt) + SESSION_MAX_MS <= t) return null;
+      if (!alive(s, t)) return null;
       if (SESSION_MS - (Date.parse(s.expiresAt) - t) > ROLL_INTERVAL_MS) {
         await tx(async (dd) => {
           const uu = byId(dd, u.id);
@@ -907,7 +914,7 @@ export function createUserStore({
     ensureMigrated, bootstrapAdmin, isSetupComplete,
     listUsers, userCount, getUser, getPublicUser, createUser, updateUser, removeUser, markLogin,
     hashPassword, setPassword, setPasswordHash, verifyLogin,
-    createSession, getSession, destroySession, destroyUserSessions,
+    createSession, getSession, sessionAlive, destroySession, destroyUserSessions,
     canonicalLogin, createApiToken, getByApiToken, createOAuthConnection, refreshOAuthConnection, oauthClientIdsInUse, revokeOAuthToken, listApiTokens, listAllApiTokens, updateApiToken, revokeApiToken, revokeAllApiTokens,
     createPreAuth, getPreAuth, clearPreAuth,
     beginTotpEnrollment, confirmTotp, verifyTotp, disableTotp,

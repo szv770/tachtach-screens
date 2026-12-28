@@ -50,7 +50,8 @@ import { withoutShabbosSlides } from '../shared/shabbosMode.js';
 import { phaseOf, rotationTypeFor, filterShabbosRows, screenModeFor, shabbosOptions, shabbosPageState, zmanimFresh } from '../shared/shabbosPage.js';
 import { ShabbosSign } from './components/slides/ShabbosSlide.jsx';
 import FrozenScreen from './components/FrozenScreen.jsx';
-import { toList, followTarget } from '../shared/rotationPosition.js';
+import { toList, followTarget, walkReport } from '../shared/rotationPosition.js';
+import { hasLine, SLOW_MS } from '../shared/liveLine.js';
 import { sideNotesLimits } from '../shared/railNotes.js';
 import { freezeInForce, coversScreen, isEmergencyTakeover } from '../shared/freeze.js';
 
@@ -349,13 +350,15 @@ function AppContent() {
   slideRotationRef.current = slideRotation;
 
   // Live Preview 'Follow the TV' (default ON, remembered per browser; the admin toggles it by postMessage).
+  const reported = useRef({ key: null, at: 0 }); // cloud version: the last slide report
   const followRef = useRef({ on: _isPreview ? readFollowSetting() : false, payload: null, at: 0, seeded: false });
   const applyFollowRef = useRef(() => {});
   applyFollowRef.current = () => {
     const f = followRef.current;
     if (!_isPreview || !f.payload) return;
     const sr = slideRotationRef.current;
-    const t = followTarget({ ...f.payload, elapsedMs: (f.payload.elapsedMs || 0) + (Date.now() - f.at) }, sr.enabledSlides.map((x) => x.id));
+    const report = { ...f.payload, elapsedMs: (f.payload.elapsedMs || 0) + (Date.now() - f.at) };
+    const t = followTarget(hasLine() ? walkReport(report) : report, sr.enabledSlides.map((x) => x.id));
     if (!t) return;
     f.seeded = true;
     sr.seekTo(t.index, t.elapsedMs);
@@ -533,6 +536,7 @@ function AppContent() {
         // Commands are for the REAL screen. The Live Preview is its own copy: it follows the TV through
         // `screen-slide` reports (or runs free), so it ignores them, except Blank while it follows.
         if (_isPreview && !(data?.action === 'blank' && followRef.current.on)) break;
+        reported.current.at = 0;
         const sr = slideRotationRef.current;
         switch (data?.action) {
           case 'pause':
@@ -600,6 +604,11 @@ function AppContent() {
   const rotationListKey = slideRotation.enabledSlides.map((s) => s.id).join('|');
   useEffect(() => {
     if (_isPreview || _isDatePreview) return;
+    if (hasLine()) { // cloud: an ordinary next slide is no news (each report would wake the school); the preview walks the list itself (walkReport)
+      const key = [slideRotation.isPaused, rotationListKey, heldBy, overlay].join('~');
+      if (key === reported.current.key && Date.now() - reported.current.at < SLOW_MS) return;
+      reported.current = { key, at: Date.now() };
+    }
     fetch('/api/screen/report', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
