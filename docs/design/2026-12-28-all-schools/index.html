@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>All schools dashboard</title>
+<meta name="claude:search" content="Clickable mockup of a developer dashboard for digital signage in many schools. Each TV is drawn as a small screen, lit when on and dark when off. The viewer can open a school, add a school, pair a TV, choose which screens a person may use, and start a support visit. Warm cream and red admin look, phone first. Also: fleet dashboard, multi-tenant admin, device monitor.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Manrope:wght@500;600;700;800&display=swap">
+<style>
+:root{color-scheme:light;--bg:#F4F1EA;--surface:#fff;--sunken:#ECE7DC;--text:#1D1B17;--dim:#5E5850;--line:rgba(29,27,23,.12);--accent:#B4322A;--accent-ink:#fff;--soft:#F6E3DF;--gold:#85600F;--gold-soft:#F3E8CF;--ok:#2A7048;--ok-soft:#DDEEE3;--warn:#955509;--warn-soft:#F7E8D2;--bad:#B3301F;--bad-soft:#F8E2DF;--sh:0 1px 2px rgba(40,30,15,.07),0 3px 12px rgba(40,30,15,.05);--bezel:#26231f;--off:#3a3631}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#121110;--surface:#1C1A18;--sunken:#0C0B0A;--text:#F3EEE4;--dim:#B5AD9F;--line:rgba(243,238,228,.13);--accent:#F0705F;--accent-ink:#1A0806;--soft:#3a211d;--gold:#D9AE57;--gold-soft:#332a19;--ok:#5CC48A;--ok-soft:#1c3226;--warn:#E5A04A;--warn-soft:#35291a;--bad:#F06A5E;--bad-soft:#3a201d;--sh:0 1px 2px rgba(0,0,0,.5);--bezel:#4a453e;--off:#0b0a09}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#121110;--surface:#1C1A18;--sunken:#0C0B0A;--text:#F3EEE4;--dim:#B5AD9F;--line:rgba(243,238,228,.13);--accent:#F0705F;--accent-ink:#1A0806;--soft:#3a211d;--gold:#D9AE57;--gold-soft:#332a19;--ok:#5CC48A;--ok-soft:#1c3226;--warn:#E5A04A;--warn-soft:#35291a;--bad:#F06A5E;--bad-soft:#3a201d;--sh:0 1px 2px rgba(0,0,0,.5);--bezel:#4a453e;--off:#0b0a09}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--text);font:500 16px/1.5 Manrope,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Fraunces,Georgia,serif;font-weight:600;line-height:1.1;margin:0;letter-spacing:-.01em}
+h1{font-size:clamp(32px,6vw,44px)}h2{font-size:26px}h3{font-size:17px;font-weight:800;margin:0}p{margin:0}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;padding:0}
+:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 55%,transparent);outline-offset:2px}
+.demo{background:var(--sunken);border-bottom:1px solid var(--line);padding:8px 16px;font-size:13px;color:var(--dim);display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:center}
+.demo button{min-height:36px;padding:0 12px;border-radius:99px;border:1px solid var(--line);font-weight:700}
+.demo button[aria-pressed=true]{background:var(--text);color:var(--bg)}
+.app{max-width:1240px;margin:auto;padding:14px 16px 90px}
+.top{display:flex;align-items:center;gap:10px;min-height:48px}
+.top b{font:600 19px Fraunces,Georgia,serif}.sp{flex:1}
+.btn{min-height:46px;padding:0 18px;border-radius:14px;font-weight:800;background:var(--surface);border:1px solid var(--line);display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.btn.main{background:var(--accent);color:var(--accent-ink);border-color:transparent}.btn.gold{background:var(--gold);color:var(--surface);border-color:transparent}.wide{width:100%}
+.link{font-weight:800;color:var(--accent);min-height:44px;padding:0 4px}
+.dim{color:var(--dim)}.sm{font-size:14px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:20px;box-shadow:var(--sh);padding:18px}
+.grid{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:6px;min-height:26px;padding:0 10px;border-radius:99px;font-size:13px;font-weight:800;background:var(--sunken);color:var(--dim)}
+.chip::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.ok{background:var(--ok-soft);color:var(--ok)}.bad{background:var(--bad-soft);color:var(--bad)}.warn{background:var(--warn-soft);color:var(--warn)}
+.need{background:var(--bad-soft);border-color:transparent}.need.quiet{background:var(--gold-soft)}
+.school{text-align:start;width:100%;display:block}.school[aria-current=true]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.wall{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:14px;margin-top:16px}
+.big .wall{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+.tv{display:block;text-align:start;width:100%}
+.scr{display:grid;aspect-ratio:16/9;border-radius:7px;border:4px solid var(--bezel);overflow:hidden;grid-template-columns:30% 1fr;background:var(--h)}
+.scr i{display:block}.rail{background:rgba(0,0,0,.28);padding:12% 14%}.rail i{height:7%;background:rgba(255,255,255,.55);margin-bottom:12%;border-radius:2px}.rail i:first-child{height:20%;background:#fff}
+.sl{padding:9% 10%;display:flex;flex-direction:column;justify-content:center;gap:9%}.sl i{height:9%;background:rgba(255,255,255,.65);border-radius:2px;width:70%}.sl i:first-child{height:22%;background:#fff;width:92%}
+.foot{width:34%;height:5px;background:var(--bezel);margin:0 auto;border-radius:0 0 4px 4px}
+.tv.off .scr{background:var(--off)}.tv.off .scr>*{visibility:hidden}.tv.unk .scr{background:var(--sunken)}.tv.unk .scr>*{opacity:.12}
+.tv strong{display:block;font-size:14px;line-height:1.25;margin-top:8px}.tv span{font-size:13px;color:var(--dim)}.tv.off span{color:var(--bad);font-weight:700}
+.addtv .scr{border-style:dashed;background:none;place-items:center;grid-template-columns:1fr;font-size:28px;color:var(--dim)}.addtv .foot{visibility:hidden}
+.list>*{padding:12px 0;border-top:1px solid var(--line);display:flex;gap:10px;align-items:center;width:100%;text-align:start}.list>*:first-child{border:0}
+.list .t{flex:1}.list small{display:block;font-size:14px;color:var(--dim)}
+.opt{display:flex;flex-wrap:wrap;gap:8px}.opt button{min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);font-weight:700;background:var(--surface)}.opt button[aria-pressed=true]{background:var(--soft);border-color:var(--accent);color:var(--accent)}
+label{display:block;font-weight:700;font-size:15px}input,select{display:block;width:100%;min-height:48px;margin-top:6px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--surface);font-size:16px}
+dialog{border:0;padding:0;background:var(--bg);color:var(--text);width:min(520px,100vw);max-width:none;border-radius:24px;max-height:88dvh;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.3)}dialog::backdrop{background:rgba(20,16,10,.5)}
+dialog>div{padding:22px 20px 26px;display:grid;gap:16px}
+@media(max-width:620px){dialog{margin:auto 0 0;width:100vw;border-radius:24px 24px 0 0}}
+.code{font:700 30px/1 ui-monospace,Menlo,monospace;letter-spacing:.22em;text-align:center;text-transform:uppercase;min-height:68px}
+.strip{position:sticky;top:0;z-index:5;background:var(--gold);color:var(--surface);border-radius:16px;padding:10px 14px;display:flex;gap:10px;align-items:center;font-weight:800;flex-wrap:wrap}
+.strip button{background:var(--surface);color:var(--gold);min-height:44px;padding:0 16px;border-radius:12px;font-weight:800}
+ol{margin:0;padding-inline-start:22px;display:grid;gap:6px}
+#toast{position:fixed;inset:auto 16px 22px;margin:auto;width:fit-content;max-width:calc(100% - 32px);background:var(--text);color:var(--bg);padding:12px 18px;border-radius:14px;font-weight:700;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}#toast.on{opacity:1}
+.jobs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}.jobs div{min-height:92px;font-weight:800;display:flex;align-items:end}
+.back{display:none}
+@media(max-width:899px){.back{display:inline-flex}.two[data-v=detail] .left,.two[data-v=list] .right{display:none}}
+@media(min-width:900px){.two{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:28px;align-items:start}.right{position:sticky;top:14px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<div class="demo"><span>Mockup, made-up schools. Show me:</span><span id="scn" class="row"></span></div>
+<main class="app" id="app"></main><dialog id="dlg" aria-live="polite"></dialog><div id="toast" role="status"></div>
+<script>{
+const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const tv=(id,n,since='6:45 AM',on=true)=>({id,n,since,on});
+const start=()=>({scene:'off',visit:null,schools:[
+{id:'mine',mine:1,name:'My school',city:'The one you run',h:'#8d2f28',names:'Used, encrypted',tvs:[tv('a','Main hallway'),tv('b','Dining room'),tv('c','Zal')],people:[{n:'You',r:'Admin',s:0},{n:'Principal',r:'Editor',s:0},{n:'Kitchen',r:'Menu only',s:['b']}],price:0,until:'',backup:'3:10 AM today',awake:21},
+{id:'ohr',name:'Yeshiva Ohr Hatzafon',city:'Cleveland',h:'#24537d',c:'Levi Katz',ph:'216 555 0142',names:'Used, encrypted',tvs:[tv('d','Lobby','10:42 AM',false),tv('e','Beis medrash')],people:[{n:'Levi Katz',r:'Admin',s:0},{n:'Office',r:'Messages only',s:['d']}],price:18,until:'2027-01-15',backup:'3:12 AM today',awake:14},
+{id:'nachal',name:'Bais Medrash Nachal',city:'Baltimore',h:'#2f6b4a',c:'Dovid Stern',ph:'410 555 0188',names:'Used, encrypted',tvs:[tv('f','Front hall'),tv('g','Lunchroom'),tv('h','Second floor')],people:[{n:'Dovid Stern',r:'Admin',s:0},{n:'Secretary',r:'Messages and schedule',s:0}],price:25,until:'2027-06-01',backup:'3:15 AM today',awake:17},
+{id:'shul',name:'Beis Avrohom',city:'Miami',h:'#6a4a86',c:'Sholom Weiss',ph:'305 555 0117',names:'Not used',tvs:[tv('i','Entrance')],people:[{n:'Sholom Weiss',r:'Admin',s:0}],price:0,until:'',backup:'3:09 AM today',awake:9}]});
+let S=start(),toastT;
+const get=id=>S.schools.find(x=>x.id===id),route=()=>location.hash.slice(1);
+const on=t=>S.scene==='off'?t.on:true, all=()=>S.schools.filter(x=>!x.closed).flatMap(x=>x.tvs.map(t=>({...t,x})));
+const offs=()=>S.scene==='lost'?[]:all().filter(t=>!on(t));
+const day=d=>d?new Date(d+'T12:00').toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'}):'';
+const say=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),3200)};
+const TV=(x,t,act)=>{const k=S.scene==='lost'?'unk':on(t)?'':'off',txt=S.scene==='lost'?'No word since 10:40':on(t)?'On since '+t.since:'Off since '+t.since,T=act?'button':'div';
+ return `<${T} class="tv ${k}" ${act?`data-a="tv" data-x="${x.id}" data-t="${t.id}"`:''}><div class="scr" style="--h:${x.h}"><div class="rail"><i></i><i></i><i></i></div><div class="sl"><i></i><i></i><i></i></div></div><div class="foot"></div><strong>${esc(t.n)}</strong><span>${txt}</span></${T}>`};
+const chip=x=>x.paused?'<span class="chip warn">Paused</span>':x.closed?`<span class="chip">Closed until ${esc(day(x.closed))}</span>`:!x.tvs.length?'<span class="chip">No TV yet</span>':S.scene==='lost'?'<span class="chip">No word</span>':(n=>n===x.tvs.length?`<span class="chip ok">${n===1?'TV on':'All '+n+' on'}</span>`:`<span class="chip bad">${x.tvs.length-n} of ${x.tvs.length} off</span>`)(x.tvs.filter(on).length);
+const setupLeft=x=>x.setup?x.setup.filter(s=>!s[1]).length:0;
+function list(){const o=offs(),n=all().length;
+ const head=S.scene==='lost'?["Can't check right now",'Last good check 10:40 AM. The TVs keep playing on their own.']:o.length?[o.length===1?'1 TV needs you':o.length+' TVs need you',`${n-o.length} of ${n} TVs are on`]:S.scene==='fri'?['Ready for Shabbos',`${n} of ${n} TVs are on. Your phone stays quiet until Shabbos ends.`]:['All good',`${n} of ${n} TVs are on`];
+ return `<div class="grid"><div><h1>${head[0]}</h1><p class="dim" style="margin-top:8px">${head[1]}</p></div>
+ ${o.map(t=>`<div class="card need"><h3>${esc(t.x.name)}: ${esc(t.n)} is off</h3><p class="sm" style="margin:4px 0 14px">Since ${esc(t.since)}. Their other TVs are fine, so it is probably that TV and not the internet.</p><div class="row"><button class="btn main" data-a="help" data-x="${t.x.id}" data-t="${t.id}">What to do</button><button class="btn" data-a="later">Remind me in an hour</button></div></div>`).join('')}
+ ${S.schools.map(x=>`<button class="card school" data-a="open" data-x="${x.id}" aria-current="${cur()===x.id}"><div class="row"><div style="flex:1"><h3>${esc(x.name)}</h3><span class="dim sm">${esc(x.city)}${setupLeft(x)?' · setting up, '+setupLeft(x)+' left':''}</span></div>${chip(x)}</div>${x.tvs.length?`<div class="wall">${x.tvs.map(t=>TV(x,t)).join('')}</div>`:''}</button>`).join('')}
+ <button class="btn wide" data-a="add">+ Add a school</button></div>`}
+const cur=()=>{const r=route();return r.startsWith('school-')?r.slice(7):innerWidth>=900?(offs()[0]?.x.id||'mine'):''};
+const scr=(x,p)=>p.s?x.tvs.filter(t=>p.s.includes(t.id)).map(t=>t.n).join(', ')||'No screen yet':'All screens';
+function school(x){if(!x)return'';
+ return `<div class="grid big"><button class="link back" data-a="home">‹ All schools</button><div class="row"><div style="flex:1"><h2>${esc(x.name)}</h2><span class="dim">${esc(x.city)}</span></div>${chip(x)}</div>
+ ${x.mine?'<button class="btn main wide" data-a="mine">Open my school</button>':`<button class="btn main wide" data-a="visit" data-x="${x.id}">Open their admin</button><div class="row"><button class="btn" style="flex:1" data-a="say" data-m="Would open WhatsApp to ${esc(x.c)}">WhatsApp ${esc((x.c||'').split(' ')[0])}</button><button class="btn" style="flex:1" data-a="say" data-m="${esc(x.ph)}">Call</button></div>`}
+ ${x.setup&&setupLeft(x)?`<div class="card"><h3>Getting started</h3><div class="list">${x.setup.map((s,i)=>`<button data-a="step" data-x="${x.id}" data-i="${i}"><span class="chip ${s[1]?'ok':''}">${s[1]?'Done':'To do'}</span><span class="t">${esc(s[0])}</span></button>`).join('')}</div></div>`:''}
+ <div class="card"><h3>Screens</h3><div class="wall">${x.tvs.map(t=>TV(x,t,1)).join('')}<button class="tv addtv" data-a="pair" data-x="${x.id}"><div class="scr">+</div><div class="foot"></div><strong>Add a TV</strong><span>Type its code</span></button></div></div>
+ <div class="card"><h3>People and their screens</h3><div class="list">${x.people.map((p,i)=>`<button data-a="who" data-x="${x.id}" data-i="${i}"><span class="t"><b>${esc(p.n)}</b><small>${esc(p.r)}</small></span><span class="sm" style="text-align:end">${esc(scr(x,p))}</span><span class="dim">›</span></button>`).join('')}</div></div>
+ <div class="card"><h3>Looking after it</h3><div class="list">
+ ${x.mine?'':`<button data-a="pay" data-x="${x.id}"><span class="t">Payment<small>${x.price?'$'+x.price+' a month, paid until '+esc(day(x.until)):'Free'}</small></span><span class="dim">›</span></button>`}
+ <button data-a="closed" data-x="${x.id}"><span class="t">Closed for a break<small>${x.closed?'Until '+esc(day(x.closed)):'Not now. No alerts while closed.'}</small></span><span class="dim">›</span></button>
+ <div><span class="t">Last backup<small>${esc(x.backup)}</small></span></div><div><span class="t">Student names<small>${esc(x.names)}. Never shown on this page.</small></span></div><div><span class="t">Awake today<small>${x.awake} minutes. Asleep costs nothing.</small></span></div></div></div>
+ ${x.mine?'':`<div class="card"><h3>Less often</h3><div class="list"><button data-a="locked" data-x="${x.id}"><span class="t">Locked out, or a new admin<small>Lets the right person back in</small></span><span class="dim">›</span></button><button data-a="pause" data-x="${x.id}"><span class="t">${x.paused?'End the pause':'Pause'}<small>Staff can look but not change. TVs keep running.</small></span><span class="dim">›</span></button><button data-a="leave" data-x="${x.id}"><span class="t">School is leaving<small>Their copy, last day, then deleted</small></span><span class="dim">›</span></button></div></div>`}</div>`}
+function visit(x){return `<div class="grid"><div class="strip"><span style="flex:1">Support visit: ${esc(x.name)}<br><small>59 minutes left. They can see you are here.</small></span><button data-a="end">End visit</button></div><h1>${esc(x.name)}</h1><p class="dim">This is their own admin, exactly as they see it.</p><div class="jobs">${['Put up a message','Mazel tov','Change today','Add a photo','TV problem','Schedule'].map(j=>`<div class="card">${j}</div>`).join('')}</div><div class="card"><div class="row"><div style="flex:1"><h3>Birthdays this week</h3><p class="dim" id="nm">${S.visit.names?'Sample Name, Sample Name':'Name hidden, Name hidden'}</p></div>${S.visit.names?'':'<button class="btn" data-a="names">Show names</button>'}</div></div></div>`}
+function draw(){$('#scn').innerHTML=[['off','One TV off'],['good','All good'],['fri','Friday morning'],['lost','No connection']].map(([k,l])=>`<button data-a="scene" data-k="${k}" aria-pressed="${S.scene===k}">${l}</button>`).join('');
+ const v=S.visit&&get(S.visit.id);if(v){$('#app').innerHTML=visit(v);return}
+ const c=cur();$('#app').innerHTML=`<div class="top"><b>All schools</b><span class="sp"></span><button class="btn" data-a="alerts">Alerts</button></div><div class="two" data-v="${route().startsWith('school-')?'detail':'list'}"><section class="left">${list()}</section><section class="right">${school(get(c))}</section></div>`}
+const D=$('#dlg'),sheet=h=>{D.innerHTML=`<div>${h}<button class="link" data-a="close">Close</button></div>`;if(!D.open)D.showModal();D.scrollTop=0};
+const why=['They asked me','TV problem','Setting them up','Fixing a bug'];
+let F={};
+const A={close(){D.close()},home(){location.hash=''},open(d){location.hash='school-'+d.x},
+scene(d){S.scene=d.k;draw()},later(){say('You will be reminded in an hour')},say(d){say(d.m)},mine(){say('Opens your own school, no support visit needed')},
+alerts(){sheet(`<h2>Alerts on your phone</h2><div class="list"><div><span class="t"><b>A TV is off for 15 minutes</b><small>Only in that school's hours. One alert, not one per TV.</small></span></div><div><span class="t"><b>Morning before Shabbos and Yom Tov</b><small>Always, also when all is well, so you know alerts still work.</small></span></div><div><span class="t"><b>Shabbos and Yom Tov</b><small>Nothing. One summary afterwards.</small></span></div><div><span class="t"><b>Phone did not get it</b><small>Then an email.</small></span></div></div>`)},
+help(d){const x=get(d.x),t=x.tvs.find(t=>t.id===d.t);sheet(`<h2>${esc(t.n)} is off</h2><ol><li>Is the TV itself on?</li><li>Is the stick or box plugged in?</li><li>Is it on the right HDMI input?</li><li>Still dark? Unplug it for 10 seconds.</li></ol><button class="btn main" data-a="say" data-m="Would send these steps on WhatsApp">Send these steps to ${esc(x.c||'the office')}</button><button class="btn" data-a="fixed" data-x="${x.id}" data-t="${t.id}">Pretend it was fixed</button><button class="btn" data-a="pair" data-x="${x.id}" data-t="${t.id}">Replace this TV</button>`)},
+fixed(d){const t=get(d.x).tvs.find(t=>t.id===d.t);t.on=true;t.since='just now';D.close();draw();say(t.n+' is back on')},
+tv(d){const x=get(d.x),t=x.tvs.find(t=>t.id===d.t);if(!on(t)&&S.scene==='off')return A.help(d);sheet(`<h2>${esc(t.n)}</h2><p class="dim">${S.scene==='lost'?'No word since 10:40 AM':'On since '+esc(t.since)}</p><button class="btn main" data-a="reload">Reload this TV</button><button class="btn" data-a="pair" data-x="${x.id}" data-t="${t.id}">Replace this TV</button><p class="sm dim">Replacing keeps its name, look and who may use it. The old device stops working at once.</p>`)},
+reload(){D.close();say('Reload sent')},
+pair(d){F={x:d.x,t:d.t};const t=d.t&&get(d.x).tvs.find(t=>t.id===d.t);sheet(`<h2>${t?'Replace '+esc(t.n):'Add a TV'}</h2><p>Open TachTach on the new TV. It shows a code. In this mockup any 6 letters work.</p><label>Code on the TV<input id="code" class="code" maxlength="6" autocomplete="off" placeholder="K7M2QX"></label>${t?'':'<label>Where is it?<input id="tvn" placeholder="Lobby" maxlength="30"></label>'}<button class="btn main" data-a="paired">Connect</button>`)},
+paired(){const c=$('#code').value.trim();if(!/^[a-z0-9]{6}$/i.test(c))return say('The code has 6 letters or numbers');const x=get(F.x);let t=F.t&&x.tvs.find(t=>t.id===F.t);if(t){t.on=true;t.since='just now'}else{const n=$('#tvn').value.trim();if(!n)return say('Give the TV a name');t=tv('t'+(x.tvs.length+1)+c,n,'just now');x.tvs.push(t)}const s=x.setup?.find(s=>s[0]==='First TV');if(s)s[1]=1;D.close();draw();say(t.n+' is on')},
+who(d){const x=get(d.x),p=x.people[d.i];F=d;sheet(`<h2>${esc(p.n)}</h2><p class="dim">${esc(p.r)}. Which screens may they change?</p><div class="opt"><button data-a="scrn" data-t="" aria-pressed="${!p.s}">All screens</button>${x.tvs.map(t=>`<button data-a="scrn" data-t="${t.id}" aria-pressed="${!!p.s&&p.s.includes(t.id)}">${esc(t.n)}</button>`).join('')}</div><p class="sm dim">They only see the screens you pick. A new TV is not added to their list by itself.</p>`)},
+scrn(d){const x=get(F.x),p=x.people[F.i];if(!d.t)p.s=0;else{p.s=p.s?[...p.s]:[];p.s=p.s.includes(d.t)?p.s.filter(i=>i!==d.t):[...p.s,d.t]}draw();A.who(F)},
+visit(d){F={x:d.x,r:''};A.vis()},vis(){const x=get(F.x);sheet(`<h2>Open ${esc(x.name)}</h2><p>Why? They will see this.</p><div class="opt">${why.map(w=>`<button data-a="why" data-w="${w}" aria-pressed="${F.r===w}">${w}</button>`).join('')}</div><button class="btn gold" data-a="go">Confirm with Face ID</button><p class="sm dim">One hour. Everything you change is written in their history. Student names stay hidden until you tap Show names.</p>`)},
+why(d){F.r=d.w;A.vis()},go(){if(!F.r)return say('Pick a reason first');S.visit={id:F.x,r:F.r,names:0};D.close();draw();scrollTo(0,0)},names(){S.visit.names=1;draw();say('Written in their history')},
+end(){const v=S.visit,x=get(v.id);S.visit=null;location.hash='school-'+x.id;draw();sheet(`<h2>Visit ended</h2><p>${esc(x.name)} sees: “TachTach support, ${esc(v.r.toLowerCase())}. ${v.names?'Names were shown.':'No names were shown.'} Nothing changed.”</p>`)},
+pay(d){const x=get(d.x);F=d;sheet(`<h2>Payment</h2><label>Price a month, in dollars<input id="price" inputmode="numeric" value="${+x.price}"></label><label>Paid until<input id="until" type="date" value="${esc(x.until)}"></label><button class="btn main" data-a="paid">Save</button><p class="sm dim">You get a reminder 14 days before. A late payment never turns a school off.</p>`)},
+paid(){const x=get(F.x),p=Math.round(+$('#price').value),u=$('#until').value;if(!(p>=0))return say('Type a number');if(p&&!u)return say('Pick the paid-until date');x.price=p;x.until=u;D.close();draw();say('Saved')},
+closed(d){F=d;const x=get(d.x);sheet(`<h2>Closed for a break</h2><label>Until<input id="cl" type="date" value="${esc(x.closed||'')}"></label><button class="btn main" data-a="setcl">Save</button>${x.closed?'<button class="btn" data-a="open2">They are open again</button>':''}<p class="sm dim">No alerts about their TVs until then. It ends by itself.</p>`)},
+setcl(){const v=$('#cl').value;if(!v)return say('Pick a date');get(F.x).closed=v;D.close();draw()},open2(){get(F.x).closed='';D.close();draw()},
+locked(d){const x=get(d.x);sheet(`<h2>Locked out, or a new admin</h2><p>Call <b>${esc(x.c)}</b> first, on the number you already have: <b>${esc(x.ph)}</b>. Never on a number given in the request.</p><p class="sm dim">Then they get a new invite, their old phone code is cleared, and old sign-ins end.</p><button class="btn main" data-a="sent">I called. Make the invite</button>`)},sent(){D.close();say('Invite ready to send on WhatsApp')},
+pause(d){const x=get(d.x);x.paused=!x.paused;draw();say(x.paused?'Paused. Their TVs keep running.':'Back to normal')},
+leave(d){const x=get(d.x);sheet(`<h2>${esc(x.name)} is leaving</h2><ol><li>Agree on the last day</li><li>They download their own copy</li><li>The TV shows a plain page, not an error</li><li>30 days to change their mind</li><li>Everything is deleted, and they get that in writing</li></ol><p class="sm dim">Only their own admin or you can stop it during the 30 days. Shown here for the look; nothing happens in the mockup.</p>`)},
+step(d){const x=get(d.x),s=x.setup[d.i];if(s[0]==='First TV'&&!s[1])return A.pair(d);s[1]=s[1]?0:1;draw()},
+add(){F={k:'Yeshiva'};A.addf()},addf(){sheet(`<h2>Add a school</h2><label>Name<input id="sn" maxlength="50" value="${esc(F.n||'')}" placeholder="Yeshiva Toras Emes"></label><label>Zip code<input id="sz" inputmode="numeric" maxlength="5" value="${esc(F.z||'')}" placeholder="33014"></label><p class="sm dim">Sets the time zone, zmanim and weather.</p><label>Who runs it there?<input id="sc" maxlength="40" value="${esc(F.c||'')}" placeholder="Name"></label><label>Their phone<input id="sp" inputmode="tel" maxlength="20" value="${esc(F.p||'')}"></label><div><p style="font-weight:700;margin-bottom:8px">Start from</p><div class="opt">${['Yeshiva','School','Shul','Copy my school'].map(k=>`<button data-a="kind" data-k="${k}" aria-pressed="${F.k===k}">${k}</button>`).join('')}</div>${F.k==='Copy my school'?'<p class="sm dim" style="margin-top:8px">Copies the look and the slide list. Never names, people, messages or passwords.</p>':''}</div><button class="btn main" data-a="make">Create</button>`)},
+keep(){F.n=$('#sn').value;F.z=$('#sz').value;F.c=$('#sc').value;F.p=$('#sp').value},kind(d){A.keep();F.k=d.k;A.addf()},
+make(){A.keep();const n=F.n.trim(),c=F.c.trim();if(!n)return say('Give the school a name');if(!/^\d{5}$/.test(F.z))return say('The zip code has 5 numbers');if(!c)return say('Who runs it there?');const id='s'+(S.schools.length+1);S.schools.push({id,name:n,city:F.z+', started as '+F.k,h:['#a05a1c','#1f6f78','#7b3b5e'][S.schools.length%3],c,ph:F.p||'No number yet',names:'Not used',tvs:[],people:[{n:c,r:'Admin, invited',s:0}],price:0,until:'',backup:'Tonight',awake:1,setup:[['Logo and look',0],['Schedule',0],['First TV',0],['Send the invite',0]]});D.close();location.hash='school-'+id;draw();say(n+' is ready to set up')}};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)A[b.dataset.a](b.dataset);else if(e.target===D)D.close()});
+let wide=innerWidth>=900;addEventListener('resize',()=>{if(wide!==(wide=innerWidth>=900))draw()});
+addEventListener('hashchange',()=>{draw();scrollTo(0,0)});
+const h=window.claude?.hot,go=d=>{if(d?.schools)S=d;draw()};h?.snapshot?.(()=>S);h?.ready?h.ready(go):go(h?.data);
+}</script></body></html>
