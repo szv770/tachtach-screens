@@ -1,4 +1,4 @@
-// The vault Worker: no web address, one action, the only holder of MASTER_KEY (a Worker secret: 32 random bytes, base64). NOT deployed yet.
+// The vault Worker: no web address, one action, the only holder of MASTER_KEY (a Worker secret: 32 random bytes, base64).
 {
   "name": "tachtach-vault",
   "main": "out/vault.js",

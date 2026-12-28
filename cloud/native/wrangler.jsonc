@@ -1,9 +1,9 @@
-// The school Worker (front door + one Durable Object per school). NOT deployed yet; the tests read the flags and names from here.
+// The school Worker (front door + one Durable Object per school). Online for trying out since 2026-12-28, with a made-up school only; the tests read the flags and names from here.
 {
   "name": "tachtach",
   "main": "out/worker.js",
   "no_bundle": true,
-  "workers_dev": false,
+  "workers_dev": true,
   "preview_urls": false,
   // Request logs would hold invite and sign-in links and the live word.
   "observability": { "enabled": false },
@@ -21,6 +21,6 @@
     { "name": "LIMIT_PASSWORD", "namespace_id": "7305", "simple": { "limit": 40, "period": 60 } }
   ],
   "services": [{ "binding": "VAULT", "service": "tachtach-vault" }],
-  // host:<web address> -> { "id": "s-..." }. The real id is filled in when the owner allows the first deploy.
-  "kv_namespaces": [{ "binding": "REGISTRY", "id": "FILL-IN-AT-FIRST-DEPLOY" }]
+  // host:<web address> -> { "id": "s-..." }. 
+  "kv_namespaces": [{ "binding": "REGISTRY", "id": "86dc8aab696343b787f7370ea78ac536" }]
 }

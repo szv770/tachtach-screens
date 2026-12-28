@@ -131,5 +131,9 @@ test('the vault has no web page, and what would be deployed has no test door', a
   assert.equal((await vault.fetch('https://anything.test/schoolKey')).status, 404);
   const out = path.join(path.dirname(fileURLToPath(import.meta.url)), '../out');
   assert.doesNotMatch(fs.readFileSync(path.join(out, 'worker.js'), 'utf8'), /probe\.test|unknown probe/);
-  for (const f of ['wrangler.jsonc', 'wrangler.vault.jsonc']) assert.match(fs.readFileSync(path.join(out, '..', f), 'utf8'), /"workers_dev": false/);
+  assert.match(fs.readFileSync(path.join(out, '../wrangler.vault.jsonc'), 'utf8'), /"workers_dev": false/, 'the vault has no web address');
+  for (const f of ['wrangler.jsonc', 'wrangler.vault.jsonc', 'setup/wrangler.door.jsonc']) {
+    const c = fs.readFileSync(path.join(out, '..', f), 'utf8');
+    assert.match(c, /"preview_urls": false/, f); assert.match(c, /"observability": \{ "enabled": false \}/, `${f}: no request logs`);
+  }
 });

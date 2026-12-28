@@ -204,6 +204,15 @@ This replaces the earlier "30 schools, then 20 cents each" estimate: with sleepi
 3. Deploy: vault first with a new master key (tell the owner to keep it in their password manager), then a KV registry, then the school Worker on a workers.dev address. The other Workers on the account belong to other projects: never touch them. The account's plan could not be read with the key we have (no billing right); ask before any charge.
 4. Measure: speed, whether it really sleeps, the bill after a few days.
 
+**Step 5, connecting a screen (owner's words, 2026-12-28: every stick gets the same link, a welcome page with a big QR code or a code, the phone does the rest). Design, not built:**
+- **One address for every stick**, built into the kit: nobody types a link any more. A TV that belongs to no school shows **Welcome**, a big QR code, and an 8-character code under it (no look-alike letters). The code lives 10 minutes and renews itself while the page is open.
+- **The TV shows the code, the phone types it, never the other way round.** Typing with a remote is slow, and a place where a TV may guess codes would be a door into every school. The phone side is already signed in, so guesses there are few and have a name.
+- **On the phone:** scan (or Admin > Screens > Add a screen, and type the code) -> sign in if needed -> "Connect this screen?" with two words that the TV shows too, so nobody connects a stranger's TV -> give it a name (Hallway, Dining room) and pick what it shows -> done; the TV switches over by itself in a second or two.
+- **The school comes from the person who is signed in**, never from the TV or the code. With more than one school (the developer) the page asks which one.
+- **The TV then holds its own pass** (long, random, HttpOnly; the school keeps only the hash). It is not a login: it opens the screen and nothing else. It survives a power cut. Admin > Screens lists every TV with name, online or not, last seen, Rename, Show something else, Disconnect (at once), Replace this TV.
+- **Waiting costs nothing:** one small object for all waiting TVs (not a school), over a sleeping line; it knows codes and hashes, no school data. Needs: limits per address and in total, one use per code, a new right "connect screens" (admins), a History line, a break-in test (guessed code, stolen pass, two people at the same moment, a code shown to somebody as a trick, school A against B).
+- **The stick app:** starts with that address; the staff menu gets "Connect to another school" (forgets the pass) in place of typing a link.
+
 ## 8. What would make us stop
 - Step 4 shows it does not sleep on the real network, or starts feel slow from Florida → fix, or plan B (container).
 - Cloudflare changes prices or rules → the same app still runs on a Pi or Windows PC, and the data can be exported.
