@@ -3,7 +3,7 @@
  * fresh copy from the database. Reached only from this Worker (front.mjs, and later the developer dashboard), never from a request header.
  */
 import { DurableObject } from 'cloudflare:workers';
-import { seal, unseal, validKey } from '../../gateway.mjs';
+import { keyFrom, seal, unseal, validKey } from '../../gateway.mjs';
 import { startCopy } from './copy.mjs';
 import { zoneOr } from './schoolTime.mjs';
 import { withoutInternalHeaders } from './headers.mjs';
@@ -53,7 +53,7 @@ export class School extends DurableObject {
     const got = await this.env.VAULT.schoolKey(this.schoolId, wrapped ? new Uint8Array(wrapped) : null);
     if (got.wrapped) this.#setMeta('key', got.wrapped);
     const raw = new Uint8Array(got.key);
-    this.#key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
+    this.#key = await keyFrom(raw);
     raw.fill(0);
     return this.#key;
   }
