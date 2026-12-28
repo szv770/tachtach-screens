@@ -91,7 +91,8 @@ test('a TV without power is not "online" although its connection never ended', {
 });
 
 test('a healthy TV is not called frozen in the cloud, and a preview asks it where it is', async () => {
-  const s = await school(); const tv = await s.line(s.browser(), { tv: 'hall' }); await s.nap(); await s.probe('clock', { skew: 80_000 });
+  const s = await school(); await s.probe('clock', { skew: -4 * 60_000 }); const tv = await s.line(s.browser(), { tv: 'hall' });
+  await tick(1500); tv.ws.send('ping'); await tick(200); await s.nap(); await s.probe('clock', { skew: 0 }); // open for four minutes, pinged just now, its note forgotten
   const st = (await s.admin.get('/api/screen/status')).body; assert.equal(st.online, true); assert.equal(st.alive.status, 'unknown');
   assert.doesNotMatch((await s.admin.get('/api/health')).text, /stopped answering/);
   tv.clear(); await s.line(await s.viewer('203.0.113.9')); await tv.wait('screen-command'); assert.deepEqual(tv.got.map((m) => m.data), [{ action: 'report' }]);
