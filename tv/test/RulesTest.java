@@ -33,6 +33,11 @@ public class RulesTest {
         for (String other : new String[] {"http://screens.example.org/", "https://screens.example.org.evil.test/", "https://example.org/", "https://screens.example.org:444/", "about:blank", "intent://screens.example.org/#Intent;end", "mailto:a@example.org"})
             assertFalse(other, Rules.sameSite(home, other));
     }
+    void checkDiaryHidesAddresses() {
+        for (String secret : new String[] {"https://screens.example.org/live/word-1?x=1", "wss://a.b/live/word-1", "GET /live/word-1 failed", "\"https://a.b/live/word-1\""}) assertFalse(secret, Rules.clean("Error at " + secret + ": no").contains("word-1"));
+        assertEquals("a <mail> b", Rules.clean("a somebody@example.org\n\t b"));
+        assertTrue(Rules.clean("x".repeat(9000)).length() < 1600);
+    }
     void checkWaits() {
         assertEquals(5, Rules.retryAfter(1, 0)); assertEquals(60, Rules.retryAfter(99, 503)); assertEquals(5, Rules.retryAfter(0, 0));
         assertEquals("a refused word is not asked again and again", 300, Rules.retryAfter(1, 404));

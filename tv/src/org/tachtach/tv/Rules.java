@@ -57,6 +57,12 @@ final class Rules {
         return onScreen && now - askedBefore < 3 * pingEvery && now - answeredAt > patience;
     }
 
+    /** One line for the diary: no web address (the live word is a kind of key), no e-mail, one line, not endless. */
+    static String clean(String text) {
+        String s = String.valueOf(text).replaceAll("(?i)\\b[a-z][a-z0-9+.-]*://[^\\s\"')<>]+", "<address>").replaceAll("(?i)/live/[^\\s\"')<>]+", "/live/<word>").replaceAll("[^\\s@]+@[^\\s@]+", "<mail>").replaceAll("\\s+", " ").trim();
+        return s.length() > 1500 ? s.substring(0, 1500) + "..." : s;
+    }
+
     static boolean goodPin(String p) { return p != null && p.matches("[0-9]{6}"); }
 
     /** After every fifth wrong code in a row the pad waits: 1, 5, then 15 minutes. In milliseconds. */

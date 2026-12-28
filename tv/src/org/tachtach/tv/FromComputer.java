@@ -27,7 +27,12 @@ public final class FromComputer extends BroadcastReceiver {
                 answer(1, "owner=" + Owner.is(c) + " locked=" + ScreenActivity.locked(c) + " address=" + (s.address() != null) + " pin=" + s.hasPin()
                     + " starts=" + s.count("starts") + " pageRestarts=" + s.count("restarts") + " otherHomes=" + Owner.otherHomes(c).size() + " hidden=" + String.join(",", s.hidden()) + " page=" + ScreenActivity.pageState + " lastProblem=" + s.note().replace('\n', ' ').replace('"', ' '));
                 return;
+            case "log":
+                answer(1, Base64.encodeToString(Diary.read(c).getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP));
+                return;
+            case "speed": answer(1, ScreenActivity.speed(i.getIntExtra("seconds", 0))); return;
             case "release":
+                Diary.add(c, "the computer takes the lock off");
                 ScreenActivity.unlockNow();
                 String left = Owner.release(c);
                 answer(1, Owner.is(c) ? "STILL-OWNER " + left : "RELEASED");

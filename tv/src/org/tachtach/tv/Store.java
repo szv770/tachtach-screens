@@ -43,7 +43,7 @@ final class Store {
     /** Small counters for the test: how often the stick started, the page was restarted, and why the last time. */
     int count(String what) { return p.getInt("n-" + what, 0); }
     void add(String what) { p.edit().putInt("n-" + what, count(what) + 1).commit(); }
-    void note(String text) { p.edit().putString("note", text).commit(); }
+    void note(String text) { p.edit().putString("note", text).commit(); Diary.add(c, "problem: " + text); }
     String note() { return p.getString("note", "none"); }
 
     private static String hash(String s) {

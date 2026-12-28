@@ -1,14 +1,14 @@
 # TV stick player (TEST version)
 
-A small Android app that shows one web page and, once a computer has made it the stick's **device owner**, locks the stick to it. Why a stick and why this way: `docs/saas/TV-STICK.md`. For the owner: `kit/READ-ME-FIRST.txt`. **Never run on a real stick yet.**
+A small Android app that shows one web page and, once a computer has made it the stick's **device owner**, locks the stick to it. Why a stick and why this way: `docs/saas/TV-STICK.md`. For the owner: `kit/READ-ME-FIRST.txt`. First seen on a real stick 2026-12-28 (page shown, not locked yet).
 
 | Path | What |
 |---|---|
 | `src/org/tachtach/tv/Rules.java` | Decisions without Android (address, same site, retry, staff code, remote sequence); tests `test/RulesTest.java` |
 | `ScreenActivity.java` | The page, putting itself back after errors, the staff menu |
 | `Owner.java` | The lock: every rule set at each start, and undone by `release` |
-| `FromComputer.java` | Orders over adb (`setup`, `status`, `release`), closed to apps by the `DUMP` permission |
-| `PowerOn.java`, `Store.java` | Start after power-up; the few saved values |
+| `FromComputer.java` | Orders over adb (`setup`, `status`, `log`, `speed`, `release`), closed to apps by the `DUMP` permission |
+| `PowerOn.java`, `Store.java`, `Diary.java` | Start after power-up; the few saved values; what happened |
 | `kit/` | Windows script for one stick. The zip for the owner = this folder + the APK |
 
 Build: `ANDROID_HOME=… TT_TV_KEYSTORE=… TT_TV_KEYPASS=… tv/build.sh` (also `debug`, `test`). Google's SDK tools and a JDK only: no Gradle, no libraries. The key never goes into the repository.
@@ -21,7 +21,7 @@ Build: `ANDROID_HOME=… TT_TV_KEYSTORE=… TT_TV_KEYPASS=… tv/build.sh` (also
 - The page is opened fresh every night around 3 (frees memory, renews the live link's 7-day pass).
 
 ## The zip for the owner
-`kit/` + the release APK as `tachtach-tv-test.apk` + `platform-tools/` with `adb.exe`, `AdbWinApi.dll`, `AdbWinUsbApi.dll`, `NOTICE.txt` from Google's Windows zip (check its SHA-1 against `repository2-3.xml`; never commit it). The kit downloads it only when the folder is missing: the owner's computer could not reach `dl.google.com` (2026-12-28).
+`tv/build.sh`, then `tv/make-kit.sh /new/folder`: `kit/` + the APK + Google's adb (`platform-tools/`) + scrcpy 5.2 for Windows (`scrcpy/`, Genymobile, Apache 2.0, unchanged with its licence). Both downloads are checked against fingerprints from the makers' own pages. Never commit them. Get scrcpy only from `github.com/Genymobile/scrcpy`: there are fake sites. The kit fetches adb itself only when the folder is missing: the owner's computer could not reach `dl.google.com` (2026-12-28).
 
 ## Tried in the Google TV simulator (2026-12-28), never on a real stick
 Android 14, through the real kit script (PowerShell 7 on Linux; **not** run in Windows PowerShell 5.1): lock, refused Home / Settings / other apps, back after a crash, a force-stop, an update and a power cut, staff code and menu with the remote's keys, Wi-Fi settings and back to the lock, 404 message, unlock by computer and by remote with Google's home back, remove. Android 16: put on and lock only.
@@ -36,7 +36,12 @@ Android 14, through the real kit script (PowerShell 7 on Linux; **not** run in W
 Android can hold two of our screens at once: one as "home" (type home) and one that was opened by name. Found 2026-12-28 in the simulator: two web pages ran together, and the second one put the lock back after it was left. So the newest one takes over and the older one is put to rest without a page (Android may keep its empty window while the lock is on), and on a locked stick we open ourselves through "home".
 
 ## The computer side
-Kit choice 6 turns the computer into the remote and types the clipboard (`input text`, sent as base64 so no character becomes a command; shell part tried on Android 14, the typing itself never seen in a real text box yet: the simulator kept crashing by itself). The kit uses the computer's own adb from version 30 on, else the one in its folder, and stops that one when it ends: a running adb.exe keeps Windows from deleting the folder. A stick that shows up both on the cable and over the Wi-Fi counts once, the cable wins.
+- **Window (6)**: scrcpy with the kit's own adb (`ADB`), no sound, 1280 px, 30 pictures a second. Tried with the Linux build of the same version against Android 14 while locked: it connects and gets the picture. `--legacy-paste` types the clipboard as keys.
+- **Simple remote (7)**: `input text`, sent as base64 so no character becomes a command.
+- **Test (8) and report (9)**: one text file in `logs/`, also copied. Everything goes through `Protect-Text`; outputs that list names (accounts, users, Wi-Fi) are never written down, only counted. A new adb call that can show a name must be added to that list in `Invoke-Adb`.
+- **Diary** (`Diary.java`, order `log`): Android's own log is gone after a restart, so the app keeps its last 20-40 KB itself: starts, page shown / failed, network, lock, crashes with where, errors of the page. Through `Rules.clean`: no address, no mail.
+- **Speed** (order `speed`): counts drawn frames in the page for up to 2 minutes. It cannot see frames the TV drops after that; the picture on the TV is the judge.
+- The kit uses the computer's own adb from version 30 on, else the one in its folder, and stops that one when it ends: a running adb.exe keeps Windows from deleting the folder. A stick that shows up both on the cable and over the Wi-Fi counts once, the cable wins.
 
 ## Not in it
 Pairing and a screen token (NO-SERVER-PLAN step 5), offline copy (7), self-update, video sign-in, night and Shabbos rules. It shows the public live view, so what the live view hides is missing here too.

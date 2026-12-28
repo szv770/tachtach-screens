@@ -16,7 +16,31 @@ $Orders = "$Pkg/org.tachtach.tv.FromComputer"
 $Owner = "$Pkg/org.tachtach.tv.Owner"
 $Apk = Join-Path $PSScriptRoot 'tachtach-tv-test.apk'
 
-function Say([string]$Text, [string]$Color = 'White') { Write-Host $Text -ForegroundColor $Color }
+# Everything the kit does is also written to logs\, so that a problem can be sent to us. Private things are taken out before
+# a line is written: links, codes, passwords, names, network numbers.
+$LogFolder = Join-Path $PSScriptRoot 'logs'
+$LogFile = Join-Path $LogFolder ('kit-' + (Get-Date -Format 'yyyy-MM-dd-HHmmss') + '.txt')
+$script:Secrets = @($PSScriptRoot, $env:USERPROFILE, $env:COMPUTERNAME)
+$script:LastLine = ''
+$script:Window = $null
+function Protect-Text([string]$Text) {
+    foreach ($word in $script:Secrets) { if ("$word".Length -ge 4) { $Text = $Text.Replace($word, '<hidden>') } }
+    $Text = $Text -replace '(?i)\b[A-Z]:\\Users\\[^\\"\r\n]+', '<you>'
+    $Text = $Text -replace '(?i)\b[a-z][a-z0-9+.-]*://[^\s"''<>)]+', '<address>'
+    $Text = $Text -replace '(?i)/live/[^\s"''<>)]+', '/live/<word>'
+    $Text = $Text -replace '[^\s@=<]+@[A-Za-z0-9-]+\.[^\s@,}]+', '<mail>'
+    $Text = $Text -replace '\b[0-9A-Fa-f]{2}([:-][0-9A-Fa-f]{2}){5}\b', '<network number>'
+    $Text = $Text -replace '\b(?:\d{1,3}\.){3}\d{1,3}\b', '<network number>'
+    $Text = $Text -replace 'adb-[A-Za-z0-9]+-[A-Za-z0-9]+', '<stick>'
+    return ($Text -replace '(?i)(\bSSID: ?)("[^"]*"|\S+)', '$1<hidden>')
+}
+function Write-Log([string]$Text) {
+    try {
+        if (-not (Test-Path -LiteralPath $LogFolder)) { [void](New-Item -ItemType Directory -Path $LogFolder) }
+        [IO.File]::AppendAllText($LogFile, (Get-Date -Format 'HH:mm:ss') + '  ' + (Protect-Text $Text) + "`r`n")
+    } catch { return } # a folder that cannot be written to must not stop the kit
+}
+function Say([string]$Text, [string]$Color = 'White') { Write-Host $Text -ForegroundColor $Color; if ($Text) { Write-Log "SAYS: $Text" } }
 # Ends the current step only: the menu catches it, so the stick stays connected.
 function Stop-Kit([string]$Text) { throw "TT:$Text" }
 
@@ -48,8 +72,17 @@ function Get-Adb {
 function Invoke-Adb([string[]]$Words) {
     $ErrorActionPreference = 'Continue'
     $all = $Words
-    if ($script:Serial) { $all = @('-s', $script:Serial) + $Words }
-    return ((& $script:AdbExe @all 2>&1 | ForEach-Object { "$_" } | Where-Object { $_ -ne 'System.Management.Automation.RemoteException' }) -join "`n").Trim()
+    if ($script:Serial) { $all = @('-s', $script:Serial) + $Words; if ($script:Secrets -notcontains $script:Serial) { $script:Secrets += $script:Serial } }
+    $start = Get-Date
+    $out = ((& $script:AdbExe @all 2>&1 | ForEach-Object { "$_" } | Where-Object { $_ -ne 'System.Management.Automation.RemoteException' }) -join "`n").Trim()
+    # What was typed or saved, and lists that can hold names, never go into the log.
+    $line = "$($Words -join ' ')" -replace 'order setup.*', 'order setup <hidden>' -replace 'input text.*', 'input text <hidden>' -replace '^pair .*', 'pair <hidden>'
+    $note = "$(Get-Short $out)"
+    if ($line -match 'dumpsys (account|user|wifi)|pm list users|order log|^devices') { $note = "($($out.Length) characters, not written down)" }
+    if ($note.Length -gt 400) { $note = $note.Substring(0, 400) + '...' }
+    if ("$line$note" -ne $script:LastLine) { Write-Log ("adb {0}  [{1:0.0} s]  -> {2}" -f $line, ((Get-Date) - $start).TotalSeconds, $note) } # waiting asks the same again and again
+    $script:LastLine = "$line$note"
+    return $out
 }
 # -n: without it adb reads the keyboard while it works, and swallows what somebody types for the next question.
 function Invoke-Shell([string]$Line) { return Invoke-Adb @('shell', '-n', $Line) }
@@ -189,6 +222,7 @@ function Install-Screen {
         $link = (Read-Host 'Live link').Trim()
     }
     $pin = New-Pin
+    $script:Secrets += @($pin, $link, $link.Split('/')[-1], ($link -replace '^[a-z]+://' -replace '[/:?].*$'))
     $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($link))
     $answer = Send-Order "--es order setup --es address $b64 --es pin $pin"
     if ($answer -eq 'BAD-ADDRESS') { Stop-Kit 'That is not a link that starts with https://' }
@@ -235,7 +269,7 @@ function Remove-OtherUsers {
 }
 # Seen on Onn sticks by others: a Wi-Fi joined during the first setup belongs to Google's setup app and goes away with it.
 function Test-WifiFromSetup {
-    return (Invoke-Shell 'dumpsys wifi | grep -c "cname=com.google.android.tungsten.setupwraith"') -match '^\s*[1-9]'
+    return (Invoke-Shell 'dumpsys wifi | grep -c cname=com.google.android.tungsten.setupwraith') -match '^\s*[1-9]'
 }
 function Get-OtherHomes {
     $out = Invoke-Shell 'cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME'
@@ -362,8 +396,249 @@ function Use-Remote {
     }
 }
 
+# The TV as a window on this computer, with mouse and keyboard: scrcpy (Genymobile, Apache 2.0), unchanged, in the folder scrcpy.
+function Close-Window {
+    if ($script:Window -and -not $script:Window.HasExited) { try { $script:Window.Kill(); [void]$script:Window.WaitForExit(5000) } catch { Write-Log "window: $($_.Exception.Message)" } }
+    $script:Window = $null
+    # Into the cleaned log, and away: these two hold the number of the stick.
+    foreach ($name in @('window.txt', 'window-errors.txt')) {
+        $file = Join-Path $LogFolder $name
+        if (-not (Test-Path -LiteralPath $file)) { continue }
+        try { Write-Log "$name`: $(Get-Content -LiteralPath $file -Raw)"; Remove-Item -LiteralPath $file } catch { Write-Log "window: $($_.Exception.Message)" }
+    }
+}
+function Show-Window {
+    $exe = Join-Path (Join-Path $PSScriptRoot 'scrcpy') 'scrcpy.exe'
+    if (-not (Test-Path -LiteralPath $exe)) { Stop-Kit 'The folder scrcpy is missing. Unpack the whole kit again.' }
+    Close-Window
+    if (-not (Test-Path -LiteralPath $LogFolder)) { [void](New-Item -ItemType Directory -Path $LogFolder) }
+    $said = Join-Path $LogFolder 'window.txt'; $bad = Join-Path $LogFolder 'window-errors.txt'
+    $env:ADB = $script:AdbExe
+    $words = @('-s', $script:Serial, '--no-audio', '--max-size=1280', '--max-fps=30', '--legacy-paste', '--window-title=TachTach-stick')
+    $script:Window = Start-Process -FilePath $exe -ArgumentList $words -NoNewWindow -PassThru -RedirectStandardOutput $said -RedirectStandardError $bad
+    [void]$script:Window.Handle # Windows PowerShell only remembers how it ended when somebody asked for this
+    Say 'Opening the TV in a window...'
+    $there = $false
+    for ($i = 0; $i -lt 50 -and -not $there -and -not $script:Window.HasExited; $i++) { Start-Sleep -Milliseconds 500; $there = @(@(Get-Content -LiteralPath $said -ErrorAction SilentlyContinue) -match 'Texture:|Renderer:').Count -gt 0 }
+    if ($script:Window.HasExited) {
+        $text = "$(Get-Content -LiteralPath $bad -Raw -ErrorAction SilentlyContinue)"
+        Close-Window
+        Stop-Kit "The window did not open. Choose 7 instead (the simple remote), and 9 to make a report for us.`n$(Get-Short $text)"
+    }
+    if ($there) { Say 'The window is open. This menu stays here.' 'Green' } else { Say 'The window takes long. If it does not come, choose 7 (the simple remote), then 9 for a report.' 'Yellow' }
+    Say '  Arrows and Enter = the remote    Mouse = click    Right click = back    left Alt + H = home    Ctrl + V = paste'
+    Say '  Close the window like any other. It makes a slow stick slower, so the speed test closes it.'
+}
+
+# ---- tests and the report ------------------------------------------------------------------------------------------------
+$script:Results = @()
+function Add-Result([string]$How, [string]$What, [string]$More = '') {
+    $script:Results += ('{0,-5} {1}{2}' -f $How, $What, $(if ($More) { ": $More" } else { '' }))
+    $color = 'Green'; if ($How -eq 'BAD') { $color = 'Red' } elseif ($How -ne 'OK') { $color = 'Yellow' }
+    Say "  $($script:Results[-1])" $color
+}
+# What is in front on the TV: package/activity, or '' when the stick does not say.
+function Get-Front {
+    for ($i = 0; $i -lt 2; $i++) {
+        if ((Invoke-Shell 'dumpsys activity activities 2>/dev/null | grep -E -m1 topResumedActivity\|mResumedActivity\|ResumedActivity:') -match '\su\d+ ([A-Za-z0-9_.]+/[A-Za-z0-9_.$]+)') { return $Matches[1] }
+        Start-Sleep -Seconds 1
+    }
+    return ''
+}
+# A panel can lie over our screen without being "in front". Returns its name, or '' when the keys go to us (or nobody).
+function Get-Cover {
+    for ($i = 0; $i -lt 2; $i++) {
+        $name = ''
+        if ((Invoke-Shell 'dumpsys window 2>/dev/null | grep -m1 mCurrentFocus=Window') -match 'Window\{\S+ (?:u\d+ )?([^}]+)\}') { $name = $Matches[1] }
+        if (-not $name -or $name -like "*$Pkg*") { return '' }
+        Start-Sleep -Seconds 1
+    }
+    return $name
+}
+function Test-LockOn { return (Invoke-Shell 'dumpsys activity activities 2>/dev/null | grep -m1 mLockTaskModeState') -match 'LOCKED' }
+# Waits until our screen is in front (and the lock is on, when it should be). Returns the seconds, or -1.
+function Wait-Screen([int]$Seconds, [bool]$Locked) {
+    $start = Get-Date
+    while (((Get-Date) - $start).TotalSeconds -lt $Seconds) {
+        if ((Get-Front) -like "$Pkg/*" -and (-not $Locked -or (Test-LockOn))) { return [int]((Get-Date) - $start).TotalSeconds }
+        Start-Sleep -Seconds 1
+    }
+    return -1
+}
+function Wait-Page([int]$Seconds) {
+    $start = Get-Date
+    while (((Get-Date) - $start).TotalSeconds -lt $Seconds) {
+        $s = Send-Order '--es order status'
+        if ($s -match ' page=shown') { return [int]((Get-Date) - $start).TotalSeconds }
+        Start-Sleep -Seconds 2
+    }
+    return -1
+}
+function Test-Buttons {
+    # The numbers of Android's remote buttons. The app buttons (Netflix...) differ per remote, 188-191 are the usual ones.
+    $all = [ordered]@{ 'Home' = 3; 'Back' = 4; 'Menu' = 82; 'Search' = 84; 'Settings' = 176; 'Recent apps' = 187; 'Assistant' = 219; 'Guide' = 172; 'Notifications' = 83; 'All apps' = 284; 'Input' = 178; 'App button 1' = 188; 'App button 2' = 189; 'App button 3' = 190; 'App button 4' = 191 }
+    $bad = @()
+    foreach ($name in $all.Keys) {
+        [void](Invoke-Shell "input keyevent $($all[$name])")
+        Start-Sleep -Milliseconds 1200
+        $front = Get-Front
+        if ($front -like "$Pkg/*") { $cover = Get-Cover; if ($cover) { $front = $cover; [void](Invoke-Shell 'input keyevent 4') } }
+        if ($front -notlike "$Pkg/*" -or -not (Test-LockOn)) { $bad += "$name opened '$front'"; [void](Invoke-Shell "am start -n $Screen"); [void](Wait-Screen 20 $true) }
+    }
+    if ($bad.Count) { Add-Result 'BAD' 'No button gets out of the screen' ($bad -join '; ') } else { Add-Result 'OK' 'No button gets out of the screen' "$($all.Count) tried from the computer. Please try the real remote too, above all the microphone and Netflix." }
+}
+function Test-Speed([int]$Seconds) {
+    Close-Window
+    $answer = Send-Order "--es order speed --ei seconds $Seconds"
+    if ($answer -ne 'MEASURING') { Add-Result 'SKIP' 'Speed' "the page is not on the screen ($answer)"; return }
+    Say "  Measuring the speed for $Seconds seconds. Please don't touch the stick..."
+    Start-Sleep -Seconds $Seconds
+    for ($i = 0; $i -lt 8 -and $answer -eq 'MEASURING'; $i++) { Start-Sleep -Seconds 2; $answer = Send-Order '--es order speed' }
+    if ($answer -notmatch 'fps=(\d+)') { Add-Result 'BAD' 'Speed' "no answer ($answer)"; return }
+    $fps = [int]$Matches[1]
+    $how = 'OK'; if ($fps -lt 40) { $how = 'BAD' } elseif ($fps -lt 50) { $how = 'WARN' }
+    Add-Result $how 'Speed (60 is perfect, under 40 looks choppy)' $answer
+}
+# One command on the stick itself switches the Wi-Fi off and on again, so it comes back when only the computer is lost. When the
+# stick loses its power in between, the note $Off is still there, and the next start of the kit switches the Wi-Fi on.
+$Off = '/data/local/tmp/tachtach-wifi-off'
+function Test-Online { return (Invoke-Shell 'dumpsys connectivity 2>/dev/null | grep -m1 Active.default.network') -match 'network: \d+' }
+function Repair-Wifi { if ((Invoke-Shell "ls $Off 2>/dev/null") -match 'tachtach') { [void](Invoke-Shell "svc wifi enable; rm -f $Off"); Say 'The Wi-Fi was still off from a test. It is on again.' 'Yellow' } }
+function Test-Wifi {
+    if (-not (Test-Online)) { Add-Result 'SKIP' 'Internet gone and back' 'the stick has no internet right now'; return }
+    [void](Invoke-Shell "nohup sh -c 'touch $Off; svc wifi disable; sleep 25; svc wifi enable; rm -f $Off' >/dev/null 2>&1 &")
+    Say '  The Wi-Fi is off for 25 seconds. Do NOT unplug the stick now...'
+    Start-Sleep -Seconds 15
+    if (Test-Online) { Add-Result 'SKIP' 'Internet gone and back' 'the stick stayed online (a network cable?), so nothing was tested'; Start-Sleep -Seconds 14; Repair-Wifi; return }
+    if ((Get-Front) -like "$Pkg/*") { Add-Result 'OK' 'Our screen stays in front without internet' } else { Add-Result 'BAD' 'Our screen stays in front without internet' (Get-Front) }
+    for ($i = 0; $i -lt 40 -and -not (Test-Online); $i++) { Start-Sleep -Seconds 2 }
+    if (-not (Test-Online)) {
+        [void](Invoke-Shell "svc wifi enable; rm -f $Off")
+        Add-Result 'BAD' 'Online again by itself' 'not after more than a minute. The Wi-Fi was switched on once more, please look at the TV.'
+        return
+    }
+    Add-Result 'OK' 'Online again by itself'
+    if ((Wait-Page 120) -ge 0) { Add-Result 'OK' 'The page is on the screen when the internet is back' } else { Add-Result 'BAD' 'The page is on the screen when the internet is back' (Send-Order '--es order status') }
+}
+function Test-Restart {
+    $over = $script:Serial -match ':\d+$'
+    $locked = Test-Owner # what it should be, also when the lock is not working right now
+    $count = Invoke-Shell 'settings get global boot_count' # goes up by one at every start
+    $start = Get-Date
+    [void](Invoke-Adb @('reboot'))
+    Say '  The stick restarts now. Look at the TV: does anything else than its logo show up before our screen?'
+    Start-Sleep -Seconds 15
+    $seen = $false
+    while (((Get-Date) - $start).TotalSeconds -lt 300) {
+        if ($over) { [void](Invoke-Adb @('connect', $script:Serial)) }
+        if ((Invoke-Shell 'getprop sys.boot_completed') -eq '1' -and (Invoke-Shell 'settings get global boot_count') -notin @($count, '')) { $seen = $true; if (-not $locked -or (Get-Front) -like "$Pkg/*") { break } }
+        Start-Sleep -Seconds 2
+    }
+    if (-not $seen) { Add-Result $(if ($over) { 'SKIP' } else { 'BAD' }) 'Restart' "the computer did not find the stick again$(if ($over) { ' (normal over the Wi-Fi)' }). Look at the TV and tell us what it shows."; return }
+    if (-not $locked) { Add-Result 'INFO' 'Restart' 'it started again. Our screen only opens by itself on a locked stick.'; return }
+    $n = [int]((Get-Date) - $start).TotalSeconds
+    $front = Get-Front
+    if ($front -like "$Pkg/*") { Add-Result 'OK' 'Our screen opens by itself after a restart' "$n s after the restart began" } else { Add-Result 'BAD' 'Our screen opens by itself after a restart' "in front: $front" }
+    if ((Wait-Screen 60 $true) -ge 0) { Add-Result 'OK' 'The lock is on again after a restart' } else { Add-Result 'BAD' 'The lock is on again after a restart' }
+    # Android's own list of everything that was in front since the start.
+    $list = @([regex]::Matches((Invoke-Shell 'logcat -d -b events | grep -E wm_resume_activity\|wm_set_resumed_activity'), '([A-Za-z0-9_.]+)/[A-Za-z0-9_.$]+') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
+    $other = @($list | Where-Object { $_ -ne $Pkg -and $_ -notin @('com.android.tv.settings', 'com.android.settings') })
+    if ($list.Count) { if ($other.Count) { Add-Result 'BAD' 'Straight into our screen, nothing else on the way' "also in front: $($other -join ', ')" } else { Add-Result 'OK' 'Straight into our screen, nothing else on the way' } }
+    $p = Wait-Page 180
+    if ($p -ge 0) { Add-Result 'OK' 'The page is shown after a restart' "$([int]((Get-Date) - $start).TotalSeconds) s after the restart began" } else { Add-Result 'BAD' 'The page is shown after a restart' (Send-Order '--es order status') }
+}
+function Test-Stick {
+    Repair-Wifi
+    if (-not (Test-Installed)) { Stop-Kit 'First choose 1 (put the screen on the stick).' }
+    $script:Results = @()
+    $cable = $script:Serial -notmatch ':\d+$|\._adb'
+    $restart = $cable; $wifi = $cable
+    if (-not $Yes) {
+        Say 'This takes about 3 minutes, with a restart about 6. The TV will jump around a little. Nothing is deleted or changed.'
+        if ($cable) { $restart = (Read-Host 'Also restart the stick? Enter = yes, N = no').Trim() -notmatch '^[nN]' }
+        else { $restart = (Read-Host 'Also restart the stick? Over the Wi-Fi this computer may lose it, then use a cable or the staff menu. Y = yes, Enter = no').Trim() -match '^[yY]' }
+        if ($cable) { $wifi = (Read-Host 'Also switch its Wi-Fi off for 25 seconds? Enter = yes, N = no').Trim() -notmatch '^[nN]' }
+    }
+    $s = Send-Order '--es order status'
+    if ($s -like 'NO-ANSWER*') { Add-Result 'BAD' 'The app answers' } else { Add-Result 'OK' 'The app answers' }
+    [void](Invoke-Shell "am start -n $Screen")
+    if ((Wait-Screen 30 $false) -ge 0) { Add-Result 'OK' 'Our screen is in front' } else { Add-Result 'BAD' 'Our screen is in front' (Get-Front) }
+    $n = Wait-Page 90
+    if ($n -ge 0) { Add-Result 'OK' 'The page is shown' } else { Add-Result 'BAD' 'The page is shown' (Send-Order '--es order status') }
+    $locked = Test-LockOn
+    for ($i = 0; $i -lt 8 -and -not $locked -and $s -match 'owner=true'; $i++) { Start-Sleep -Seconds 2; $locked = Test-LockOn }
+    if ($locked) {
+        Add-Result 'OK' 'The lock is on'
+        Test-Buttons
+        $before = Invoke-Shell "pidof $Pkg"
+        [void](Invoke-Shell "am crash $Pkg")
+        Start-Sleep -Seconds 3
+        $n = Wait-Screen 45 $true
+        if ((Invoke-Shell "pidof $Pkg") -eq $before) { Add-Result 'SKIP' 'Comes back by itself after a crash' 'the stick did not let the computer crash the app, so nothing was tested' }
+        elseif ($n -ge 0) { Add-Result 'OK' 'Comes back by itself after a crash' "$($n + 3) s" } else { Add-Result 'BAD' 'Comes back by itself after a crash' (Get-Front) }
+        [void](Wait-Page 90)
+    } elseif ($s -match 'owner=true') { Add-Result 'BAD' 'The lock is on' 'the stick was locked with choice 2, but the lock does not work right now. The button and crash tests were left out.'
+    } else { Add-Result 'INFO' 'The lock is not on' 'the button and crash tests need the lock, so they were left out' }
+    Test-Speed 60
+    if ($wifi) { Test-Wifi } elseif (-not $cable) { Add-Result 'SKIP' 'Internet gone and back' 'only on a USB cable' }
+    if ($restart) { Test-Restart }
+    Write-Report
+}
+function Add-StickParts($part) {
+    & $part 'Status' (Send-Order '--es order status')
+    $way = @(); foreach ($id in @(Get-OtherUsers)) { $way += "second Android user, $(Get-UserKind $id)" }
+    $kinds = @(Get-AccountKinds); if ($kinds.Count) { $way += "account kinds: $($kinds -join ', ')" }
+    if (Test-WifiFromSetup) { $way += 'the Wi-Fi was saved during setup' }
+    & $part 'In the way of the lock' "$($way -join "`r`n")`r`nhome apps: $(@(Get-OtherHomes) -join ', ')"
+    $facts = [ordered]@{
+        'model' = 'getprop ro.product.manufacturer; getprop ro.product.model; getprop ro.product.device; getprop ro.build.id'
+        'android' = 'getprop ro.build.version.release; getprop ro.build.version.security_patch; getprop ro.product.cpu.abi'
+        'app' = "dumpsys package $Pkg | grep -E versionName\|lastUpdateTime"
+        'web engine' = 'dumpsys webviewupdate | grep -i current'
+        'memory' = 'head -3 /proc/meminfo'
+        'our memory' = "dumpsys meminfo $Pkg | grep -E 'TOTAL (PSS|RSS)|TOTAL:'"
+        'storage' = 'df -h /data | tail -1'
+        'picture' = 'wm size; wm density; dumpsys display 2>/dev/null | grep -o -m1 -E renderFrameRate.[0-9.]+'
+        'running since' = 'uptime; getprop sys.boot.reason'
+        'heat' = 'dumpsys thermalservice | grep -o -E mValue=[0-9.]+..mType=[0-9]+..mName=[A-Za-z0-9_-]+ | sort -u | head -8'
+        'wifi signal' = "cmd wifi status | grep -o -E '(RSSI|Link.speed|Frequency):.[-0-9]+' | head -3"
+    }
+    $lines = @(); foreach ($name in $facts.Keys) { $lines += ('{0,-14} {1}' -f $name, ((Invoke-Shell $facts[$name]) -replace '\s*\n\s*', ' | ')) }
+    & $part 'The stick' ($lines -join "`r`n")
+    $diary = Send-Order '--es order log'
+    try { $diary = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($diary)) } catch { $diary = "(no answer: $diary)" }
+    & $part 'Diary of the app (newest at the bottom)' ((($diary -split "`n") | Select-Object -Last 150) -join "`r`n")
+    & $part 'Why Android ended the app' (((Invoke-Shell "dumpsys activity exit-info $Pkg 2>/dev/null | grep -E timestamp=\|reason=\|description=") -split "`n" | Select-Object -First 24) -join "`r`n")
+    # Cut short on the stick itself: the whole thing can be megabytes.
+    & $part 'Android errors' (Invoke-Shell "logcat -d -v time -b main,crash,system TachTachTV:W AndroidRuntime:E chromium:E '*:S' | grep -v -E 'process_memory|file_io|process_snapshot' | tail -50 | cut -c1-300; logcat -d -v time -b crash | grep -E 'Cmdline:|signal |Abort message' | tail -12 | cut -c1-200")
+}
+# One text file to send to us, also copied. Every part goes through Protect-Text.
+function Write-Report {
+    Say 'Collecting the report...'
+    $b = New-Object Text.StringBuilder
+    $part = { param($Title, $Text) [void]$b.AppendLine("=== $Title ==="); [void]$b.AppendLine("$Text".Trim()); [void]$b.AppendLine('') }
+    $tests = '(not run this time)'; if ($script:Results.Count) { $tests = $script:Results -join "`r`n" }
+    & $part 'TachTach stick report' "$(Get-Date -Format 'yyyy-MM-dd HH:mm')  kit 5, PowerShell $($PSVersionTable.PSVersion), $([Environment]::OSVersion.VersionString)`r`nconnected by $(if ($script:Serial -match ':\d+$|\._adb') { 'Wi-Fi' } else { 'USB cable' }), adb $(if ((Invoke-Adb @('version')) -cmatch 'Version (\S+)') { $Matches[1] })"
+    & $part 'Tests' $tests
+    # The report matters most when the stick is in trouble, so no question to it may stop the report.
+    $alive = $false
+    for ($i = 0; $i -lt 3 -and -not $alive; $i++) { $alive = (Invoke-Shell 'echo stick-is-here') -match '(?m)^stick-is-here'; if (-not $alive) { Start-Sleep -Seconds 3 } }
+    if ($alive) { try { Add-StickParts $part } catch { & $part 'The rest of the stick' "(stopped: $($_.Exception.Message))" } } else { & $part 'The stick' '(it does not answer the computer)' }
+    $own = @(); if (Test-Path -LiteralPath $LogFile) { $own = @(Get-Content -LiteralPath $LogFile | Select-Object -Last 120) }
+    & $part 'What the kit did' ($own -join "`r`n")
+    $file = Join-Path $LogFolder ('TachTach-report-' + (Get-Date -Format 'yyyy-MM-dd-HHmm') + '.txt')
+    $text = Protect-Text $b.ToString()
+    if (-not (Test-Path -LiteralPath $LogFolder)) { [void](New-Item -ItemType Directory -Path $LogFolder) }
+    [IO.File]::WriteAllText($file, $text)
+    Say ''
+    if ($script:Results.Count) { Say ("Result: {0} good, {1} bad, {2} other." -f @($script:Results | Where-Object { $_ -like 'OK*' }).Count, @($script:Results | Where-Object { $_ -like 'BAD*' }).Count, @($script:Results | Where-Object { $_ -notmatch '^(OK|BAD)' }).Count) }
+    Say "The report: $file" 'Green'
+    try { Set-Clipboard -Value $text; Say 'It is also copied: paste it into the chat with Ctrl + V. Links, codes, passwords and names were taken out, but have a look at it first.' } catch { Say 'Send us that file. Links, codes, passwords and names were taken out, but have a look at it first.' }
+}
+
 # adb stays running in the background. From our folder it would keep Windows from deleting the folder.
 function Stop-OurAdb {
+    Close-Window
     if (-not $script:AdbExe -or -not $script:AdbExe.StartsWith($PSScriptRoot, [StringComparison]::OrdinalIgnoreCase)) { return }
     $script:Serial = ''
     [void](Invoke-Adb @('kill-server'))
@@ -379,6 +654,7 @@ function Start-Kit {
     if ($sdk -lt 1) { Stop-Kit 'The stick does not answer. Start the kit again.' }
     if ($sdk -lt 28) { Stop-Kit 'This stick is too old (Android 9 or newer is needed).' }
     Wait-Ready
+    Repair-Wifi
     if ((Invoke-Shell 'pm list features') -notmatch 'android\.software\.leanback|android\.hardware\.type\.television') { Stop-Kit 'This is not a TV device (a phone or tablet?). Nothing was changed on it. Unplug it and start the kit again.' }
 }
 
@@ -387,12 +663,13 @@ function Invoke-Step([scriptblock]$Step) {
         $text = "$($_.Exception.Message)"
         if ($text -like 'TT:*') { $text = $text.Substring(3) } else { $text = "Something unexpected went wrong: $text" }
         Say ''; Say $text 'Red'
+        Write-Log "at: $($_.InvocationInfo.PositionMessage)"
         return $false
     }
 }
 
 $script:AdbExe = ''
-if (-not (Invoke-Step { Start-Kit })) { Stop-OurAdb; exit 1 }
+if (-not (Invoke-Step { Start-Kit })) { Say "What the kit did is in $LogFile - send us that file if you need help."; Stop-OurAdb; exit 1 }
 while ($true) {
     $what = $Do
     if (-not $what) {
@@ -402,7 +679,10 @@ while ($true) {
         Say '  3  Check it'
         Say '  4  Take the lock off'
         Say '  5  Remove everything of TachTach from the stick'
-        Say '  6  Use the stick from this computer (arrows, and paste a password)'
+        Say '  6  Show the TV in a window here, with mouse and keyboard'
+        Say '  7  Simple remote (arrows, and paste a password), if the window does not work'
+        Say '  8  Test the stick and make a report'
+        Say '  9  Only make a report (when something went wrong)'
         Say '  0  Stop'
         $what = (Read-Host 'Choose').Trim()
     }
@@ -414,8 +694,11 @@ while ($true) {
             '3' { Show-Status }
             '4' { Unlock-Stick }
             '5' { Remove-Everything }
-            '6' { Use-Remote }
-            default { Say 'Choose 0 to 6.' }
+            '6' { Show-Window }
+            '7' { Use-Remote }
+            '8' { Test-Stick }
+            '9' { Write-Report }
+            default { Say 'Choose 0 to 9.' }
         }
     }
     if ($Do) { Stop-OurAdb; if ($ok) { exit 0 } else { exit 1 } }

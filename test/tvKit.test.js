@@ -44,3 +44,18 @@ test('no signing key and no built app in the repository', () => {
   const files = execFileSync('git', ['ls-files', 'tv'], { cwd: new URL('..', import.meta.url), encoding: 'utf8' });
   assert.doesNotMatch(files, /\.(jks|keystore|apk|idsig)$/m);
 });
+
+test('kit log and report: private things are taken out, lists with names are never written down', () => {
+  const protect = kit.slice(kit.indexOf('function Protect-Text'), kit.indexOf('function Write-Log'));
+  for (const t of ['<address>', '/live/<word>', '<mail>', '<network number>', '<you>', '<stick>', '<hidden>']) assert.ok(protect.includes(t), t);
+  assert.match(kit, /AppendAllText\(\$LogFile, [^\n]*Protect-Text \$Text/);
+  assert.match(kit, /\$text = Protect-Text \$b\.ToString\(\)/);
+  assert.match(kit, /order setup <hidden>[\s\S]*input text <hidden>[\s\S]*pair <hidden>/);
+  assert.match(kit, /dumpsys \(account\|user\|wifi\)\|pm list users\|order log/);
+});
+
+test('make-kit: both downloads are checked against a fixed fingerprint, from the makers only', () => {
+  const make = read('make-kit.sh');
+  assert.match(make, /sha1sum -c/); assert.match(make, /[0-9a-f]{64} .*sha256sum -c/);
+  assert.deepEqual([...make.matchAll(/https:\/\/[^/\s]+\/[^/\s]+/g)].map((m) => m[0]), ['https://dl.google.com/android', 'https://github.com/Genymobile']);
+});

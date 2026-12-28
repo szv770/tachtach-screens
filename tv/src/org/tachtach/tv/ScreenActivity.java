@@ -27,7 +27,6 @@ import android.provider.Settings;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
-import android.util.Log;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
@@ -35,8 +34,12 @@ import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.webkit.ConsoleMessage;
+import android.webkit.JsPromptResult;
+import android.webkit.JsResult;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.SslErrorHandler;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -54,7 +57,6 @@ import java.util.Calendar;
 
 /** The whole app: one page, full screen. It puts itself back after anything that goes wrong, and a hidden staff menu opens with the remote. */
 public final class ScreenActivity extends Activity {
-    private static final String TAG = "TachTachTV";
     private static final long PING_EVERY = 20_000, NO_ANSWER = 120_000, STILL_LOADING = 360_000, HOUR = 3_600_000, AWAY = 10 * 60_000, PANEL_IDLE = 90_000, TYPING_IDLE = 5 * 60_000;
     static String pageState = "off";
     /** The one that works. Android can make two: one as "home" and one that was opened by name (seen in the simulator: two pages at once). The older one is put to rest. */
@@ -87,6 +89,8 @@ public final class ScreenActivity extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         store = new Store(this);
+        Diary.catchCrashes(this);
+        Diary.add(this, "screen opened, " + SystemClock.elapsedRealtime() / 1000 + " s after the start of the stick");
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         setShowWhenLocked(true);
         setTurnScreenOn(true);
@@ -120,6 +124,7 @@ public final class ScreenActivity extends Activity {
         super.onResume();
         if (SystemClock.elapsedRealtime() - leftAt < 5000) { finishAndRemoveTask(); return; } // "Leave the kiosk" was chosen a moment ago
         takeOver();
+        if (!onScreen) Diary.add(this, "in front");
         onScreen = true;
         answeredAt = tickedAt = SystemClock.elapsedRealtime(); // whatever was before does not count against the page
         emptySince = 0;
@@ -129,13 +134,13 @@ public final class ScreenActivity extends Activity {
         hideBars();
     }
 
-    @Override protected void onStop() { onScreen = false; super.onStop(); }
+    @Override protected void onStop() { onScreen = false; Diary.add(this, "not in front any more"); super.onStop(); }
 
     private void lockNow() {
         if (!Owner.is(this)) return;
         String result = Owner.lock(this);
-        if (!result.equals("ok")) { store.note("lock: " + result); Log.w(TAG, "lock: " + result); }
-        if (!locked(this)) try { startLockTask(); } catch (RuntimeException e) { Log.w(TAG, "not locked", e); }
+        if (!result.equals("ok")) store.note("lock: " + result);
+        if (!locked(this)) try { startLockTask(); } catch (RuntimeException e) { Diary.add(this, "not locked: " + e); }
     }
 
     @Override public void onWindowFocusChanged(boolean has) { super.onWindowFocusChanged(has); if (has) hideBars(); }
@@ -194,6 +199,18 @@ public final class ScreenActivity extends Activity {
         web.setHorizontalScrollBarEnabled(false);
         web.setFocusable(false);
         web.setWebViewClient(new Page(url));
+        web.setWebChromeClient(new WebChromeClient() { // the page's own errors, at most 20 for one load
+            private int n;
+            // Without these four Android would draw its own box over the screen, and that box takes the remote.
+            @Override public boolean onJsAlert(WebView v, String u, String m, JsResult r) { r.cancel(); return true; }
+            @Override public boolean onJsConfirm(WebView v, String u, String m, JsResult r) { r.cancel(); return true; }
+            @Override public boolean onJsPrompt(WebView v, String u, String m, String d, JsPromptResult r) { r.cancel(); return true; }
+            @Override public boolean onJsBeforeUnload(WebView v, String u, String m, JsResult r) { r.confirm(); return true; }
+            @Override public boolean onConsoleMessage(ConsoleMessage m) {
+                if (m.messageLevel() == ConsoleMessage.MessageLevel.ERROR && n++ < 20) { String t = m.message(); Diary.add(ScreenActivity.this, "error in the page: " + (t.length() > 200 ? t.substring(0, 200) : t)); }
+                return true;
+            }
+        });
         root.addView(web, 0, fill());
         web.loadUrl(store.perf() ? Rules.withPerf(url) : url);
     }
@@ -220,9 +237,8 @@ public final class ScreenActivity extends Activity {
     }
 
     private void restartPage(String why) {
-        Log.w(TAG, "page restarted: " + why);
         store.add("restarts");
-        store.note(why);
+        store.note("page restarted, " + why);
         show();
     }
 
@@ -238,7 +254,7 @@ public final class ScreenActivity extends Activity {
             if (old(v) || failed) return;
             failures = 0;
             state("shown");
-            message.setVisibility(View.GONE);
+                        message.setVisibility(View.GONE);
         }
         @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
             if (!old(v) && r.isForMainFrame()) fail("No connection to the screen's website.\nCheck the internet.", 0);
@@ -297,10 +313,24 @@ public final class ScreenActivity extends Activity {
     }
 
     private final ConnectivityManager.NetworkCallback network = new ConnectivityManager.NetworkCallback() {
-        @Override public void onAvailable(Network n) { if (now == ScreenActivity.this && failed && !refused) { clock.removeCallbacks(showAgain); clock.postDelayed(showAgain, 1500); } }
+        @Override public void onLost(Network n) { if (now == ScreenActivity.this) Diary.add(ScreenActivity.this, "the network is gone"); }
+        @Override public void onAvailable(Network n) { if (now == ScreenActivity.this) Diary.add(ScreenActivity.this, "the network is there"); if (now == ScreenActivity.this && failed && !refused) { clock.removeCallbacks(showAgain); clock.postDelayed(showAgain, 1500); } }
     };
 
-    private void state(String s) { if (!s.equals(pageState)) Log.i(TAG, "page: " + s); pageState = s; }
+    /** Counts drawn frames for the computer's test, in the page itself. First call with seconds starts, a call with 0 reads. */
+    static String speed(int seconds) {
+        if (seconds <= 0) return speedResult;
+        if (now == null || now.web == null || !pageState.equals("shown")) return "NO-PAGE";
+        final WebView asked = now.web;
+        speedResult = "MEASURING";
+        asked.evaluateJavascript("(function(){var s=window.__ttSpeed={n:0,slow:0,worst:0,a:performance.now(),b:[]},l=0;function f(t){if(window.__ttSpeed!==s)return;if(l){var d=t-l;s.n++;if(d>34)s.slow++;if(d>s.worst)s.worst=d;var i=Math.floor((t-s.a)/5000);s.b[i]=(s.b[i]||0)+1}l=t;requestAnimationFrame(f)}requestAnimationFrame(f)})()", null);
+        now.clock.postDelayed(() -> asked.evaluateJavascript("(function(){var s=window.__ttSpeed;if(!s)return 'GONE';window.__ttSpeed=null;var t=(performance.now()-s.a)/1000,b=[];for(var i=0;i<Math.floor(t/5);i++)b.push(Math.round((s.b[i]||0)/5));return 'fps='+Math.round(s.n/t)+' slow='+s.slow+' worst='+Math.round(s.worst)+'ms seconds='+Math.round(t)+' per5s='+b.join('/')})()",
+            r -> { speedResult = String.valueOf(r).replace("\"", ""); if (now != null) Diary.add(now, "speed: " + speedResult); }), Math.min(seconds, 120) * 1000L);
+        return speedResult;
+    }
+    private static String speedResult = "NONE";
+
+    private void state(String s) { if (!s.equals(pageState) && failures == 0) Diary.add(this, "page: " + s); pageState = s; }
     private void say(String t) { message.setText(t); message.setVisibility(View.VISIBLE); }
 
     // ── the remote ──────────────────────────────────────────────────────────

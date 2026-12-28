@@ -19,10 +19,19 @@ PART 1 - Try it. Nothing gets locked, nothing gets erased. About 10 minutes.
  6. Speed: press Left, Right, Left, Right, OK on the remote, type the code, choose Speed meter.
     Let it go through all the pages once and take a photo. Also a photo of Settings > System > About.
 
-TYPING FROM THE COMPUTER
- Copy the Wi-Fi password on the computer, start the kit, choose 6, press W, go to your Wi-Fi with the arrows
- and Enter, and press V when the TV asks for the password. Then Enter.
- This needs the USB cable when the stick has no Wi-Fi at that moment.
+THE TV ON YOUR COMPUTER
+ Choice 6 opens the TV in a window: click with the mouse, arrows and Enter work like the remote, right click = back,
+ Ctrl + V pastes (a Wi-Fi password, for example). It is scrcpy, a well-known free tool, in the folder scrcpy.
+ If it does not open: choice 7 is a simple remote without a picture. V types what you copied.
+ A stick without Wi-Fi can only be reached over the USB cable.
+
+TEST AND REPORT
+ Choice 8 tries everything by itself (about 3 minutes, 6 with a restart): is our screen in front, does a button get
+ out, does it come back after a crash, how fast is it, what happens without Wi-Fi and after a restart.
+ Then it writes a report and copies it: paste it into the chat with Ctrl + V.
+ Choice 9 only makes the report. Use it right after something went wrong, before a restart.
+ Links, codes, passwords, names and network numbers are taken out. Have a look before you send it all the same.
+ The files are in the folder logs.
 
 PART 2 - Lock it. Use a spare stick, or one you don't mind preparing again.
  1. Start the kit and choose 3. It says what still stands in the way of the lock:

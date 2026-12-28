@@ -16,7 +16,7 @@ extra=(); [ "$kind" = debug ] && extra=(--debug-mode)
 "$tools/aapt2" compile --dir res -o "$out/res.zip"
 overlay=(); if [ "$kind" = debug ]; then "$tools/aapt2" compile --dir debug/res -o "$out/debug.zip"; overlay=(-R "$out/debug.zip"); fi
 # The test player has its own package name, so it can never be mixed up with the real player later.
-"$tools/aapt2" link -I "$android" --manifest AndroidManifest.xml --rename-manifest-package org.tachtach.tv.test --min-sdk-version 28 --target-sdk-version 35 --version-code 1 --version-name 0.1-test \
+"$tools/aapt2" link -I "$android" --manifest AndroidManifest.xml --rename-manifest-package org.tachtach.tv.test --min-sdk-version 28 --target-sdk-version 35 --version-code 2 --version-name 0.2-test \
   --java "$out/gen" --auto-add-overlay "${extra[@]}" -o "$out/raw.apk" "$out/res.zip" "${overlay[@]}"
 javac --release 17 -Xlint:all,-options -Werror -cp "$android" -d "$out/classes" $(find src "$out/gen" -name '*.java')
 "$tools/d8" --release --min-api 28 --lib "$android" --output "$out/dex" $(find "$out/classes" -name '*.class')
