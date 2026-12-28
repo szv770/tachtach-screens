@@ -232,6 +232,10 @@ export function buildHealth(f = {}, now = Date.now()) {
   } else if (f.tls) {
     checks.push(row('tls', 'This computer', 'Screen security certificate', 'info', 'The local secure address is off, so web-page slides from sites that need https may not show.'));
   }
+  for (const d of f.largeDocuments || []) {
+    checks.push(row(`large-${d.name}`, 'This computer', `Size of "${d.name.replace(/\.json$/, '')}"`, 'warn',
+      `${(d.bytes / 1e6).toFixed(1)} MB. It can not be saved any more above ${d.limitBytes / 1e6} MB.`, { help: 'Delete old entries from this list, or tell the developer.' }));
+  }
   if (f.backups) {
     const t = ts(f.backups.newestAt);
     if (!f.backups.count) checks.push(row('backups', 'This computer', 'Backups of your settings', 'info', 'No backup copies yet. They appear after the first change.'));

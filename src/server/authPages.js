@@ -257,7 +257,7 @@ const CLIENT_COMMON = `
     function hideError() { $('errorMsg').classList.remove('visible'); }
     function jsonHeaders() {
       var h = { 'Content-Type': 'application/json' };
-      var c = getCookie('_csrf');
+      var c = getCookie('__Host-_csrf') || getCookie('_csrf');
       if (c) h['X-CSRF-Token'] = c;
       return h;
     }

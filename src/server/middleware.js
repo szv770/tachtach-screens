@@ -4,6 +4,7 @@ import activity, { describe as describeAction, areaOf } from './activity.js';
 import { canDo, normalizeApiPath, aiUserFrom } from '../shared/permissions.js';
 import { aiAccessFrom, createChangeLimiter } from '../shared/aiAccess.js';
 import { readJSON } from './storage.js';
+import { cloudNative, takeInternalTicket } from './cloudNative.js';
 
 /** The signed-in person for a session cookie, or null. Never includes secrets. */
 export async function userForRequest(req) {
@@ -22,6 +23,7 @@ export const INTERNAL_HEADER = 'x-tt-internal';
 export const internalHeaders = () => ({ [INTERNAL_HEADER]: INTERNAL_SECRET });
 function isInternalCall(req) {
   const h = req.headers?.[INTERNAL_HEADER];
+  if (cloudNative()) return takeInternalTicket(h); // no address means anything there: a one-time in-memory ticket instead
   if (typeof h !== 'string' || !['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket?.remoteAddress)) return false;
   const a = Buffer.from(h);
   const b = Buffer.from(INTERNAL_SECRET);
@@ -169,6 +171,7 @@ const PROXY_HEADERS = ['x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto
  *    taken from X-Forwarded-For, which a device on the LAN can forge. GOTCHAS.md.)
  */
 export function isLocalRequest(req) {
+  if (cloudNative()) return false; // on Cloudflare every request looks local: nobody is, whatever the headers say
   if (!LOOPBACK.includes(req.socket?.remoteAddress)) return false;
   if (!isLoopbackHost(req.headers?.host)) return false;
   return !PROXY_HEADERS.some((h) => req.headers[h] !== undefined);

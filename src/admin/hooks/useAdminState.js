@@ -1,12 +1,10 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { SCREEN_COMMAND_DONE } from '../../shared/screenCommands.js';
 import { deepMerge } from '../../shared/settingsMerge.js';
+import { csrfFromCookies } from '../../shared/csrfCookie.js';
 import { openPost } from '../components/announcements/postOpen.js';
 
-function getCsrfToken() {
-  const match = document.cookie.match(/(?:^|;\s*)_csrf=([^;]*)/);
-  return match ? decodeURIComponent(match[1]) : '';
-}
+const getCsrfToken = () => csrfFromCookies(document.cookie);
 
 /**
  * Parse a server error response into a human-readable message.

@@ -1,0 +1,10 @@
+// The vault Worker: no web address, one action, the only holder of MASTER_KEY (a Worker secret: 32 random bytes, base64). NOT deployed yet.
+{
+  "name": "tachtach-vault",
+  "main": "out/vault.js",
+  "no_bundle": true,
+  "workers_dev": false,
+  "preview_urls": false,
+  "compatibility_date": "2026-06-01",
+  "compatibility_flags": ["nodejs_compat", "nodejs_compat_do_not_populate_process_env"]
+}

@@ -1,0 +1,36 @@
+/** app/entry.mjs plus a look at the world from INSIDE the app, for the tests only. */
+export * from '../app/entry.mjs';
+import * as storage from '../../../src/server/storage.js';
+import { internalHeaders, isLocalRequest } from '../../../src/server/middleware.js';
+import { safeFetch } from '../../../src/server/safeFetch.js';
+import { previewSigner } from '../../../src/server/mcp/previewToken.js';
+import bcrypt from 'bcrypt';
+
+export async function inspect({ what, ...a }) {
+  if (what === 'time') {
+    const d = new Date(a.at);
+    return {
+      string: d.toString(), date: d.toDateString(), hours: d.getHours(), day: d.getDate(), offset: d.getTimezoneOffset(), midnight: new Date(d.getFullYear(), d.getMonth(), d.getDate()).toISOString(),
+      parsed: new Date('2027-01-15T08:30').toISOString(), locale: d.toLocaleString('en-US'), localeUndefined: d.toLocaleTimeString('en-US', { timeZone: undefined }), localeUtc: d.toLocaleTimeString('en-US', { timeZone: 'UTC' }),
+      intl: new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: 'numeric' }).format(d), zone: Intl.DateTimeFormat().resolvedOptions().timeZone, called: typeof Date(), isDate: d instanceof Date, TZ: process.env.TZ,
+    };
+  }
+  if (what === 'secrets') {
+    const tries = {};
+    for (const m of ['cloudflare:workers', 'node:process', 'child_process', 'worker_threads', 'module', 'vm']) {
+      try { const x = require(m); tries[m] = m === 'node:process' ? Object.keys(x.env) : 'loaded'; } catch (e) { tries[m] = 'refused'; }
+    }
+    const reach = [process, process.env, globalThis, globalThis.process, globalThis.process?.env, globalThis.env];
+    const text = reach.map((o) => { try { return Object.getOwnPropertyNames(o ?? {}).map((k) => { try { const v = o[k]; return `${k}=${typeof v === 'object' ? JSON.stringify(v) : String(v).slice(0, 200)}`; } catch { return k; } }).join('\n'); } catch { return ''; } }).join('\n');
+    return { tries, env: process.env, globalEnv: Object.keys(globalThis.process?.env ?? {}), hasMarker: (a.markers || []).filter((m) => text.includes(m)) };
+  }
+  if (what === 'read') return storage.readJSON(a.name);
+  if (what === 'write') { try { await storage.writeJSON(a.name, a.bytes ? { filler: 'x'.repeat(a.bytes) } : a.value); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; } }
+  if (what === 'internalHeaders') return internalHeaders();
+  if (what === 'local') return isLocalRequest({ socket: { remoteAddress: '127.0.0.1' }, headers: { host: '127.0.0.1:3000' } });
+  if (what === 'safeFetch') { try { const r = await safeFetch(a.url, a.options); return { status: r.status, url: r.url, text: r.text() }; } catch (e) { return { error: e.message, clientSafe: e.clientSafe === true }; } }
+  if (what === 'preview') return previewSigner.make(a.call);
+  if (what === 'previewCheck') return previewSigner.check(a.id, a.call);
+  if (what === 'bcrypt') return { ok: await bcrypt.compare(a.plain, a.hash), made: await bcrypt.hash(a.plain, 4) };
+  throw new Error(`unknown: ${what}`);
+}

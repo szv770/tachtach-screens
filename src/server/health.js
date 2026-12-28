@@ -10,6 +10,7 @@ import { promisify } from 'util';
 import { X509Certificate } from 'crypto';
 import { readJSON } from './storage.js';
 import { dataDir } from './dataDir.js';
+import { largeDocuments } from './cloudStore.js';
 import { getScreenState, getAlive, getWatchdogStatus } from './screenState.js';
 import { kioskRestartState } from './kioskRestart.js';
 import { judgeAlive } from '../shared/kioskAlive.js';
@@ -158,6 +159,7 @@ export async function collectHealth({ userId, clientNow } = {}) {
     poppler,
     clock: { skewMs: skew, ntpSynced: ntp },
     platform: process.platform,
+    largeDocuments: largeDocuments(),
   };
   return buildHealth(facts, now);
 }

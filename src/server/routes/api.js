@@ -7,6 +7,7 @@ import { fileURLToPath } from 'url';
 import { mkdir, unlink, readdir } from 'fs/promises';
 import multer from 'multer';
 import { readJSON, writeJSON, updateJSON, SKIP } from '../storage.js';
+import { forgetDocument } from '../cloudStore.js';
 import { effectiveCaps, can } from '../../shared/permissions.js';
 import { normalizeWebUrl } from '../../shared/embedCheck.js';
 import { readDailyWords } from './daily-words.js';
@@ -1307,6 +1308,7 @@ router.delete('/rss/feeds/:id', async (req, res) => {
       const { unlink: unlinkFile } = await import('fs/promises');
       const cachePath = dataPath('rss-cache', `${req.params.id}.json`);
       await unlinkFile(cachePath);
+      await forgetDocument(`rss-cache/${req.params.id}.json`);
     } catch (e) {
       if (e.code !== 'ENOENT') console.error('[api] RSS cache cleanup error:', e.message);
     }
