@@ -19,31 +19,37 @@ const NEW_DAY = '00:01';
 const DAY = range(6, 22).flatMap((h) => [`${pad(h)}:00`, `${pad(h)}:30`]);
 const NIGHT = [NEW_DAY, ...range(1, 5).map((h) => `${pad(h)}:00`), '23:00'];
 const GRID = [...NIGHT, ...DAY];
+const EVERY_3_HOURS = [NEW_DAY, '03:00', '06:00', '09:00', '12:00', '15:00', '18:00', '21:00'];
 const HOURLY = [NEW_DAY, ...range(1, 23).map((h) => `${pad(h)}:00`)];
 const FEED_TIMES = { hourly: HOURLY, every6hours: [NEW_DAY, '06:00', '12:00', '18:00'], daily: ['06:00'] };
 
-/** @returns {{ id: string, times?: string[], moments?: number[], key: string, cap: number, done?: number }[]} in the order they must run */
+/** @returns {{ id: string, times?: string[], moments?: number[], key: string, cap: number, done?: number }[]} in the order they must run; done = the last time it worked according to the document itself, so also when a person did it */
 export function jobsFor({ settings, cache, feeds, averages }, now) {
   const s = settings || {}; const place = s.location || {}; const wx = s.weather || {};
   const zip = wx.zip || place.zip;
   const own = /^([01]\d|2[0-3]):[0-5]\d$/.test(s.scheduler?.trackBTime ?? '') ? [s.scheduler.trackBTime] : [];
+  const where = JSON.stringify([place.zip, place.locationId, place.lat, place.lon, place.timezone, s.dataSource]);
   const jobs = [
     // Today's daily word, story and letter go in the archive. No internet.
     { id: 'newDay', times: [NEW_DAY], key: '', cap: 60 },
-    // Zmanim of today and tomorrow, Hebrew date, daily study, parsha, weather.
-    { id: 'dayData', times: [NEW_DAY, '03:00', '06:00', '09:00', '12:00', '15:00', '18:00', '21:00', ...own], cap: 60, key: JSON.stringify([place.zip, place.locationId, place.lat, place.lon, place.timezone, s.dataSource]) },
+    // Hebrew date, daily study, parsha, weather. Before the zmanim: calculated zmanim need the coordinates it finds for a new zip.
+    { id: 'dayData', times: EVERY_3_HOURS.concat(own), cap: 60, key: where },
   ];
+  // Of today and tomorrow. A job of its own, so that a dead or endless study site can not hold them back, nor make them be asked for again.
+  if (place.zip || place.locationId || (s.dataSource === 'local' && place.lat != null)) jobs.push({ id: 'zmanim', times: EVERY_3_HOURS.concat(own), cap: 60, key: where });
   if (wx.enabled !== false && zip) jobs.push({ id: 'weather', times: GRID, cap: 60, key: JSON.stringify([zip, wx.units, place.timezone]) });
-  if (averages?.sheet?.url && averages.sheet.auto !== false) jobs.push({ id: 'averagesSheet', times: GRID, cap: 360, key: averages.sheet.url });
+  if (averages?.sheet?.url && averages.sheet.auto !== false) jobs.push({ id: 'averagesSheet', times: GRID, cap: 60, key: averages.sheet.url, done: Date.parse(averages.sheet.lastSync) });
   for (const f of Array.isArray(feeds) ? feeds : []) {
-    if (f?.id && f.url) jobs.push({ id: `feed:${f.id}`, times: FEED_TIMES[f.refreshInterval] || FEED_TIMES.daily, cap: 360, key: f.url, done: Date.parse(f.lastFetched) || undefined });
+    if (f?.id && f.url) jobs.push({ id: `feed:${f.id}`, times: FEED_TIMES[f.refreshInterval] || FEED_TIMES.daily, cap: f.refreshInterval === 'hourly' ? 60 : 360, key: f.url, done: Date.parse(f.lastFetched) });
   }
   if (normalizeKlSettings(s.kiddushLevana).enabled) {
     const kl = kiddushLevanaState(new Date(now), locationFrom(s, cache), s.kiddushLevana);
     jobs.push({ id: 'kiddushLevana', moments: [kl.firstEvening?.start, kl.lastNight?.start].filter(Number.isFinite), key: '', cap: 60 });
   }
   jobs.push({ id: 'cleanup', times: ['03:00'], key: '', cap: 360 });
-  return jobs;
+  // Two feeds with one id (only a file edited by hand can have that) would share one mark and make each other due for ever: the first counts.
+  const seen = new Set();
+  return jobs.filter((j) => !seen.has(j.id) && seen.add(j.id));
 }
 
 /** The latest planned time up to now, and the next one after it. The day before and after are looked at too. */
@@ -71,20 +77,23 @@ function retryAt(mark, cap, spread) {
  * (place, address): when that changed the work is due at once, whatever was done before.
  * @param {{ docs: object, marks: object, now: number, D?: DateConstructor, spread?: number }} o D = the school's own Date;
  *   spread = a few seconds that differ per school, so not every school calls the same website in the same second
- * @returns {{ due: { id: string, key: string }[], next: number, ids: string[] }} next can lie in the past: something is due now
+ * @returns {{ due: { id: string, key: string, fails: number }[], next: number, keys: Record<string, string> }} fails = tries that failed just before; keys = every job there is; next can lie in the past: something is due now
  */
 export function planJobs({ docs, marks = {}, now, D = Date, spread = 0 }) {
   const jobs = jobsFor(docs, now);
   const due = []; let next = Infinity;
   for (const job of jobs) {
-    const m = marks[job.id];
-    const ok = m?.ok ?? (m ? undefined : job.done);
+    let m = marks[job.id];
+    // Newer than our own last try: a person did it ('Sync now'). That ends the waiting after failures too.
+    if (job.done <= now && !(job.done <= (m?.tried ?? m?.ok))) m = { ok: job.done, key: m ? m.triedKey ?? m.key : job.key };
+    const ok = m?.ok;
     const t = around(job, now, D, spread);
     const wanted = job.moments ? t.last > (ok ?? -Infinity) : ok === undefined || t.last > ok || (m && m.key !== job.key);
     if (!wanted) { next = Math.min(next, t.next); continue; }
-    const at = m?.fails > 0 && m.triedKey === job.key ? retryAt(m, job.cap, spread) : now;
-    if (at <= now) due.push({ id: job.id, key: job.key });
+    const fails = m?.triedKey === job.key && m.fails || 0;
+    const at = fails ? retryAt(m, job.cap, spread) : now;
+    if (at <= now) due.push({ id: job.id, key: job.key, fails });
     next = Math.min(next, at);
   }
-  return { due, next, ids: jobs.map((j) => j.id) };
+  return { due, next, keys: Object.fromEntries(jobs.map((j) => [j.id, j.key])) };
 }

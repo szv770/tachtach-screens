@@ -30,7 +30,7 @@ const freePort = () => { nextPort = nextPort >= 60_000 ? 10_000 : nextPort + 1; 
 const plain = (status, message) => new Response(message, { status, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
 
 export class School extends DurableObject {
-  #key = null; #copy = null; #starting = null; #writes = Promise.resolve(); #sizes = new Map(); #busy = 0; #zoneChanged = false; #marks = null; #planAgain = false; #working = null;
+  #key = null; #copy = null; #starting = null; #writes = Promise.resolve(); #sizes = new Map(); #busy = 0; #zoneChanged = false; #marks = null; #planAgain = false; #planned = {}; #working = null;
 
   constructor(ctx, env) {
     super(ctx, env);
@@ -176,12 +176,16 @@ export class School extends DurableObject {
   }
   async #plan(copy) { return copy.jobs.plan({ marks: await this.marks(), now: this.now(), spread: this.#spread }); }
 
-  /** Set the alarm to the next thing that has to happen, `gap` from now at the earliest. */
-  async #setNext(gap) {
+  /**
+   * Set the alarm to the next thing that has to happen. At the earliest a second from now; after an alarm (`planned` = the keys it worked
+   * with) a minute, unless a person changed a place, an address ... while it was at work: then what was just brought is of the old one.
+   */
+  async #setNext(planned = null) {
     this.#planAgain = false;
-    const soonest = this.now() + gap;
     // Another time zone: the running copy still has the old clock. The alarm starts a new one, and plans with that.
-    const at = this.#zoneChanged || !this.#copy ? soonest : Math.max(soonest, (await this.#plan(this.#copy)).next);
+    const plan = this.#zoneChanged || !this.#copy ? null : await this.#plan(this.#copy);
+    const waits = planned && plan && !plan.due.some(({ id, key }) => key !== planned[id]);
+    const at = Math.max(this.now() + (waits ? GAP_MS : 1000), plan?.next ?? 0);
     if (Math.abs((await this.ctx.storage.getAlarm() ?? 0) - at) > 500) await this.setAlarm(at);
   }
 
@@ -193,14 +197,15 @@ export class School extends DurableObject {
     const done = {};
     this.#busy++; // a change of time zone waits until this is done
     try {
-      const { due, ids } = await this.#plan(copy);
-      for (const id of Object.keys(this.#marks)) if (!ids.includes(id)) delete this.#marks[id]; // a feed that was removed
-      for (const { id, key } of due) {
+      const { due, keys } = await this.#plan(copy);
+      this.#planned = keys;
+      for (const id of Object.keys(this.#marks)) if (!Object.hasOwn(keys, id)) delete this.#marks[id]; // a feed that was removed
+      for (const { id, key, fails } of due) {
         const ms = Math.min(limits.job, end - Date.now());
         if (ms < limits.job / 10) break; // the rest stays due
-        const before = this.#marks[id]; const now = this.now();
+        const now = this.now();
         // Counted as failed until it is done: a job that takes the whole school down is then not the first one tried again.
-        await this.#mark(id, { ...before, tried: now, triedKey: key, fails: (before?.triedKey === key && before.fails || 0) + 1 });
+        await this.#mark(id, { ...this.#marks[id], tried: now, triedKey: key, fails: fails + 1 });
         done[id] = await this.oneJob(copy, id, ms);
         if (done[id]) await this.#mark(id, { ok: now, key });
       }
@@ -222,7 +227,7 @@ export class School extends DurableObject {
       if (!this.#meta('ready')) return; // not set up: provision() sets the first alarm
       await this.setAlarm(this.now() + SAFETY_MS);
       await this.runDue();
-      await this.#setNext(GAP_MS);
+      await this.#setNext(this.#planned);
       if (this.#meta('alarm-fails')) this.sql.exec("DELETE FROM meta WHERE name = 'alarm-fails'");
     } catch (e) {
       console.error(`${this.schoolId} alarm failed: ${e.name}`);
@@ -251,7 +256,7 @@ export class School extends DurableObject {
       return await copy.handle(new Request(request, { headers }));
     } finally {
       this.#busy--;
-      if (this.#planAgain) await this.#setNext(1000).catch((e) => this.log('error', ['[alarm] could not be moved:', e])); // the alarm that is set stays
+      if (this.#planAgain) await this.#setNext().catch((e) => this.log('error', ['[alarm] could not be moved:', e])); // the alarm that is set stays
     }
   }
   /** Step 3 sends updates over this line. For now it only proves that an open line lets the school sleep. The app itself decides who may listen. */

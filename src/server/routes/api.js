@@ -8,6 +8,7 @@ import { mkdir, unlink, readdir } from 'fs/promises';
 import multer from 'multer';
 import { readJSON, writeJSON, updateJSON, SKIP } from '../storage.js';
 import { forgetDocument } from '../cloudStore.js';
+import { cloudNative } from '../cloudNative.js';
 import { effectiveCaps, can } from '../../shared/permissions.js';
 import { normalizeWebUrl } from '../../shared/embedCheck.js';
 import { readDailyWords } from './daily-words.js';
@@ -1239,7 +1240,8 @@ router.post('/rss/feeds', async (req, res) => {
 
     await updateJSON('rss-feeds.json', (list) => { list.push(newFeed); return list; }, () => []);
 
-    refreshRSSFeed(newFeed).catch(err => {
+    // In the cloud version the save itself moves the school's alarm, which fetches the feed a second later.
+    if (!cloudNative()) refreshRSSFeed(newFeed).catch(err => {
       console.error(`[api] Initial RSS fetch failed for ${newFeed.id}:`, err.message);
     });
     startRSSScheduler(newFeed);

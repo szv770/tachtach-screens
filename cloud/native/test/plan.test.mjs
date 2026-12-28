@@ -26,9 +26,8 @@ function live({ zone, from, to, docs = madeUp(zone), marks = {}, works = () => t
   while (now < to) {
     wakes.push(now);
     const { due } = planJobs({ docs, marks, now, D, spread: SPREAD });
-    for (const { id, key } of due) {
-      const before = marks[id];
-      marks[id] = { ...before, tried: now, triedKey: key, fails: (before?.triedKey === key && before.fails || 0) + 1 };
+    for (const { id, key, fails } of due) {
+      marks[id] = { ...marks[id], tried: now, triedKey: key, fails: fails + 1 };
       const ok = works(id, now); runs.push({ id, now, ok });
       if (ok) marks[id] = { ok: now, key };
     }
@@ -54,6 +53,7 @@ for (const [zone, { forward, back }] of Object.entries(CITIES)) {
       for (const day of days.slice(1, -1)) {
         assert.deepEqual(of('newDay', day), ['00:01'], `${day}: the new day starts once, right after midnight`);
         assert.deepEqual(of('dayData', day), ['00:01', '03:00', '04:20', '06:00', '09:00', '12:00', '15:00', '18:00', '21:00'], day);
+        assert.deepEqual(of('zmanim', day), of('dayData', day), day);
         assert.deepEqual(of('cleanup', day), ['03:00'], day);
         assert.deepEqual(of('feed:b', day), ['06:00'], day);
         assert.equal(of('weather', day).length, day === forward && change === forward ? 40 : 41, `${day}: an hour that does not exist is skipped, one that comes twice counts once`);
@@ -107,9 +107,9 @@ test('a change of place, address or switch counts at once, also while the old on
   for (const { id, key } of planJobs({ docs, marks, now, D }).due) marks[id] = { ok: now, key };
   const due = (change, m = marks) => { const next = structuredClone(docs); change(next); return planJobs({ docs: next, marks: m, now: now + MIN, D }).due.map((j) => j.id); };
   assert.deepEqual(due(() => {}), []);
-  assert.deepEqual(due((d) => { d.settings.location.zip = '11111'; }), ['dayData', 'weather']);
+  assert.deepEqual(due((d) => { d.settings.location.zip = '11111'; }), ['dayData', 'zmanim', 'weather']);
   assert.deepEqual(due((d) => { d.settings.weather = { units: 'C' }; }), ['weather']);
-  assert.deepEqual(due((d) => { d.settings.dataSource = 'local'; }), ['dayData']);
+  assert.deepEqual(due((d) => { d.settings.dataSource = 'local'; }), ['dayData', 'zmanim']);
   assert.deepEqual(due((d) => { d.feeds[1].url = 'https://feeds.test/other'; }), ['feed:b']);
   assert.deepEqual(due((d) => { d.feeds.push({ id: 'new', url: 'https://feeds.test/new' }); }), ['feed:new']);
   assert.deepEqual(due((d) => { d.settings.siteName = 'Other'; d.settings.rail = {}; }), [], 'a setting that has nothing to do with it moves nothing');
@@ -119,15 +119,37 @@ test('a change of place, address or switch counts at once, also while the old on
 });
 
 test('switched-off parts, empty and damaged documents', () => {
-  const now = Date.UTC(2027, 0, 4, 15); const ids = (docs) => planJobs({ docs, now }).ids;
-  assert.deepEqual(ids({}), ['newDay', 'dayData', 'kiddushLevana', 'cleanup'], 'a school without a place asks for no weather');
+  const now = Date.UTC(2027, 0, 4, 15); const ids = (docs) => Object.keys(planJobs({ docs, now }).keys);
+  assert.deepEqual(ids({}), ['newDay', 'dayData', 'kiddushLevana', 'cleanup'], 'a school without a place asks for no weather and no zmanim');
   assert.deepEqual(ids({ settings: null, cache: null, feeds: 'x', averages: 7 }), ['newDay', 'dayData', 'kiddushLevana', 'cleanup']);
   const off = { settings: { location: { zip: '1' }, weather: { enabled: false }, kiddushLevana: { enabled: false }, scheduler: { trackBTime: '99:99' } }, feeds: [null, {}, { id: 'x' }], averages: { sheet: { url: 'https://x', auto: false } } };
-  assert.deepEqual(ids(off), ['newDay', 'dayData', 'cleanup']);
+  assert.deepEqual(ids(off), ['newDay', 'dayData', 'zmanim', 'cleanup']);
   assert.ok(Number.isFinite(planJobs({ docs: {}, now }).next));
 });
 
 test('a feed that was just fetched by the page is not fetched again', () => {
   const now = Date.UTC(2027, 0, 4, 15, 10); const docs = { settings: { location: { timezone: 'UTC' } }, feeds: [{ id: 'a', url: 'https://feeds.test/a', refreshInterval: 'hourly', lastFetched: new Date(now - 5000).toISOString() }] };
   assert.ok(!planJobs({ docs, now }).due.some((j) => j.id === 'feed:a'));
+});
+
+test("a person's own 'Sync now' ends the waiting after a long failure, for a feed and for the averages sheet", () => {
+  const D = makeSchoolDate('UTC'); const now = Date.UTC(2027, 0, 4, 15, 10); const at = (ms) => new Date(ms).toISOString();
+  const docs = (synced) => ({ settings: { location: { timezone: 'UTC' } }, feeds: [{ id: 'a', url: 'https://feeds.test/a', refreshInterval: 'hourly', lastFetched: synced }], averages: { sheet: { url: 'https://sheet', lastSync: synced } } });
+  const stuck = (key) => ({ ok: now - 90 * HOUR, key, tried: now - MIN, triedKey: key, fails: 10 });
+  const marks = { 'feed:a': stuck('https://feeds.test/a'), averagesSheet: stuck('https://sheet') };
+  const due = (d, when) => planJobs({ docs: d, marks, now: when, D }).due.filter((j) => j.id in marks);
+  const [before, after] = [docs(at(now - 90 * HOUR)), docs(at(now))];
+  assert.deepEqual(due(before, now + 40 * MIN), [], 'without it: waiting');
+  assert.deepEqual(due(before, now + 81 * MIN).map((j) => j.id), ['averagesSheet', 'feed:a'], 'but an hourly job never waits much more than an hour');
+  assert.deepEqual(due(after, now + MIN), [], 'just done');
+  assert.deepEqual(due(after, now + 21 * MIN).map((j) => j.id), ['averagesSheet'], 'the next half hour');
+  assert.deepEqual(due(after, now + 51 * MIN), [{ id: 'averagesSheet', key: 'https://sheet', fails: 0 }, { id: 'feed:a', key: 'https://feeds.test/a', fails: 0 }], 'the next hour, and it counts from zero again');
+  const moved = docs(at(now)); moved.feeds[0].url = 'https://feeds.test/new'; assert.deepEqual(due(moved, now + MIN).map((j) => j.key), ['https://feeds.test/new'], 'another address is still due at once');
+  assert.deepEqual(due(docs(at(now + 900 * HOUR)), now + 81 * MIN).length, 2, 'a time in the future means nothing');
+});
+
+test('two feeds with one id (a file edited by hand) do not keep a school awake', () => {
+  const zone = 'America/New_York'; const docs = madeUp(zone); docs.feeds = [{ id: 'x' }, { id: 'x', url: 'https://feeds.test/1' }, { id: 'x', url: 'https://feeds.test/2' }];
+  const from = Date.UTC(2027, 0, 4, 15); const { wakes } = live({ zone, from, to: from + 24 * HOUR, docs });
+  assert.ok(wakes.length <= 44, `${wakes.length} wakes`);
 });

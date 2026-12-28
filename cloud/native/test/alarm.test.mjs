@@ -5,8 +5,10 @@ import { createHash, randomBytes } from 'node:crypto';
 import { startCloud, madeUpSchool, tick } from './lib.mjs';
 
 const MIN = 60_000;
-const zmanim = (day) => `<rss><channel>${[['Dawn (Alot Hashachar)', '5:31 AM'], ['Sunset (Shkiah)', day === 'today' ? '4:44 PM' : '4:45 PM'], ['Nightfall (Tzeit Hakochavim)', '5:14 PM']].map(([t, c]) => `<item><title>${t} - 1:00</title><category>${c}</category></item>`).join('')}</channel></rss>`;
+const zmanim = (day) => `<rss><channel>${[['Dawn (Alot Hashachar)', '5:31 AM'], ['Sunset (Shkiah)', day === 'today' ? sunset : '4:45 PM'], ['Nightfall (Tzeit Hakochavim)', '5:14 PM']].map(([t, c]) => `<item><title>${t} - 1:00</title><category>${c}</category></item>`).join('')}</channel></rss>`;
 const feed = (title) => `<?xml version="1.0"?><rss version="2.0"><channel><title>Made-up</title><item><title>${title}</title><link>https://feeds.test/1</link></item></channel></rss>`;
+const study = (he) => `<rss><channel>${[['Daily Chumash with Rashi', he ? 'שיעור' : 'Parshat Made-up'], ['Daily Tanya', he ? 'פרק א' : 'Chapter 1']].map(([t, d]) => `<item><title>${t}</title><description>${d}</description></item>`).join('')}</channel></rss>`;
+const HEBREW_DATE = 'כ״ה טבת תשפ״ז'; let sunset = '4:44 PM'; const page = new Set(); const slowly = new Map();
 const asked = []; const down = new Set(); const never = new Set();
 async function outside(request) {
   const url = new URL(request.url); asked.push(url.href);
@@ -15,8 +17,12 @@ async function outside(request) {
     return Response.json({ Status: 0, TC: false, RD: true, RA: true, AD: false, CD: false, Question: [{ name, type: 1 }], Answer: v4 ? [{ name, type: 1, TTL: 60, data: '93.184.216.34' }] : [] }, { headers: { 'content-type': 'application/dns-json' } });
   }
   if (never.has(url.hostname)) { await tick(60_000); return new Response('too late'); }
+  if (slowly.has(url.hostname)) await tick(slowly.get(url.hostname));
+  if (page.has(url.hostname) || (page.has('tomorrow') && url.searchParams.has('tdate'))) return new Response('<html><body>Please try again later</body></html>');
   if (down.has(url.hostname)) return new Response('down', { status: 503 });
   if (url.pathname === '/tools/rss/zmanim.xml') return new Response(zmanim(url.searchParams.has('tdate') ? 'tomorrow' : 'today'));
+  if (url.pathname === '/tools/rss/dailystudy_rss.xml') return new Response(study(url.hostname === 'he.chabad.org'));
+  if (url.hostname === 'www.hebcal.com' && url.pathname === '/converter') return Response.json({ hebrew: HEBREW_DATE, hy: 5787, hm: 'Tevet', hd: 25, events: [] });
   if (url.hostname === 'api.zippopotam.us') return Response.json({ places: [{ latitude: '40.67', longitude: '-73.94', 'place name': 'Made-up Town' }] });
   if (url.hostname === 'api.open-meteo.com') return Response.json({ current: { time: '2027-01-01T12:00', temperature_2m: url.searchParams.get('temperature_unit') === 'celsius' ? 5 : 41, is_day: 1, weather_code: 1 }, daily: { time: [] }, hourly: { time: [] } });
   if (url.hostname.endsWith('feeds.test')) return new Response(feed(`From ${url.hostname}${url.pathname}`), { headers: { 'content-type': 'application/rss+xml' } });
@@ -39,11 +45,11 @@ const read = (s, name) => s.app({ what: 'read', name });
 test('a new school fills itself: the alarm rings alone, brings everything, sets itself again, and leaves no timer', async () => {
   const s = await cloud.addSchool({ host: 'one.test', docs: { 'settings.json': settings(), 'rss-feeds.json': feeds('one.feeds.test'), 'daily-stories.json': { stories: [{ id: 'l1', kind: 'letter', title: 'Made-up letter', text: 'Made up.' }] } } });
   const a = await rung(s);
-  assert.deepEqual(Object.keys(a.marks).sort(), ['cleanup', 'dayData', 'feed:f0', 'newDay', 'weather']);
+  assert.deepEqual(Object.keys(a.marks).sort(), ['cleanup', 'dayData', 'feed:f0', 'newDay', 'weather', 'zmanim']);
   for (const [id, m] of Object.entries(a.marks)) assert.ok(m.ok && !m.fails, `${id} worked: ${JSON.stringify(m)}\n${(await s.probe('logs')).join('\n')}`);
   assert.ok(a.at > Date.now() + 30_000 && a.at <= Date.now() + 61 * MIN, 'the next one is set');
   const cache = await read(s, 'cache.json');
-  assert.equal(cache.zmanim.today.sunset, '4:44 PM'); assert.equal(cache.zmanim.tomorrow.sunset, '4:45 PM'); assert.equal(cache.weather.current.temp, 41);
+  assert.equal(cache.zmanim.today.sunset, '4:44 PM'); assert.equal(cache.zmanim.tomorrow.sunset, '4:45 PM'); assert.equal(cache.weather.current.temp, 41); assert.equal(cache.hebrewDate.hebrew, HEBREW_DATE); assert.equal(cache.limudim.tanya, 'Chapter 1'); assert.match(cache.limudim.tanyaHe, /פרק/);
   assert.equal(has(cloud.outsideCalls, 'api.open-meteo.com'), 1, 'weather came with the day, not twice');
   assert.equal((await s.probe('timers')).open, 0);
   assert.ok(!/feed:|dayData|10101/.test(a.sealed), 'the marks can not be read on the disk');
@@ -71,16 +77,16 @@ test('a dead site: that job is tried again later, longer each time, the others a
     const s = await cloud.addSchool({ host: 'dead.test', docs: { 'settings.json': settings(), 'rss-feeds.json': feeds('dead.feeds.test', 'good.feeds.test') } });
     const a = await rung(s);
     assert.ok(a.marks['feed:f1'].ok && a.marks.weather.ok && a.marks.newDay.ok);
-    assert.equal(a.marks['feed:f0'].fails, 1); assert.equal(a.marks.dayData.fails, 1); assert.equal(a.marks.dayData.ok, undefined);
-    const wait = a.at - a.marks.dayData.tried; assert.ok(wait >= 1 * MIN && wait <= 5 * MIN + 1000, `next try after ${wait / MIN} minutes`);
+    assert.equal(a.marks['feed:f0'].fails, 1); assert.equal(a.marks.zmanim.fails, 1); assert.equal(a.marks.zmanim.ok, undefined);
+    const wait = a.at - a.marks.zmanim.tried; assert.ok(wait >= 1 * MIN && wait <= 5 * MIN + 1000, `next try after ${wait / MIN} minutes`);
     const good = has(asked, 'https://good.feeds.test');
     await s.probe('clock', { skew: 5 * MIN + 5000 }); await s.probe('ringNow');
     const b = await rung(s, 2);
-    assert.equal(b.marks['feed:f0'].fails, 2); assert.equal(b.marks.dayData.fails, 2);
+    assert.equal(b.marks['feed:f0'].fails, 2); assert.equal(b.marks.zmanim.fails, 2);
     down.clear();
     await s.probe('clock', { skew: 15 * MIN + 10_000 }); await s.probe('ringNow');
     const c = await rung(s, 3);
-    assert.ok(c.marks['feed:f0'].ok && !c.marks['feed:f0'].fails && c.marks.dayData.ok, JSON.stringify(c.marks));
+    assert.ok(c.marks['feed:f0'].ok && !c.marks['feed:f0'].fails && c.marks.dayData.ok && c.marks.zmanim.ok, JSON.stringify(c.marks));
     assert.equal((await read(s, 'cache.json')).zmanim.today.sunset, '4:44 PM');
     assert.ok(has(asked, 'https://good.feeds.test') - good <= 1, 'what worked was not done again (at most once, when a new hour began)');
   } finally { down.clear(); }
@@ -142,6 +148,79 @@ test('saving moves the alarm: a new place, other units, a new feed; anything els
   assert.equal((await b.patch('/api/settings', { location: { timezone: 'Asia/Jerusalem' } })).status, 200);
   await rung(s, 4);
   assert.equal((await s.app({ what: 'time', at: 0 })).zone, 'Asia/Jerusalem', 'another time zone: planned with the new clock');
+});
+
+test('half an answer is not a success: old Hebrew date, no study or an error page for tomorrow is tried again, and good times stay', async () => {
+  const old = new Date(Date.now() - 864e5).toISOString(); const yesterday = { hebrewDate: { hebrew: 'YESTERDAY', fetchedAt: old }, limudim: { chumash: 'YESTERDAY', tanya: 'YESTERDAY', fetchedAt: old }, zmanim: { today: { sunset: 'GOOD 4:43 PM' }, tomorrow: { sunset: 'GOOD 4:45 PM' }, fetchedAt: old } };
+  const make = (host) => cloud.addSchool({ host, docs: { 'settings.json': settings(), 'cache.json': yesterday } });
+  try {
+    page.add('tomorrow'); down.add('www.hebcal.com');
+    const s = await make('half.test'); let a = await rung(s);
+    assert.equal(a.marks.dayData.fails, 1, 'Hebcal is down'); assert.equal(a.marks.zmanim.fails, 1, 'tomorrow is not the feed');
+    let c = await read(s, 'cache.json');
+    assert.equal(c.zmanim.today.sunset, '4:44 PM', 'what did come is kept'); assert.equal(c.zmanim.tomorrow.sunset, 'GOOD 4:45 PM', 'an empty list does not replace good times');
+    page.clear(); down.clear(); asked.length = 0;
+    await s.probe('clock', { skew: 5 * MIN + 5000 }); await s.probe('ringNow'); a = await rung(s, 2);
+    c = await read(s, 'cache.json'); assert.equal(c.hebrewDate.hebrew, HEBREW_DATE); assert.equal(c.zmanim.tomorrow.sunset, '4:45 PM'); assert.ok(a.marks.dayData.ok && a.marks.zmanim.ok);
+
+    down.add('he.chabad.org'); page.add('www.chabad.org');
+    const t = await make('page.test'); a = await rung(t);
+    assert.equal(a.marks.dayData.fails, 1); assert.equal(a.marks.zmanim.fails, 1);
+    assert.deepEqual((await read(t, 'cache.json')).zmanim, yesterday.zmanim, 'an error page in place of both');
+    page.clear(); // English is back, Hebrew is not
+    await t.probe('clock', { skew: 5 * MIN + 5000 }); await t.probe('ringNow'); a = await rung(t, 2);
+    assert.equal(a.marks.dayData.fails, 2, 'the Hebrew study is still missing'); assert.ok(a.marks.zmanim.ok);
+    down.clear(); asked.length = 0;
+    await t.probe('clock', { skew: 15 * MIN + 10_000 }); await t.probe('ringNow'); a = await rung(t, 3);
+    assert.ok(a.marks.dayData.ok); assert.equal(has(asked, 'locationid=77'), 0, 'a late study does not ask for the zmanim again');
+  } finally { page.clear(); down.clear(); }
+});
+
+test('a study site that never answers does not hold back the zmanim', async () => {
+  never.add('he.chabad.org');
+  try {
+    const s = await cloud.addSchool({ host: 'endless.test', docs: { 'settings.json': settings() } });
+    await s.probe('clock', { jobLimits: { job: 1500, alarm: 6000 } });
+    const a = await rung(s); assert.ok(a.marks.zmanim.ok); assert.equal(a.marks.dayData.fails, 1);
+  } finally { never.clear(); }
+});
+
+const signedIn = async (host, docs) => {
+  const token = randomBytes(32).toString('hex');
+  const s = await cloud.addSchool({ host, docs: { ...(await madeUpSchool({ adminToken: token })), 'settings.json': settings(), ...docs } });
+  const b = s.browser({ jar: new Map([['__Host-tachtach_session', token]]) }); return { s, b };
+};
+
+test('another place saved while the alarm is at work: the new one is fetched a second later, not a minute', async () => {
+  const { s, b } = await signedIn('during.test'); await rung(s); await b.get('/api/state');
+  try {
+    slowly.set('www.chabad.org', 1500); asked.length = 0;
+    await s.probe('clock', { skew: 25 * 60 * MIN }); await s.probe('ringNow');
+    while (!has(asked, 'locationid=77')) await tick(50);
+    assert.equal((await b.patch('/api/settings', { location: { zip: '20202', locationId: '88' } })).status, 200);
+    slowly.clear(); sunset = '7:07 PM';
+    const a = await rung(s, 2); const wait = a.at + 25 * 60 * MIN - a.rang[1].ended; // rang[] is in the skewed clock, getAlarm in the real one
+    const c = await rung(s, 3);
+    assert.ok(c.rang[2].at - c.rang[1].ended < 5000, `the next alarm came after ${c.rang[2].at - c.rang[1].ended} ms (planned: ${wait})`);
+    assert.ok(has(asked, 'locationid=88') >= 2); assert.equal((await read(s, 'cache.json')).zmanim.today.sunset, '7:07 PM');
+    assert.ok(c.at > Date.now() + 30_000, 'and then it is quiet again');
+  } finally { slowly.clear(); sunset = '4:44 PM'; }
+});
+
+test('a new feed is fetched once; deleted while it is being fetched, nothing of it stays', async () => {
+  const { s, b } = await signedIn('newfeed.test'); await rung(s); await b.get('/api/state');
+  const add = async (host) => { const r = await b.post('/api/rss/feeds', { name: 'Made up', url: `https://${host}/x.xml`, refreshInterval: 'hourly' }); assert.equal(r.status, 201); return r.body.id; };
+  await add('once.feeds.test'); await rung(s, 2); await tick(500);
+  assert.equal(has(asked, 'https://once.feeds.test'), 1);
+  slowly.set('gone.feeds.test', 1500);
+  try {
+    const id = await add('gone.feeds.test');
+    while (!has(asked, 'https://gone.feeds.test')) await tick(50);
+    assert.equal((await b.del(`/api/rss/feeds/${id}`)).status, 200);
+    await rung(s, 3); await tick(500);
+    const rows = (await s.probe('rows')).map((r) => r.name).filter((n) => n.startsWith('rss-cache/'));
+    assert.equal(rows.length, 1, `only the other feed: ${rows}`); assert.ok(!rows[0].includes(id));
+  } finally { slowly.clear(); }
 });
 
 test('two schools: each its own alarm, marks and data', async () => {

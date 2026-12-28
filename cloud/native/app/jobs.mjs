@@ -12,6 +12,7 @@ import { ensureDefaultCategories, ensureCategoryDefaultAlerts, ensureCategoryKin
 import { freeze } from '../../../src/server/freeze.js';
 import { initCountdowns } from '../../../src/server/countdown.js';
 import { fetchAll, fetchZmanimOnly } from '../../../src/fetchers/index.js';
+import { dataSourceOf } from '../../../src/fetchers/dataSource.js';
 import { fetchWeather } from '../../../src/fetchers/weather.js';
 import { refreshRSSFeed } from '../../../src/server/rss-scheduler.js';
 import { syncSheet } from '../../../src/server/routes/averages.js';
@@ -56,16 +57,29 @@ const JOBS = {
     if (bad) throw bad.reason;
     return true;
   },
-  dayData: async () => {
+  zmanim: async () => {
     const place = (await readJSON('settings.json'))?.location ?? {};
+    // An answer without times leaves the cache, and so its fetchedAt, as it was (src/fetchers/index.js).
+    const came = async (date) => { const started = new Date().toISOString(); return (await fetchZmanimOnly(place, date)).zmanim?.fetchedAt >= started; };
+    const today = await came();
+    const d = new Date(); d.setDate(d.getDate() + 1); // tomorrow's too: what the TV shows after midnight, and Shabbos ends on Friday
+    const tomorrow = await came(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
+    return today && tomorrow;
+  },
+  /**
+   * Hebrew date, parsha, daily study, weather. Done when the Hebrew date and the study, English and Hebrew, are of now. Not looked at:
+   * what may rightly be missing (parsha on a Yom Tov, Omer, Pirkei Avos) and what needs a helper browser (Hayom Yom, Tanya words).
+   */
+  dayData: async () => {
+    const settings = (await readJSON('settings.json')) ?? {};
     const started = new Date().toISOString();
-    const cache = await fetchAll(place);
-    // A school without a place has no zmanim: then the Hebrew date is the sign that something came.
-    if (!place.zip && !place.locationId) return cache.hebrewDate?.fetchedAt >= started;
-    if (!(cache.zmanim?.fetchedAt >= started) || !cache.zmanim.today?.sunset) return false; // a page that is not the feed reads as an empty list
-    const between = new Date().toISOString(); const d = new Date(); d.setDate(d.getDate() + 1); // tomorrow's too: what the TV shows after midnight, and Shabbos ends on Friday
-    const two = await fetchZmanimOnly(place, `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
-    return two.zmanim?.fetchedAt >= between;
+    const c = await fetchAll({ ...settings.location, zmanim: false });
+    const now = (part) => part?.fetchedAt >= started;
+    if (!now(c.hebrewDate) || !c.hebrewDate.hebrew) return false;
+    if (dataSourceOf(settings) === 'local') return true; // calculated here
+    const english = now(c.limudim) && (c.limudim.chumash || c.limudim.tanya);
+    const hebrew = [[c.tanyaYomi, 'heRef'], [c.seferHamitzvot, 'displayHe'], [c.rambam1, 'displayHe']].some(([part, text]) => now(part) && part[text]);
+    return !!(english && hebrew);
   },
   weather: async () => {
     const { location: place = {}, weather: wx = {} } = (await readJSON('settings.json')) ?? {};
@@ -84,7 +98,7 @@ const JOBS = {
 export async function runJob(id, ms) {
   return withinTime(ms, async () => {
     if (!id.startsWith('feed:')) return JOBS[id]();
-    const feed = ((await readJSON('rss-feeds.json')) ?? []).find((f) => `feed:${f.id}` === id);
+    const feed = ((await readJSON('rss-feeds.json')) ?? []).find((f) => f?.url && `feed:${f.id}` === id); // the same one the planner took
     if (feed) await refreshRSSFeed(feed);
     return true;
   });
