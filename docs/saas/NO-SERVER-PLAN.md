@@ -53,7 +53,7 @@ Proof: **T** tested locally · **D** from Cloudflare's documentation · **O** op
 | 2 | TV asks for everything every 5 s, "alive" every 20 s, Kiddush Levana every 20 s | TV listens on the line; full check only on reconnect and every 5 minutes; ping/pong answered without waking; "alive" goes with the 5-minute check | T (line, ping) / O |
 | 3 | Admin pages poll every 5-30 s | Same line for the admin (only a "something changed" nudge); polls stay as a slow fallback and stop when the tab is hidden (already do) | O |
 | 4 | Today's live updates (SSE) hold a request open = awake the whole time, including the small preview in the admin and the live view | All of them move to the sleeping kind of WebSocket, behind the same `broadcast*` functions, viewer limits kept | T (line) / O (preview, live view) |
-| 5 | Countdown alerts tick from the server every 10 s | Server sends start and end only; the TV counts by itself from the end time | O |
+| 5 | Countdown alerts tick from the server every 10 s | Server sends start and end only; the TV counts by itself from the end time, by the school's clock (a stick's own can be wrong) | T (step 3) |
 | 6 | The start-up job runs migrations and fetches every website at every start; in the cloud every wake is a start | Split: migrations once per app version; fetches only when due | T (steps 1 and 2) |
 
 ### Waking up clean
@@ -178,7 +178,7 @@ This replaces the earlier "30 schools, then 20 cents each" estimate: with sleepi
 - [x] A dead site is cut off (30 s per job, 90 s per alarm); saving a new place, unit, feed or sheet link moves the alarm; two schools do not touch each other
 - [x] claude.ai sign-in codes survive a nap, work once, and are kept only as a hash
 - [x] An independent check of step 2 found 6 things, all fixed with a test: a half-failed refresh counted as done; a hostile package could take the key of another school in the same process (now it can not, tested; what it could still do is in the README, Rules); four small ones about waiting times and feeds
-- [ ] **Worked out, not measured:** about 42 wakes and 10 to 15 awake minutes a day per school. The pretend days run in the planner, not in the engine; nothing has run for days on end
+- [ ] **Worked out, not measured:** about 42 wakes and 10 to 15 awake minutes a day per school for the alarm alone; one TV that is always on adds about 288 short wakes (step 3), together about an hour awake a day. At that rate the included running time is enough for more than 20 schools. The pretend days run in the planner, not in the engine; nothing has run for days on end
 - [ ] **Not proven:** the real websites from inside a Worker (every test uses a made-up internet; Chabad.org may refuse machines), and Chabad.org's answer one minute after midnight
 - [ ] **Left for later:** one shared fetch for all schools (problem 17), phone alerts (step 6), the Health line "awake today", request limits at the front door, Mivtzah names and Google Photos
 
@@ -191,8 +191,10 @@ This replaces the earlier "30 schools, then 20 cents each" estimate: with sleepi
 - [x] A live viewer never receives an admin event, a name, a command or the stream address: messages carry no content, the page asks through its own gate
 - [x] Countdown and freeze: start and end only, about 50 ms after the moment, by the alarm; no timer left
 - [ ] **Not proven:** anything on the real network (how long lines really stay open there, phones that change from wifi to mobile), many pages at once, days on end. The TV's line is tested with a made-up pairing and no real TV page
-- [ ] **Not checked by anyone else yet:** the break-in tests of this step were written by the one who built it
-- [ ] **Left for later:** the TV itself (404 until pairing, step 5), a limit at the front door on how often one address may try
+- [x] Two independent checkers (break-in and correctness) found 16 things. 14 are fixed, each looked at again here first. The big ones: a line that ignores a close kept the school awake and could pile up by the thousand (now limited and cut off); a change of time zone lost its History row and Undo; overlapping countdowns blanked the TV; a TV with a wrong clock counted wrongly; one failed look left a screen old for five minutes; a healthy TV was called frozen; a slow website held up a countdown. The other two are a wrong number in this plan (corrected) and the school that is switched off (below)
+- [ ] **For the developer dashboard:** switching a school off today only stops new requests. The same action must also call the school's object to close every line and drop its alarm; otherwise pages that are open keep hearing "something changed" (never content), and a paired TV its commands
+- [ ] **Not checked by anyone else yet:** these fixes
+- [ ] **Left for later:** the TV itself (404 until pairing, step 5), with its time zone and the last "I am painting" note; a limit at the front door on how often one address may ask or open lines (needed before anything goes online: inside the school such a counter is forgotten at every nap)
 
 **The move:** copy the data up, compare both sides item by item. One spare screen shows the cloud for a week while the hallway TV stays on the Pi. Then point the TV at the cloud on a quiet day (not Friday, not before Yom Tov). The Pi's own app stays installed and untouched for two weeks; going back = one setting on the Pi. During the week with two copies only **one** may be edited, the other says "read only", so nothing gets lost. When our web address moves to the cloud, logins, live links, notifications and AI connections keep the same address.
 
