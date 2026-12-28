@@ -56,6 +56,8 @@ test('key derivation normalises addresses and clamps names', () => {
   assert.equal(normalizeIp('2001:db8:1:2:aaaa:bbbb:cccc:dddd'), '2001:db8:1:2::/64');
   assert.equal(normalizeIp('2001:db8:1:2:ffff::1'), normalizeIp('2001:db8:1:2:1::9')); // same /64 -> same key
   assert.equal(normalizeIp('2001:db8::1'), '2001:db8:0:0::/64');
+  assert.equal(normalizeIp('2001:db8:1:2::5', 3), normalizeIp('2001:db8:1:ffff::9', 3)); // the cloud version: per /48
+  assert.equal(normalizeIp('2001:db8:1:2::5', 3), '2001:db8:1::/48');
   assert.equal(normalizeIp('not an ip'), 'unknown');
   assert.equal(normalizeIp(undefined), 'unknown');
   const req = { ip: '10.0.0.1' };

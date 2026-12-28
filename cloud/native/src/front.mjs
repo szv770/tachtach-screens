@@ -19,6 +19,9 @@ const MAY_ASK = /(?:^|;\s*)__Host-(tachtach_session|tt_live)=[^;]/;
 /** Tries to get in: a password, a 2-step code, a sign-in or invite link, a live word, an AI app's sign-in. */
 const GET_IN = /^\/(login|invite|signin|oauth|live)(\/|$)/i;
 
+/** Tries that make the school check or store a password. */
+const PASSWORD = /^\/(login\/?$|invite\/)/i;
+
 /** One home has thousands of small IPv6 addresses, so those count per /48. */
 export function addressGroup(ip) {
   if (!ip) return 'none';
@@ -38,7 +41,13 @@ export function addressGroup(ip) {
  */
 async function tooMany(request, url, id, env, isLine) {
   const who = `${id}|${addressGroup(request.headers.get('cf-connecting-ip'))}`;
-  const checks = [[env.LIMIT_ALL, who], [env.LIMIT_SCHOOL, id]];
+  const cookie = request.headers.get('cookie') ?? '';
+  // Strangers, live viewers and signed-in people have a school-wide counter each, so a flood of strangers does not use up the staff's.
+  // A made-up cookie gets into the others: this makes it harder, not impossible.
+  const kind = /(?:^|;\s*)__Host-tachtach_session=[^;]/.test(cookie) ? 'staff' : /(?:^|;\s*)__Host-tt_live=[^;]/.test(cookie) ? 'viewer' : 'stranger';
+  const checks = [[env.LIMIT_ALL, who], [env.LIMIT_SCHOOL, `${id}|${kind}`]];
+  // Each of these can cost the school almost half a second of work, so also one counter for the whole school, whatever the address.
+  if (request.method === 'POST' && PASSWORD.test(url.pathname)) checks.push([env.LIMIT_PASSWORD, `${id}|${/(?:^|;\s*)__Host-tachtach_trusted_device=[^;]/.test(cookie) ? 'known' : 'new'}`]);
   if (isLine) checks.push([env.LIMIT_LINE, who]);
   if (GET_IN.test(url.pathname) && (request.method === 'POST' || /^\/live\/./i.test(url.pathname))) checks.push([env.LIMIT_GET_IN, who]);
   for (const [limiter, key] of checks) {
@@ -48,11 +57,21 @@ async function tooMany(request, url, id, env, isLine) {
   return false;
 }
 
+/** Web address -> school, kept for a minute: each look in the registry is paid for. A school that is switched off is off everywhere within two minutes. */
+const hosts = new Map();
+export const HOST_MS = 60_000;
+
 async function schoolFor(url, env) {
   const name = url.hostname.toLowerCase().replace(/\.$/, '');
   if (!/^[a-z0-9.-]{1,253}$/.test(name)) return null;
+  const now = Date.now();
+  const known = hosts.get(name);
+  if (known && now - known.at < HOST_MS && now >= known.at) return known.id;
   const entry = await env.REGISTRY.get(`host:${name}`, { type: 'json', cacheTtl: 60 });
-  return entry && !entry.off && typeof entry.id === 'string' && SCHOOL_ID.test(entry.id) ? entry.id : null;
+  const id = entry && !entry.off && typeof entry.id === 'string' && SCHOOL_ID.test(entry.id) ? entry.id : null;
+  if (hosts.size >= 1000) hosts.clear();
+  hosts.set(name, { id, at: now });
+  return id;
 }
 
 async function programFile(request, url, env) {

@@ -125,6 +125,7 @@ export function createUserStore({
 
   // ── persistence ───────────────────────────────────────────────────────────
   const MAX_LOCKOUTS = 2000;
+  const CODES_PER_LOGIN = 5;
   const blank = () => ({ version: 1, users: [], links: [], preauth: [], lockouts: {} });
 
   function normalize(doc) {
@@ -155,7 +156,8 @@ export function createUserStore({
     if (keys.length <= MAX_LOCKOUTS) return;
     const t = now();
     const locked = (k) => l[k].lockedUntil && Date.parse(l[k].lockedUntil) > t;
-    const order = keys.filter((k) => !locked(k)).sort((a, b) => Date.parse(l[a].at || 0) - Date.parse(l[b].at || 0));
+    const order = keys.filter((k) => !locked(k) && !k.startsWith('code:')) // at most one per person, and a flood of made-up names must not push them out
+     .sort((a, b) => Date.parse(l[a].at || 0) - Date.parse(l[b].at || 0));
     for (const k of order) { if (Object.keys(l).length <= MAX_LOCKOUTS) break; delete l[k]; }
   }
 
@@ -691,6 +693,18 @@ export function createUserStore({
     const u = byId(d, p.userId);
     return u ? { user: { ...u }, stage: p.stage, via: p.via } : null;
   }
+  /** One password login is good for a few codes, taken before the code is looked at; then it is gone and the password is asked again. */
+  async function takeCodeTry(token) {
+    const hash = sha256(String(token ?? ''));
+    return tx(async (d) => {
+      const p = d.preauth.find((x) => x.hash === hash && Date.parse(x.expiresAt) > now());
+      if (!p) return false;
+      p.tries = (p.tries || 0) + 1;
+      if (p.tries <= CODES_PER_LOGIN) return true;
+      d.preauth = d.preauth.filter((x) => x !== p);
+      return false;
+    });
+  }
   async function clearPreAuth(token) {
     if (!token) return;
     const hash = sha256(token);
@@ -880,21 +894,35 @@ export function createUserStore({
   }
 
   // ── lockouts (keys like "ip:1.2.3.4" and "user:<id>") ─────────────────────
+  function count(d, key, { max, lockMs }) {
+    const e = d.lockouts[key] || { count: 0, lockedUntil: null, at: null };
+    // A few slips spread over a long time are not an attack: the count restarts after one lock period.
+    if (!e.lockedUntil && e.at && Date.parse(e.at) + lockMs <= now()) e.count = 0;
+    e.count += 1;
+    e.at = iso(now());
+    if (e.count >= max) e.lockedUntil = iso(now() + lockMs);
+    d.lockouts[key] = e;
+    return e.count >= max;
+  }
   async function isLocked(key) {
     const e = (await load()).lockouts[key];
     return !!(e && e.lockedUntil && Date.parse(e.lockedUntil) > now());
   }
-  async function recordFailure(key, { max = 5, lockMs = 60 * 60 * 1000 } = {}) {
+  /**
+   * Take one of the `max` tries BEFORE the slow check, in one step: tries sent at the same moment can not all slip in before the first
+   * failure is written. false = locked. A right answer gives them back (clearFailures).
+   */
+  async function takeTry(key, limit) {
     return tx(async (d) => {
-      const e = d.lockouts[key] || { count: 0, lockedUntil: null, at: null };
-      // A few slips spread over a long time are not an attack: the count restarts after one lock period.
-      if (!e.lockedUntil && e.at && Date.parse(e.at) + lockMs <= now()) e.count = 0;
-      e.count += 1;
-      e.at = iso(now());
-      if (e.count >= max) e.lockedUntil = iso(now() + lockMs);
-      d.lockouts[key] = e;
-      return e.count >= max;
+      const e = d.lockouts[key];
+      if (e?.lockedUntil && Date.parse(e.lockedUntil) > now()) return false;
+      if (e?.lockedUntil) delete d.lockouts[key]; // that lock is over: a new count
+      count(d, key, limit);
+      return true;
     });
+  }
+  async function recordFailure(key, { max = 5, lockMs = 60 * 60 * 1000 } = {}) {
+    return tx(async (d) => count(d, key, { max, lockMs }));
   }
   async function clearFailures(key) {
     await tx(async (d) => {
@@ -916,11 +944,11 @@ export function createUserStore({
     hashPassword, setPassword, setPasswordHash, verifyLogin,
     createSession, getSession, sessionAlive, destroySession, destroyUserSessions,
     canonicalLogin, createApiToken, getByApiToken, createOAuthConnection, refreshOAuthConnection, oauthClientIdsInUse, revokeOAuthToken, listApiTokens, listAllApiTokens, updateApiToken, revokeApiToken, revokeAllApiTokens,
-    createPreAuth, getPreAuth, clearPreAuth,
+    createPreAuth, getPreAuth, takeCodeTry, clearPreAuth,
     beginTotpEnrollment, confirmTotp, verifyTotp, disableTotp,
     trustDevice, isTrustedDevice, isTrustedDeviceForName, forgetTrustedDevices,
     createLink, peekLink, consumeLink, revokeLinks,
-    isLocked, recordFailure, clearFailures,
+    isLocked, takeTry, recordFailure, clearFailures,
   };
 }
 

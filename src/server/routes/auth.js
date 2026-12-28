@@ -20,6 +20,26 @@ const MONTH_MS = 30 * 24 * 60 * 60 * 1000;
 // screens (which need the right password first) are only limited per person+address.
 export const IP_LIMIT = { max: 100, lockMs: 15 * 60 * 1000 };
 const USER_LIMIT = { max: 8, lockMs: 15 * 60 * 1000 };
+// Wrong 2-step codes of one person from ALL addresses together. Only somebody who has the password can use these up, and a browser that
+// already proved 2-step never needs a code; without it, changing addresses gave endless guesses (break-in test 2026-12-28).
+const CODE_LIMIT = { max: 10, lockMs: 60 * 60 * 1000 };
+const codeKey = (userId) => `code:${userId}`;
+
+/**
+ * Checking a password is slow on purpose (about 0.4 s of work). A few at a time, the rest waits a moment, more than that is refused:
+ * otherwise a flood of wrong passwords stops the screen and everybody who is signed in.
+ */
+const CHECKS = { atOnce: process.env.TACHTACH_CLOUD_NATIVE === '1' ? 1 : 2, waiting: 8 };
+let checking = 0;
+const queue = [];
+const BUSY = Symbol('busy');
+async function inTurn(check) {
+  if (checking >= CHECKS.atOnce) {
+    if (queue.length >= CHECKS.waiting) return BUSY;
+    await new Promise((go) => queue.push(go)); // the one that ends hands over its place
+  } else checking += 1;
+  try { return await check(); } finally { const next = queue.shift(); if (next) next(); else checking -= 1; }
+}
 
 /**
  * Cookies are `secure` whenever the request really arrived over HTTPS
@@ -115,10 +135,11 @@ router.post('/login', async (req, res) => {
       return res.status(429).json({ error: 'Too many failed attempts. Please try again in a few minutes.' });
     }
 
-    const user = await users.verifyLogin(name, body.password);
+    const user = await inTurn(async () => ((await users.takeTry(key, USER_LIMIT)) ? users.verifyLogin(name, body.password) : 'locked'));
+    if (user === BUSY) return res.status(429).json({ error: 'Many people are signing in right now. Please try again in a moment.' });
+    if (user === 'locked') return res.status(429).json({ error: 'Too many failed attempts. Please try again in a few minutes.' });
     if (!user) {
       await users.recordFailure(ipKey(req), IP_LIMIT);
-      await users.recordFailure(key, USER_LIMIT);
       return res.status(401).json({ error: 'Invalid credentials' });
     }
     await users.clearFailures(ipKey(req));
@@ -140,20 +161,29 @@ async function totpStep(req, res, stage) {
       return res.status(401).json({ error: 'Login session expired. Please sign in again.' });
     }
     const key = userKey(req, pre.user.username);
-    if (await users.isLocked(key)) {
+    if (!(await users.takeTry(key, USER_LIMIT))) {
       return res.status(429).json({ error: 'Too many failed attempts. Please try again in a few minutes.' });
+    }
+    if (stage === 'totp') {
+      if (!(await users.takeCodeTry(req.cookies[PREAUTH_COOKIE]))) {
+        clearPreAuthCookie(res);
+        return res.status(401).json({ error: 'Too many wrong codes. Please sign in with your password again.' });
+      }
+      if (!(await users.takeTry(codeKey(pre.user.id), CODE_LIMIT))) {
+        return res.status(429).json({ error: 'Too many wrong codes for this login. Please try again in an hour, or use a device you signed in on before.' });
+      }
     }
     const code = (req.body || {}).code;
     const ok = stage === 'enroll' ? await users.confirmTotp(pre.user.id, code, { preAuthToken: req.cookies[PREAUTH_COOKIE] }) : await users.verifyTotp(pre.user.id, code);
     if (!ok) {
       await users.recordFailure(ipKey(req), IP_LIMIT);
-      await users.recordFailure(key, USER_LIMIT);
       return res.status(401).json({
         error: stage === 'enroll' ? 'Invalid code. Check your authenticator app and try again.' : 'Invalid authentication code.',
       });
     }
     await users.clearFailures(ipKey(req));
     await users.clearFailures(key);
+    await users.clearFailures(codeKey(pre.user.id));
     await users.clearPreAuth(req.cookies[PREAUTH_COOKIE]);
     clearPreAuthCookie(res);
     await startSession(req, res, pre.user, stage === 'enroll' ? 'Signed in (set up 2-step)' : 'Signed in');

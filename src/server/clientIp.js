@@ -16,8 +16,11 @@ export const TRUST_PROXY_SETTING = 'loopback';
  */
 export const trustProxyFor = (env = process.env) => (env.TACHTACH_CLOUD_STORE || env.TACHTACH_CLOUD_NATIVE === '1' ? 1 : env.TRUST_PROXY ? TRUST_PROXY_SETTING : null);
 
-/** Canonical form of an address for use in a counter key; IPv6 collapses to its /64. */
-export function normalizeIp(raw) {
+/** Cloud version: IPv6 counts per /48, like at its front door (cloud/native/src/front.mjs). One home or server gets a whole /48, so per /64 it had 65,536 tries at everything. */
+const groupsFor = (env = process.env) => (env.TACHTACH_CLOUD_NATIVE === '1' ? 3 : 4);
+
+/** Canonical form of an address for use in a counter key; IPv6 collapses to its /64 (cloud version: /48). */
+export function normalizeIp(raw, keep = groupsFor()) {
   let s = String(raw ?? '').trim().toLowerCase();
   if (s.startsWith('::ffff:') && net.isIPv4(s.slice(7))) s = s.slice(7);
   s = s.replace(/%.*$/, ''); // zone id
@@ -27,7 +30,7 @@ export function normalizeIp(raw) {
     const h = head ? head.split(':') : [];
     const t = tail === null ? [] : (tail ? tail.split(':') : []);
     const groups = tail === null ? h : [...h, ...Array(Math.max(0, 8 - h.length - t.length)).fill('0'), ...t];
-    return `${groups.slice(0, 4).map((g) => (g || '0').replace(/^0+(?=.)/, '')).join(':')}::/64`;
+    return `${groups.slice(0, keep).map((g) => (g || '0').replace(/^0+(?=.)/, '')).join(':')}::/${keep * 16}`;
   }
   return 'unknown';
 }

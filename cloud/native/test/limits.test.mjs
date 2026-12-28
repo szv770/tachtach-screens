@@ -6,7 +6,7 @@ import { addressGroup } from '../src/front.mjs';
 
 let cloud; let one; let two;
 before(async () => {
-  cloud = await startCloud({ limits: { LIMIT_ALL: 30, LIMIT_GET_IN: 5, LIMIT_LINE: 4 } });
+  cloud = await startCloud({ limits: { LIMIT_ALL: 30, LIMIT_GET_IN: 5, LIMIT_LINE: 4, LIMIT_PASSWORD: 12 } });
   one = await cloud.addSchool({ host: 'one.test' }); two = await cloud.addSchool({ host: 'two.test' });
 });
 after(async () => { await cloud.stop(); cloud.remove(); });
@@ -42,4 +42,26 @@ test('a flood does not wake the school', async () => {
   await two.nap();
   assert.deepEqual([...new Set(await many(10, () => b.get('/api/state')))], [429]);
   assert.equal((await two.probe('born')).awake, false, 'still asleep');
+});
+
+test('wrong passwords from many addresses at once: the school stays quick for people who are signed in', async () => {
+  const s = await cloud.addSchool({ host: 'busy.test' });
+  const staff = s.browser({ ip: '198.51.100.60' }); await staff.login(); // one of the 12
+  const flood = Promise.all(Array.from({ length: 60 }, (_, i) => s.browser({ ip: `203.0.114.${i}` }).post('/login', { username: `kid${i}`, password: 'wrong' })));
+  const slow = [];
+  for (let i = 0; i < 8; i++) { const t = Date.now(); assert.equal((await staff.get('/api/state')).status, 200); slow.push(Date.now() - t); }
+  const got = (await flood).map((r) => r.status);
+  assert.ok(got.filter((x) => x === 429).length >= 48, String(got));
+  assert.ok(Math.max(...slow) < 2500, `slowest answer ${Math.max(...slow)} ms`);
+});
+
+test('a flood of strangers does not use up the counter of the staff', async () => {
+  const small = await startCloud({ limits: { LIMIT_SCHOOL: 20 } });
+  try {
+    const s = await small.addSchool({ host: 'small.test' });
+    const staff = s.browser({ ip: '198.51.100.61' }); await staff.login();
+    const got = await many(40, (i) => s.browser({ ip: `203.0.113.${i}` }).get('/login'));
+    assert.equal(got.at(-1), 429);
+    assert.equal((await staff.get('/api/state')).status, 200);
+  } finally { await small.stop(); small.remove(); }
 });

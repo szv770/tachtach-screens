@@ -62,9 +62,9 @@ test('unknown addresses: plain 404, no school wakes, nothing told', async () => 
     }
   }
   const reg = await cloud.registry();
-  for (const bad of [{ id: '../s-1' }, { id: 'S-UPPER' }, {}, { id: school.id, off: true }]) {
-    await reg.put('host:bad.test', JSON.stringify(bad));
-    assert.equal((await browser(cloud.mf, 'bad.test').get('/login')).status, 404, JSON.stringify(bad));
+  for (const [i, bad] of [{ id: '../s-1' }, { id: 'S-UPPER' }, {}, { id: school.id, off: true }].entries()) {
+    await reg.put(`host:bad${i}.test`, JSON.stringify(bad)); // a new address each time: the answer is kept for a minute
+    assert.equal((await browser(cloud.mf, `bad${i}.test`).get('/login')).status, 404, JSON.stringify(bad));
   }
 });
 
