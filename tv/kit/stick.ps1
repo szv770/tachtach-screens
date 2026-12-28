@@ -27,7 +27,7 @@ function Get-Adb {
     foreach ($exe in @(Get-Command adb -CommandType Application -ErrorAction SilentlyContinue | ForEach-Object { $_.Path }) + @($sdk)) {
         if (-not $exe -or -not (Test-Path -LiteralPath $exe)) { continue }
         $text = ''; try { $text = "$(& $exe version)" } catch { continue }
-        if ($text -match 'Version (\d+)\.' -and [int]$Matches[1] -ge 30) { Say "Using the adb of this computer: $exe"; return $exe }
+        if ($text -cmatch 'Version (\d+)\.' -and [int]$Matches[1] -ge 30) { Say "Using the adb of this computer: $exe"; return $exe }
     }
     $folder = Join-Path $PSScriptRoot 'platform-tools'
     $exe = Join-Path $folder 'adb.exe'
