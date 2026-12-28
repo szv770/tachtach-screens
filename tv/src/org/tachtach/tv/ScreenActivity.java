@@ -3,14 +3,20 @@ package org.tachtach.tv;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.ActivityManager;
+import android.app.AlarmManager;
+import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.net.ConnectivityManager;
 import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.http.SslError;
 import android.os.Build;
 import android.os.Bundle;
@@ -18,7 +24,9 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.Settings;
+import android.text.Editable;
 import android.text.InputType;
+import android.text.TextWatcher;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -47,7 +55,7 @@ import java.util.Calendar;
 /** The whole app: one page, full screen. It puts itself back after anything that goes wrong, and a hidden staff menu opens with the remote. */
 public final class ScreenActivity extends Activity {
     private static final String TAG = "TachTachTV";
-    private static final long PING_EVERY = 20_000, NO_ANSWER = 120_000, HOUR = 3_600_000, AWAY = 10 * 60_000, PANEL_IDLE = 90_000;
+    private static final long PING_EVERY = 20_000, NO_ANSWER = 120_000, STILL_LOADING = 360_000, HOUR = 3_600_000, AWAY = 10 * 60_000, PANEL_IDLE = 90_000, TYPING_IDLE = 5 * 60_000;
     static String pageState = "off";
     private static ScreenActivity now; // at most one exists (singleTask)
 
@@ -59,7 +67,7 @@ public final class ScreenActivity extends Activity {
     private TextView message;
     private View panel;
     private int failures;
-    private boolean failed;
+    private boolean failed, refused;
     private long loadedAt, answeredAt, emptySince;
 
     // ── ways in from the other files ────────────────────────────────────────
@@ -93,6 +101,7 @@ public final class ScreenActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         clock.removeCallbacks(comeBack);
+        getSystemService(AlarmManager.class).cancel(comeBackAlarm());
         lockNow();
         hideBars();
     }
@@ -133,7 +142,7 @@ public final class ScreenActivity extends Activity {
         clock.removeCallbacks(showAgain);
         dropWeb();
         String url = store.address();
-        failed = false;
+        failed = refused = false;
         emptySince = 0;
         loadedAt = answeredAt = SystemClock.elapsedRealtime();
         if (url == null) { state("no-address"); say("TachTach Screen\n\nNot set up yet. Run the stick kit on the computer."); return; }
@@ -175,6 +184,7 @@ public final class ScreenActivity extends Activity {
     private void fail(String why, int httpStatus) {
         if (failed) return;
         failed = true;
+        refused = httpStatus >= 400 && httpStatus < 500;
         failures++;
         int wait = Rules.retryAfter(failures, httpStatus);
         state("failed");
@@ -235,22 +245,31 @@ public final class ScreenActivity extends Activity {
         long t = SystemClock.elapsedRealtime();
         final WebView asked = web;
         if (asked == null || failed) return;
-        if (t - answeredAt > NO_ANSWER) { restartPage("the page stopped answering"); return; }
+        // A slow stick may need minutes for the very first load: be patient until the page has been shown once.
+        final long patience = pageState.equals("shown") ? NO_ANSWER : STILL_LOADING;
+        if (t - answeredAt > patience) { restartPage("the page stopped answering"); return; }
         asked.evaluateJavascript("document.body?document.body.querySelectorAll('*').length:0", n -> {
             if (asked != web) return;
             answeredAt = SystemClock.elapsedRealtime();
             boolean empty = "0".equals(n) || "1".equals(n);
             if (!empty) emptySince = 0;
             else if (emptySince == 0) emptySince = answeredAt;
-            else if (answeredAt - emptySince > NO_ANSWER) restartPage("the page stayed empty");
+            else if (answeredAt - emptySince > patience) restartPage("the page stayed empty");
         });
         // A live link's pass lasts 7 days and is renewed by opening the link again.
         boolean night = Calendar.getInstance().get(Calendar.HOUR_OF_DAY) == 3;
-        if ((night && t - loadedAt > 20 * HOUR) || t - loadedAt > 72 * HOUR) show();
+        // Never throw away a page that still shows something while there is no internet to open a new one.
+        if (((night && t - loadedAt > 20 * HOUR) || t - loadedAt > 72 * HOUR) && online()) show();
+    }
+
+    private boolean online() {
+        ConnectivityManager m = getSystemService(ConnectivityManager.class);
+        NetworkCapabilities n = m.getNetworkCapabilities(m.getActiveNetwork());
+        return n != null && n.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
     }
 
     private final ConnectivityManager.NetworkCallback network = new ConnectivityManager.NetworkCallback() {
-        @Override public void onAvailable(Network n) { if (failed) { clock.removeCallbacks(showAgain); clock.postDelayed(showAgain, 1500); } }
+        @Override public void onAvailable(Network n) { if (failed && !refused) { clock.removeCallbacks(showAgain); clock.postDelayed(showAgain, 1500); } }
     };
 
     private void state(String s) { if (!s.equals(pageState)) Log.i(TAG, "page: " + s); pageState = s; }
@@ -274,7 +293,8 @@ public final class ScreenActivity extends Activity {
 
     // ── staff menu ──────────────────────────────────────────────────────────
     private final Runnable idle = this::closePanel;
-    private void touchPanel() { clock.removeCallbacks(idle); clock.postDelayed(idle, PANEL_IDLE); }
+    private long idleAfter = PANEL_IDLE;
+    private void touchPanel() { clock.removeCallbacks(idle); clock.postDelayed(idle, idleAfter); }
 
     private void openPanel(View v) {
         closePanel();
@@ -288,6 +308,7 @@ public final class ScreenActivity extends Activity {
     }
     private void closePanel() {
         clock.removeCallbacks(idle);
+        idleAfter = PANEL_IDLE;
         if (panel == null) return;
         root.removeView(panel);
         panel = null;
@@ -300,8 +321,8 @@ public final class ScreenActivity extends Activity {
     }
 
     private void pinPad(String note) {
-        long wait = store.waitUntil() - System.currentTimeMillis();
-        if (wait > 0 && wait <= 900_000) { openPanel(column(text("Too many wrong codes. Try again in " + (wait / 60_000 + 1) + " min.", 24))); return; }
+        long wait = store.waitLeft();
+        if (wait > 0) { openPanel(column(text("Too many wrong codes. Try again in " + (wait / 60_000 + 1) + " min.", 24))); return; }
         StringBuilder typed = new StringBuilder();
         TextView dots = text("–  –  –  –  –  –", 32);
         GridLayout pad = new GridLayout(this);
@@ -318,7 +339,9 @@ public final class ScreenActivity extends Activity {
                 dots.setText(show);
                 if (typed.length() == 6) checkPin(typed.toString());
             });
-            pad.addView(b);
+            GridLayout.LayoutParams place = new GridLayout.LayoutParams();
+            place.setMargins(px(3), px(3), px(3), px(3));
+            pad.addView(b, place);
             if (first == null) first = b;
         }
         LinearLayout box = column(text("Staff code", 26), dots, text(note, 18));
@@ -330,7 +353,7 @@ public final class ScreenActivity extends Activity {
         if (store.pinIs(typed)) { store.wrong(0, 0); menu(); return; }
         int wrong = store.wrong() + 1;
         long wait = Rules.pinWait(wrong);
-        store.wrong(wrong, wait == 0 ? 0 : System.currentTimeMillis() + wait);
+        store.wrong(wrong, wait);
         pinPad("That code is not right.");
     }
 
@@ -350,11 +373,16 @@ public final class ScreenActivity extends Activity {
         closePanel();
         if (locked(this)) stopLockTask();
         clock.postDelayed(comeBack, AWAY);
+        // The same once more through Android, in case it stops our app while the settings are in front.
+        getSystemService(AlarmManager.class).setWindow(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + AWAY, 10 * 60_000, comeBackAlarm());
         clock.postDelayed(() -> {
             try { startActivity(new Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (RuntimeException e) { store.note("settings did not open"); lockNow(); }
         }, 400);
     }
     private final Runnable comeBack = () -> open(this);
+    private PendingIntent comeBackAlarm() {
+        return PendingIntent.getBroadcast(this, 1, new Intent(PowerOn.BACK).setClass(this, PowerOn.class), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
 
     private void askAddress(String note) {
         EditText e = new EditText(this);
@@ -362,19 +390,32 @@ public final class ScreenActivity extends Activity {
         e.setSingleLine(true);
         e.setHint("https://…/live/…");
         e.setTextSize(20);
+        e.addTextChangedListener(new TextWatcher() { // the on-screen keyboard keeps the remote's keys for itself, so typing is seen here
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int n) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int n) { }
+            @Override public void afterTextChanged(Editable s) { touchPanel(); }
+        });
         openPanel(column(text("Address of the screen", 26), text(note, 18), e, button("Save", v -> {
             String url = Rules.address(e.getText().toString(), httpHost(this));
             if (url == null) { askAddress("That is not a web address that starts with https://"); return; }
             store.address(url);
             reload();
         }), button("Cancel", v -> closePanel())));
+        idleAfter = TYPING_IDLE;
+        touchPanel();
         e.requestFocus();
     }
 
     private void askRelease() {
         Button no = button("No, go back", v -> menu());
         openPanel(column(text("Take the lock off?", 26), text("Everyone with the remote can then use the stick as before. Locking it again needs a computer.", 20), no,
-            button("Yes, take it off", v -> { unlockNow(); Owner.release(this); menu(); })));
+            button("Yes, take it off", v -> {
+                unlockNow();
+                String left = Owner.release(this);
+                if (!Owner.is(this)) { menu(); return; }
+                lockNow();
+                openPanel(column(text("The lock could not be taken off. Still hidden: " + left + "\nUse the kit on the computer.", 20)));
+            })));
         no.requestFocus();
     }
 
@@ -404,6 +445,15 @@ public final class ScreenActivity extends Activity {
         b.setText(t);
         b.setAllCaps(false);
         b.setTextSize(18);
+        // The chosen button must be clear from across a room.
+        GradientDrawable on = new GradientDrawable(), off = new GradientDrawable();
+        on.setColor(Color.rgb(243, 235, 219)); on.setCornerRadius(px(6));
+        off.setColor(Color.rgb(38, 52, 70)); off.setCornerRadius(px(6));
+        StateListDrawable look = new StateListDrawable();
+        look.addState(new int[] {android.R.attr.state_focused}, on);
+        look.addState(new int[] {}, off);
+        b.setBackground(look);
+        b.setTextColor(new ColorStateList(new int[][] {{android.R.attr.state_focused}, {}}, new int[] {Color.rgb(16, 24, 34), Color.rgb(243, 235, 219)}));
         b.setOnClickListener(l);
         return b;
     }
@@ -412,7 +462,11 @@ public final class ScreenActivity extends Activity {
         c.setOrientation(LinearLayout.VERTICAL);
         c.setGravity(Gravity.CENTER);
         c.setPadding(px(48), px(20), px(48), px(20));
-        for (View v : all) c.addView(v, new LinearLayout.LayoutParams(px(560), ViewGroup.LayoutParams.WRAP_CONTENT));
+        for (View v : all) {
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(px(560), ViewGroup.LayoutParams.WRAP_CONTENT);
+            p.setMargins(0, px(3), 0, px(3));
+            c.addView(v, p);
+        }
         return c;
     }
 }

@@ -15,7 +15,8 @@ Build: `ANDROID_HOME=… TT_TV_KEYSTORE=… TT_TV_KEYPASS=… tv/build.sh` (also
 
 ## Rules
 - https only (the debug build also allows the simulator's `10.0.2.2`). The page may not leave its own site; an unsafe certificate is always refused. No bridge from the page into Android (`addJavascriptInterface`).
-- **A test build must always be unlockable**: `testOnly="true"` lets a computer take the lock off even when the app is broken (`dpm remove-active-admin`). So this version does not hide Google's home app, block the reset or block adb. The real player will, and needs its own package name (`org.tachtach.tv`), its own key with two backups, and its own review.
+- **A test build must always be unlockable**: `testOnly="true"` lets a computer take the lock off even when the app is broken (`dpm remove-active-admin`). So this version does not block the reset or adb. The real player will, and needs its own package name (`org.tachtach.tv`), its own key with two backups, and its own review.
+- **Google's home app has to be hidden.** It has a higher rank than ours, and Android then ignores the owner's "always this home app" rule: seen in the simulator, one crash of ours and Google's home was back. The names are written down before hiding, and `release` keeps the ownership until every one is back, because only the owner can bring them back (adb cannot).
 - A 4xx answer is retried only every 5 minutes: the live link locks out whoever guesses fast.
 - The page is opened fresh every night around 3 (frees memory, renews the live link's 7-day pass).
 

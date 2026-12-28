@@ -20,13 +20,18 @@ PART 2 - Lock it. Use a spare stick, or one you don't mind preparing again.
  1. On the TV: Settings > Accounts. Remove every account. Android allows the lock only then.
  2. Start the kit again and choose 2.
  3. Try to get out: every button on the remote, also Home, the microphone and the Netflix button.
- 4. Pull the plug 10 times and put it back. Each time the screen should come up by itself.
- 5. Pull the Wi-Fi for a minute. A message comes, and the screen should return by itself.
- 6. Write down what went wrong, if anything.
+ 4. Hold Back and Down together for 5 seconds. If the TV starts to talk, do it again to stop it, and tell us.
+ 5. Pull the plug 10 times and put it back. Each time the screen should come up by itself.
+ 6. Switch the Wi-Fi off at the router for a minute, then on. The screen should return by itself.
+ 7. Switch the TV off and on with its own remote, and leave it off one night. Is the screen there in the morning?
+ 8. Write down what went wrong, if anything.
 
 Getting back
  - Kit, choice 4: takes the lock off. Choice 5: removes the app too.
- - Or on the TV: staff menu > Take the lock off this stick.
+ - Or on the TV: staff menu > Take the lock off this stick. Keep the staff code: it is the easiest way back.
+ - The kit cannot reach a locked stick? Android switches debugging over Wi-Fi off after a restart or a Wi-Fi break.
+   Staff menu > All settings of the stick > System > Developer options: switch it on again, leave the settings
+   open, and start the kit.
  - Last way out: reset the stick with its button or in the settings.
 
 Not in this test version: pairing with a code, updating itself, showing the screen without internet,

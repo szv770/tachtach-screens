@@ -17,7 +17,8 @@ $Owner = "$Pkg/org.tachtach.tv.Owner"
 $Apk = Join-Path $PSScriptRoot 'tachtach-tv-test.apk'
 
 function Say([string]$Text, [string]$Color = 'White') { Write-Host $Text -ForegroundColor $Color }
-function Stop-Kit([string]$Text) { Say '' ; Say $Text 'Red'; exit 1 }
+# Ends the current step only: the menu catches it, so the stick stays connected.
+function Stop-Kit([string]$Text) { throw "TT:$Text" }
 
 function Get-Adb {
     if ($Adb) { return $Adb }
@@ -40,7 +41,7 @@ function Invoke-Adb([string[]]$Words) {
     $ErrorActionPreference = 'Continue'
     $all = $Words
     if ($script:Serial) { $all = @('-s', $script:Serial) + $Words }
-    return ((& $script:AdbExe @all 2>&1 | ForEach-Object { "$_" }) -join "`n").Trim()
+    return ((& $script:AdbExe @all 2>&1 | ForEach-Object { "$_" } | Where-Object { $_ -ne 'System.Management.Automation.RemoteException' }) -join "`n").Trim()
 }
 function Invoke-Shell([string]$Line) { return Invoke-Adb @('shell', $Line) }
 
@@ -84,11 +85,19 @@ function Connect-Stick {
         if ($i -eq 0) { Say 'Look at the TV and choose "Always allow from this computer".' 'Yellow' }
         Start-Sleep -Seconds 2
     }
-    Stop-Kit 'The stick did not answer. Is it on the same Wi-Fi, and did you press Allow on the TV?'
+    Stop-Kit 'The stick did not answer. Is it on the same Wi-Fi, and did you press Allow on the TV? A locked stick: open the staff menu > All settings > System > Developer options, switch debugging on again, leave the settings open, and start the kit again.'
 }
 
 function Test-Installed { return (Invoke-Shell "pm path $Pkg") -match '^package:' }
-function Test-Owner { return (Invoke-Shell 'dpm list-owners') -match [regex]::Escape($Pkg) }
+# Android 12 and newer answer the first question, older ones the second.
+function Test-Owner {
+    if ((Invoke-Shell 'dpm list-owners') -match [regex]::Escape($Pkg)) { return $true }
+    return (Invoke-Shell 'dumpsys device_policy') -match ('Device Owner:[\s\S]{0,200}' + [regex]::Escape($Pkg))
+}
+# Home apps that Android has but does not list any more = still hidden.
+function Get-StillHidden([string[]]$Names) {
+    return @($Names | Where-Object { $_ } | Where-Object { ((Invoke-Shell "pm list packages $_") -split "`n") -notcontains "package:$_" })
+}
 
 function New-Pin {
     $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
@@ -103,6 +112,7 @@ function Install-Screen {
     $out = Invoke-Adb @('install', '-r', '-t', $Apk)
     if ($out -notmatch 'Success') {
         if ($out -match 'UPDATE_INCOMPATIBLE') { Stop-Kit 'An older test app with another key is on the stick. Choose "Remove everything" first, then this again.' }
+        if ($out -match 'VERIFICATION') { Stop-Kit 'Android checks a new app first, and that check did not finish. Is the stick online, and is there a question on the TV? Wait a minute and try again.' }
         Stop-Kit "The app could not be put on the stick:`n$out"
     }
     $link = $Address
@@ -139,6 +149,8 @@ function Lock-Stick {
     }
     $out = Invoke-Shell "dpm set-device-owner $Owner"
     if (-not (Test-Owner)) { Stop-Kit "Android refused the lock:`n$out" }
+    # Android forgets a computer after 7 days, and a locked stick cannot show the Allow question again.
+    [void](Invoke-Shell 'settings put global adb_allowed_connection_time 0')
     [void](Invoke-Shell "am start -n $Screen")
     Start-Sleep -Seconds 5
     [void](Invoke-Shell 'sync')
@@ -155,28 +167,49 @@ function Show-Status {
 
 function Unlock-Stick {
     if (-not (Test-Owner)) { Say 'This stick is not locked.' 'Green'; return }
+    $hidden = @()
+    if ((Send-Order '--es order status') -match 'hidden=(\S*)') { $hidden = @($Matches[1] -split ',') }
     [void](Send-Order '--es order release')
-    if (Test-Owner) { [void](Invoke-Shell "dpm remove-active-admin $Owner") } # second way, works even when the app itself is broken
-    if (Test-Owner) { Stop-Kit 'The lock is still on. Last way out: reset the stick (Settings, or its reset button).' }
+    if (Test-Owner) {
+        Say 'The app did not let go. Putting it on the stick again and asking once more...' 'Yellow'
+        [void](Invoke-Adb @('install', '-r', '-t', $Apk))
+        [void](Send-Order '--es order release')
+    }
+    if (Test-Owner) { Stop-Kit 'The lock is still on. Try the staff menu on the TV (Take the lock off this stick). Last way out: reset the stick with its button or in the settings.' }
+    $left = @(Get-StillHidden $hidden)
+    if ($left.Count -gt 0) { Stop-Kit "The lock is off, but the stick's own home screen did not come back ($($left -join ', ')). Do NOT remove the app. Reset the stick instead." }
+    [void](Invoke-Shell 'settings delete global adb_allowed_connection_time')
     [void](Invoke-Shell 'sync')
     Say 'The lock is off. The stick works like before.' 'Green'
 }
 
 function Remove-Everything {
     Unlock-Stick
-    if (Test-Installed) { Say (Invoke-Adb @('uninstall', $Pkg)) }
+    if (Test-Installed) { [void](Invoke-Adb @('uninstall', $Pkg)) }
+    if (Test-Installed) { Stop-Kit 'The app is still on the stick. Try again.' }
     Say 'The app is gone from the stick.' 'Green'
 }
 
-Say 'TachTach TV stick kit - TEST version' 'Cyan'
-$script:AdbExe = Get-Adb
-[void](Invoke-Adb @('start-server'))
-Connect-Stick
-$script:Serial = $Serial
-$sdk = 0; [void][int]::TryParse((Invoke-Shell 'getprop ro.build.version.sdk'), [ref]$sdk)
-Say ("Connected: {0} {1}, Android {2}" -f (Invoke-Shell 'getprop ro.product.manufacturer'), (Invoke-Shell 'getprop ro.product.model'), (Invoke-Shell 'getprop ro.build.version.release')) 'Green'
-if ($sdk -lt 28) { Stop-Kit 'This stick is too old (Android 9 or newer is needed).' }
+function Start-Kit {
+    Say 'TachTach TV stick kit - TEST version' 'Cyan'
+    $script:AdbExe = Get-Adb
+    [void](Invoke-Adb @('start-server'))
+    Connect-Stick
+    $sdk = 0; [void][int]::TryParse((Invoke-Shell 'getprop ro.build.version.sdk'), [ref]$sdk)
+    Say ("Connected: {0} {1}, Android {2}" -f (Invoke-Shell 'getprop ro.product.manufacturer'), (Invoke-Shell 'getprop ro.product.model'), (Invoke-Shell 'getprop ro.build.version.release')) 'Green'
+    if ($sdk -lt 28) { Stop-Kit 'This stick is too old (Android 9 or newer is needed).' }
+}
 
+function Invoke-Step([scriptblock]$Step) {
+    try { & $Step | Out-Null; return $true } catch {
+        $text = "$($_.Exception.Message)"
+        if ($text -like 'TT:*') { $text = $text.Substring(3) } else { $text = "Something unexpected went wrong: $text" }
+        Say ''; Say $text 'Red'
+        return $false
+    }
+}
+
+if (-not (Invoke-Step { Start-Kit })) { exit 1 }
 while ($true) {
     $what = $Do
     if (-not $what) {
@@ -189,14 +222,16 @@ while ($true) {
         Say '  0  Stop'
         $what = (Read-Host 'Choose').Trim()
     }
-    switch ($what) {
-        '1' { Install-Screen }
-        '2' { Lock-Stick }
-        '3' { Show-Status }
-        '4' { Unlock-Stick }
-        '5' { Remove-Everything }
-        '0' { exit 0 }
-        default { Say 'Choose 0 to 5.' }
+    if ($what -eq '0') { exit 0 }
+    $ok = Invoke-Step {
+        switch ($what) {
+            '1' { Install-Screen }
+            '2' { Lock-Stick }
+            '3' { Show-Status }
+            '4' { Unlock-Stick }
+            '5' { Remove-Everything }
+            default { Say 'Choose 0 to 5.' }
+        }
     }
-    if ($Do) { exit 0 }
+    if ($Do) { if ($ok) { exit 0 } else { exit 1 } }
 }

@@ -3,23 +3,39 @@ package org.tachtach.tv;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.SystemClock;
+import android.provider.Settings;
 import java.security.MessageDigest;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
 
 /** The few things kept on the stick. commit(), not apply(): a power cut right after must not lose them. */
 @SuppressLint("ApplySharedPref")
 final class Store {
     private final SharedPreferences p;
-    Store(Context c) { p = c.getSharedPreferences("tv", Context.MODE_PRIVATE); }
+    private final Context c;
+    Store(Context c) { this.c = c; p = c.getSharedPreferences("tv", Context.MODE_PRIVATE); }
 
     String address() { return p.getString("address", null); }
     void address(String a) { p.edit().putString("address", a).commit(); }
 
     boolean hasPin() { return p.contains("pin"); }
-    void pin(String pin) { p.edit().putString("pin", hash(pin)).putInt("wrong", 0).putLong("until", 0).commit(); }
+    void pin(String pin) { p.edit().putString("pin", hash(pin)).putInt("wrong", 0).putLong("wait", 0).commit(); }
     boolean pinIs(String pin) { return MessageDigest.isEqual(hash(pin).getBytes(), p.getString("pin", "").getBytes()); }
     int wrong() { return p.getInt("wrong", 0); }
-    long waitUntil() { return p.getLong("until", 0); }
-    void wrong(int n, long until) { p.edit().putInt("wrong", n).putLong("until", until).commit(); }
+    void wrong(int n, long wait) { p.edit().putInt("wrong", n).putLong("wait", wait).putLong("since", SystemClock.elapsedRealtime()).putInt("boot", boot()).commit(); }
+    /** Milliseconds the staff code pad still has to wait. After a restart the whole wait starts again, and is written down so. */
+    long waitLeft() {
+        long wait = p.getLong("wait", 0);
+        if (wait > 0 && p.getInt("boot", -1) != boot()) wrong(wrong(), wait);
+        return Rules.waitLeft(wait, p.getLong("since", 0), p.getInt("boot", -1), SystemClock.elapsedRealtime(), boot());
+    }
+    private int boot() { return Settings.Global.getInt(c.getContentResolver(), Settings.Global.BOOT_COUNT, 0); }
+
+    /** The home apps we hid, to bring back when the lock comes off. */
+    Set<String> hidden() { return p.getStringSet("hidden", Collections.emptySet()); }
+    void hidden(Set<String> all) { p.edit().putStringSet("hidden", new HashSet<>(all)).commit(); }
 
     boolean perf() { return p.getBoolean("perf", false); }
     void perf(boolean on) { p.edit().putBoolean("perf", on).commit(); }

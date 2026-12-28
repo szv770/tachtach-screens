@@ -38,6 +38,10 @@ public class RulesTest {
         assertEquals("a refused word is not asked again and again", 300, Rules.retryAfter(1, 404));
         assertEquals(0, Rules.pinWait(4)); assertEquals(60_000, Rules.pinWait(5)); assertEquals(0, Rules.pinWait(6)); assertEquals(900_000, Rules.pinWait(50));
     }
+    void checkWaitLeft() {
+        assertEquals(0, Rules.waitLeft(0, 5, 1, 9, 1)); assertEquals(40_000, Rules.waitLeft(60_000, 1000, 7, 21_000, 7)); assertEquals(0, Rules.waitLeft(60_000, 1000, 7, 99_000, 7));
+        assertEquals("a restart does not shorten it", 60_000, Rules.waitLeft(60_000, 900_000, 7, 30_000, 8));
+    }
     void checkPin() {
         assertTrue(Rules.goodPin("012345"));
         for (String bad : new String[] {null, "", "12345", "1234567", "12345a", "١٢٣٤٥٦"}) assertFalse(bad, Rules.goodPin(bad));

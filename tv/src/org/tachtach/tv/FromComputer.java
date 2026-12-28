@@ -25,12 +25,12 @@ public final class FromComputer extends BroadcastReceiver {
             }
             case "status":
                 answer(1, "owner=" + Owner.is(c) + " locked=" + ScreenActivity.locked(c) + " address=" + (s.address() != null) + " pin=" + s.hasPin()
-                    + " starts=" + s.count("starts") + " pageRestarts=" + s.count("restarts") + " page=" + ScreenActivity.pageState);
+                    + " starts=" + s.count("starts") + " pageRestarts=" + s.count("restarts") + " otherHomes=" + Owner.otherHomes(c).size() + " hidden=" + String.join(",", s.hidden()) + " page=" + ScreenActivity.pageState + " lastProblem=" + s.note().replace('\n', ' ').replace('"', ' '));
                 return;
             case "release":
                 ScreenActivity.unlockNow();
-                Owner.release(c);
-                answer(1, Owner.is(c) ? "STILL-OWNER" : "RELEASED");
+                String left = Owner.release(c);
+                answer(1, Owner.is(c) ? "STILL-OWNER " + left : "RELEASED");
                 return;
             default: answer(2, "UNKNOWN-ORDER");
         }

@@ -4,12 +4,14 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 
-/** After power-up or an update of this app. A locked stick opens us as Home by itself; this is the second way in. */
+/** After power-up, ten minutes in the settings (BACK), or an update of this app. A forged BACK from another app only opens the screen. A locked stick opens us as Home by itself; this is the second way in. */
 public final class PowerOn extends BroadcastReceiver {
+    static final String BACK = "org.tachtach.tv.BACK";
+
     @Override public void onReceive(Context c, Intent i) {
         String a = String.valueOf(i.getAction());
         if (a.equals(Intent.ACTION_BOOT_COMPLETED)) new Store(c).add("starts");
-        else if (!a.equals(Intent.ACTION_MY_PACKAGE_REPLACED)) return;
+        else if (!a.equals(Intent.ACTION_MY_PACKAGE_REPLACED) && !a.equals(BACK)) return;
         if (Owner.is(c)) ScreenActivity.open(c);
     }
 }

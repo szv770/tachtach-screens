@@ -57,6 +57,16 @@ final class Rules {
         return wrong == 5 ? 60_000L : wrong == 10 ? 300_000L : 900_000L;
     }
 
+    /**
+     * How long the pad still has to wait. The stick's own clock can be wrong after power-up, so this counts time since the start;
+     * after a restart (another boot number) the whole wait begins again.
+     */
+    static long waitLeft(long wait, long since, int bootThen, long now, int bootNow) {
+        if (wait <= 0) return 0;
+        if (bootThen != bootNow || now < since) return wait;
+        return Math.max(0, wait - (now - since));
+    }
+
     /** Left, Right, Left, Right, OK on the remote, each within three seconds of the one before. */
     static final class Knock {
         private static final String WANTED = "LRLRO";

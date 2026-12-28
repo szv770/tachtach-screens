@@ -7,9 +7,13 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.os.BatteryManager;
 import android.os.UserManager;
 import android.provider.Settings;
+import java.util.Set;
+import java.util.TreeSet;
 
 /** The lock. It only does something once a computer has made this app the stick's "device owner" (kit/stick.ps1). */
 public final class Owner extends DeviceAdminReceiver {
@@ -38,24 +42,61 @@ public final class Owner extends DeviceAdminReceiver {
         step(bad, "updates at night", () -> d.setSystemUpdatePolicy(a, SystemUpdatePolicy.createWindowedInstallPolicy(120, 300)));
         step(bad, "no safe mode", () -> d.addUserRestriction(a, UserManager.DISALLOW_SAFE_BOOT));
         step(bad, "no second user", () -> d.addUserRestriction(a, UserManager.DISALLOW_ADD_USER));
-        // On purpose NOT here in the test version: hiding Google's home app, blocking the reset or the computer (adb).
+        // Without this a crash of ours opens Android's own "app stopped" box over the lock.
+        step(bad, "no error boxes", () -> d.addUserRestriction(a, UserManager.DISALLOW_SYSTEM_ERROR_DIALOGS));
+        // The rule "home" above is NOT enough on Google TV: its own home app has a higher rank, and Android then never looks at our
+        // rule. Seen in the simulator: our app died once and Google's home was back. So every other home app is hidden.
+        step(bad, "hide the other home", () -> hideOtherHomes(c));
+        // On purpose NOT here in the test version: blocking the reset or the computer (adb).
         return bad.length() == 0 ? "ok" : bad.toString();
     }
 
-    /** Give the stick back: undo every rule first, the ownership last. */
+    /** The other home apps, without Android's own emergency home (it has a rank below zero and must stay). */
     @SuppressWarnings("deprecation")
-    static void release(Context c) {
-        if (!is(c)) return;
+    static Set<String> otherHomes(Context c) {
+        Set<String> all = new TreeSet<>();
+        Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
+        for (ResolveInfo r : c.getPackageManager().queryIntentActivities(home, PackageManager.MATCH_ALL)) {
+            if (r.priority >= 0 && !r.activityInfo.packageName.equals(c.getPackageName())) all.add(r.activityInfo.packageName);
+        }
+        return all;
+    }
+
+    private static void hideOtherHomes(Context c) {
+        Set<String> others = otherHomes(c);
+        if (others.isEmpty()) return;
+        Store s = new Store(c);
+        Set<String> hidden = new TreeSet<>(s.hidden());
+        hidden.addAll(others);
+        s.hidden(hidden); // written down BEFORE hiding, so that release always knows what to bring back
+        for (String p : others) dpm(c).setApplicationHidden(me(c), p, true);
+    }
+
+    /** Give the stick back: undo every rule first, the ownership last. Returns what is still hidden when it could not. */
+    @SuppressWarnings("deprecation")
+    static String release(Context c) {
+        if (!is(c)) return "";
         DevicePolicyManager d = dpm(c);
         ComponentName a = me(c);
         StringBuilder ignored = new StringBuilder();
+        Set<String> hidden = new TreeSet<>(new Store(c).hidden());
+        for (String p : new TreeSet<>(hidden)) step(ignored, "show " + p, () -> { if (gone(c, p) || d.setApplicationHidden(a, p, false) || !d.isApplicationHidden(a, p)) hidden.remove(p); });
+        if (!hidden.isEmpty()) return String.join(", ", hidden); // never give up the ownership while a home app is still hidden: only the owner can bring it back
+        new Store(c).hidden(hidden);
         step(ignored, "home", () -> d.clearPackagePersistentPreferredActivities(a, c.getPackageName()));
         step(ignored, "stay on", () -> d.setGlobalSetting(a, Settings.Global.STAY_ON_WHILE_PLUGGED_IN, "0"));
         step(ignored, "updates", () -> d.setSystemUpdatePolicy(a, null));
         step(ignored, "safe mode", () -> d.clearUserRestriction(a, UserManager.DISALLOW_SAFE_BOOT));
         step(ignored, "second user", () -> d.clearUserRestriction(a, UserManager.DISALLOW_ADD_USER));
+        step(ignored, "error boxes", () -> d.clearUserRestriction(a, UserManager.DISALLOW_SYSTEM_ERROR_DIALOGS));
         step(ignored, "allowed apps", () -> d.setLockTaskPackages(a, new String[0]));
         d.clearDeviceOwnerApp(c.getPackageName());
+        return "";
+    }
+
+    /** No longer on the stick at all, for example replaced by a system update: Android calls such an app "hidden" for ever. */
+    private static boolean gone(Context c, String p) {
+        try { c.getPackageManager().getApplicationInfo(p, PackageManager.MATCH_UNINSTALLED_PACKAGES); return false; } catch (PackageManager.NameNotFoundException e) { return true; }
     }
 
     private static void step(StringBuilder bad, String name, Runnable r) {
