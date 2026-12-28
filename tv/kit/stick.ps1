@@ -22,6 +22,13 @@ function Stop-Kit([string]$Text) { throw "TT:$Text" }
 
 function Get-Adb {
     if ($Adb) { return $Adb }
+    # The adb that is already on this computer, when it is new enough (30 can pair over the Wi-Fi).
+    $sdk = ''; if ($env:LOCALAPPDATA) { $sdk = Join-Path $env:LOCALAPPDATA 'Android\Sdk\platform-tools\adb.exe' }
+    foreach ($exe in @(Get-Command adb -CommandType Application -ErrorAction SilentlyContinue | ForEach-Object { $_.Path }) + @($sdk)) {
+        if (-not $exe -or -not (Test-Path -LiteralPath $exe)) { continue }
+        $text = ''; try { $text = "$(& $exe version)" } catch { continue }
+        if ($text -match 'Version (\d+)\.' -and [int]$Matches[1] -ge 30) { Say "Using the adb of this computer: $exe"; return $exe }
+    }
     $folder = Join-Path $PSScriptRoot 'platform-tools'
     $exe = Join-Path $folder 'adb.exe'
     if (Test-Path -LiteralPath $exe) { return $exe }
@@ -74,6 +81,9 @@ function Find-Plugged {
     for ($i = 0; $i -lt 30; $i++) {
         $all = @(Get-Devices)
         $ready = @($all | Where-Object { $_.state -eq 'device' })
+        # The same stick can be there twice: on the cable, and still over the Wi-Fi from last time. The cable wins.
+        $cable = @($ready | Where-Object { $_.name -notmatch ':\d+$|\._adb' })
+        if ($cable.Count -eq 1) { $ready = $cable }
         if ($ready.Count -gt 1) { Stop-Kit 'More than one Android device is connected to this computer. Unplug the others (a phone?) and start the kit again.' }
         if ($ready.Count -eq 1) { $script:Serial = $ready[0].name; return $true }
         if ($all.Count -eq 0 -and $i -ge 3) { return $false }
@@ -87,7 +97,8 @@ function Connect-Stick {
     if ($Serial) { return }
     Say 'Looking for a stick on a USB cable...'
     if (Find-Plugged) { return }
-    Say 'None found on a cable (many sticks only take power there). That is fine, the Wi-Fi works too.'
+    Say 'None found on a cable. To use the cable: plug the stick straight into this computer (not into the TV or a charger),'
+    Say 'with a cable that also carries data, and USB debugging on. Some sticks only take power there. The Wi-Fi works too.'
     Say ''
     Say 'On the TV: Settings > System > About > press OK 7 times on "Android TV OS build".'
     Say 'Then Settings > System > Developer options > switch on "USB debugging" (or "Wireless debugging").'
@@ -320,6 +331,44 @@ function Remove-Everything {
     Say 'The app is gone from the stick.' 'Green'
 }
 
+# Types into whatever is selected on the TV. Sent as base64, so no character of a password can turn into a command.
+function Send-Text([string]$Text) {
+    if ($Text -match '[^\x20-\x7e]') { Say 'Only plain English letters, digits and signs can be sent. Nothing was typed.' 'Yellow'; return }
+    # Android reads "%s" as a space, so those two go separately.
+    foreach ($part in ($Text -csplit '(?<=%)(?=s)')) {
+        $code = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes($part))
+        $out = Invoke-Shell "IFS=; set -f; input text `$(echo $code | base64 -d)"
+        if ($out) { Say 'The stick did not take it. Select the text box on the TV and try again.' 'Yellow'; return }
+    }
+    Say "Typed $($Text.Length) characters." 'Green'
+}
+function Use-Remote {
+    Say 'This computer is now the remote. Look at the TV and click this window first.' 'Cyan'
+    Say '  Arrows = move    Enter = OK    Backspace = back    H = home    W = open the Wi-Fi settings'
+    Say '  V = type what you copied on this computer (it is not shown here)    D = delete one character    Q = done'
+    $keys = @{ UpArrow = 19; DownArrow = 20; LeftArrow = 21; RightArrow = 22; Enter = 23; Backspace = 4; Escape = 4; H = 3; D = 67 }
+    while ([Console]::KeyAvailable) { [void][Console]::ReadKey($true) }
+    while ($true) {
+        $key = "$([Console]::ReadKey($true).Key)"
+        if ($key -eq 'Q') { return }
+        $out = ''
+        if ($keys.ContainsKey($key)) { $out = Invoke-Shell "input keyevent $($keys[$key])" }
+        elseif ($key -eq 'W') { [void](Invoke-Shell 'am start -a android.settings.WIFI_SETTINGS') }
+        elseif ($key -eq 'V') {
+            $text = "$(Get-Clipboard -Raw)".Trim("`r", "`n")
+            if ($text) { Send-Text $text } else { Say 'Nothing is copied on this computer yet.' 'Yellow' }
+        }
+        if ($out -match 'not found|offline|error') { Stop-Kit 'The stick is not connected any more. Start the kit again.' }
+    }
+}
+
+# adb stays running in the background. From our folder it would keep Windows from deleting the folder.
+function Stop-OurAdb {
+    if (-not $script:AdbExe -or -not $script:AdbExe.StartsWith($PSScriptRoot, [StringComparison]::OrdinalIgnoreCase)) { return }
+    $script:Serial = ''
+    [void](Invoke-Adb @('kill-server'))
+}
+
 function Start-Kit {
     Say 'TachTach TV stick kit - TEST version' 'Cyan'
     $script:AdbExe = Get-Adb
@@ -342,7 +391,8 @@ function Invoke-Step([scriptblock]$Step) {
     }
 }
 
-if (-not (Invoke-Step { Start-Kit })) { exit 1 }
+$script:AdbExe = ''
+if (-not (Invoke-Step { Start-Kit })) { Stop-OurAdb; exit 1 }
 while ($true) {
     $what = $Do
     if (-not $what) {
@@ -352,10 +402,11 @@ while ($true) {
         Say '  3  Check it'
         Say '  4  Take the lock off'
         Say '  5  Remove everything of TachTach from the stick'
+        Say '  6  Use the stick from this computer (arrows, and paste a password)'
         Say '  0  Stop'
         $what = (Read-Host 'Choose').Trim()
     }
-    if ($what -eq '0') { exit 0 }
+    if ($what -eq '0') { Stop-OurAdb; Say 'You can delete this folder now. The screen stays on the stick.'; exit 0 }
     $ok = Invoke-Step {
         switch ($what) {
             '1' { Install-Screen }
@@ -363,8 +414,9 @@ while ($true) {
             '3' { Show-Status }
             '4' { Unlock-Stick }
             '5' { Remove-Everything }
-            default { Say 'Choose 0 to 5.' }
+            '6' { Use-Remote }
+            default { Say 'Choose 0 to 6.' }
         }
     }
-    if ($Do) { if ($ok) { exit 0 } else { exit 1 } }
+    if ($Do) { Stop-OurAdb; if ($ok) { exit 0 } else { exit 1 } }
 }

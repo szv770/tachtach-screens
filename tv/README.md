@@ -35,5 +35,8 @@ Android 14, through the real kit script (PowerShell 7 on Linux; **not** run in W
 ## One window only
 Android can hold two of our screens at once: one as "home" (type home) and one that was opened by name. Found 2026-12-28 in the simulator: two web pages ran together, and the second one put the lock back after it was left. So the newest one takes over and the older one is put to rest without a page (Android may keep its empty window while the lock is on), and on a locked stick we open ourselves through "home".
 
+## The computer side
+Kit choice 6 turns the computer into the remote and types the clipboard (`input text`, sent as base64 so no character becomes a command; shell part tried on Android 14, the typing itself never seen in a real text box yet: the simulator kept crashing by itself). The kit uses the computer's own adb from version 30 on, else the one in its folder, and stops that one when it ends: a running adb.exe keeps Windows from deleting the folder. A stick that shows up both on the cable and over the Wi-Fi counts once, the cable wins.
+
 ## Not in it
 Pairing and a screen token (NO-SERVER-PLAN step 5), offline copy (7), self-update, video sign-in, night and Shabbos rules. It shows the public live view, so what the live view hides is missing here too.

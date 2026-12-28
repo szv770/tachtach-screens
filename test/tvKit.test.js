@@ -19,6 +19,7 @@ test('kit script: plain ASCII, Windows PowerShell 5.1 words only', () => {
 
 test('kit script and app agree on the names', () => {
   const pkg = kit.match(/\$Pkg = '([^']+)'/)[1];
+  assert.equal(kit.match(/Stop-OurAdb; /g).length, 3, 'every way out stops our own adb');
   assert.match(read('build.sh'), new RegExp(`--rename-manifest-package ${pkg.replace(/\./g, '\\.')} `));
   for (const c of ['ScreenActivity', 'FromComputer', 'Owner']) {
     assert.ok(kit.includes(`org.tachtach.tv.${c}"`), c);

@@ -19,6 +19,11 @@ PART 1 - Try it. Nothing gets locked, nothing gets erased. About 10 minutes.
  6. Speed: press Left, Right, Left, Right, OK on the remote, type the code, choose Speed meter.
     Let it go through all the pages once and take a photo. Also a photo of Settings > System > About.
 
+TYPING FROM THE COMPUTER
+ Copy the Wi-Fi password on the computer, start the kit, choose 6, press W, go to your Wi-Fi with the arrows
+ and Enter, and press V when the TV asks for the password. Then Enter.
+ This needs the USB cable when the stick has no Wi-Fi at that moment.
+
 PART 2 - Lock it. Use a spare stick, or one you don't mind preparing again.
  1. Start the kit and choose 3. It says what still stands in the way of the lock:
     - An account: on the TV, Settings > Accounts, remove it. If the TV only offers a reset, do that, and
@@ -44,6 +49,12 @@ Getting back
    Staff menu > All settings of the stick > System > Developer options: switch it on again, leave the settings
    open, and start the kit.
  - Last way out: reset the stick with its button or in the settings.
+
+Deleting this folder
+ Leave the kit with 0 (not with the X of the window), then the folder can go. Nothing on the stick needs it, and
+ nothing is installed on the computer. To remove the screen later: staff menu > Take the lock off for good, then
+ uninstall TachTach like any app in the stick's settings. Or unpack the kit again and choose 5.
+ "The folder is in use": Task Manager > Details > adb.exe > End task.
 
 Not in this test version: pairing with a code, updating itself, showing the screen without internet,
 and the Shabbos and night rules. The live link also leaves out some names on purpose, and the video.
