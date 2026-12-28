@@ -94,7 +94,12 @@ function Connect-Stick {
 
 # Silence is not a "no": a stick that is still starting, or whose connection broke, answers nothing.
 # Everything below that says "not installed" or "not locked" first needs a real answer.
-function Test-Ready { return (Invoke-Shell 'pm path android') -match '(?m)^package:' }
+function Test-Ready { return ((Invoke-Shell 'pm path android') -match '(?m)^package:') -and ((Invoke-Shell 'am get-started-user-state 0') -match 'RUNNING_UNLOCKED') }
+# The one line that says what was wrong, without Android's long list of code lines.
+function Get-Short([string]$Text) {
+    $lines = @($Text -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^at ' -and $_ -notmatch '^Exception occurred' })
+    return ($lines | Select-Object -Last 1)
+}
 function Wait-Ready {
     for ($i = 0; $i -lt 30; $i++) {
         if (Test-Ready) { return }
@@ -134,10 +139,11 @@ function Install-Screen {
     if (-not (Test-Path -LiteralPath $Apk)) { Stop-Kit "The app file is missing: $Apk" }
     Say 'Putting the app on the stick. If the TV asks about an unknown app, choose "Install anyway".'
     $out = Invoke-Adb @('install', '-r', '-t', $Apk)
+    if ($out -match "find service|Broken pipe") { Wait-Ready; $out = Invoke-Adb @('install', '-r', '-t', $Apk) }
     if ($out -notmatch 'Success') {
         if ($out -match 'UPDATE_INCOMPATIBLE') { Stop-Kit 'An older test app with another key is on the stick. Choose "Remove everything" first, then this again.' }
         if ($out -match 'VERIFICATION') { Stop-Kit 'Android checks a new app first, and that check did not finish. Is the stick online, and is there a question on the TV? Wait a minute and try again.' }
-        Stop-Kit "The app could not be put on the stick:`n$out"
+        Stop-Kit "The app could not be put on the stick:`n$(Get-Short $out)"
     }
     $link = $Address
     if (-not $link) {
@@ -158,6 +164,13 @@ function Install-Screen {
     Say 'Staff menu on the TV: press Left, Right, Left, Right, OK on the remote, then the code.'
 }
 
+# A lock that failed halfway leaves the app as "device admin", and Android then refuses to remove the app.
+# Never on a locked stick: the app would lose the right to bring back the home screens it hid.
+function Clear-HalfLock {
+    if (Test-Owner) { Stop-Kit 'The stick is still locked. Take the lock off first (4).' }
+    [void](Invoke-Shell "dpm remove-active-admin $Owner")
+}
+
 function Lock-Stick {
     if (-not (Test-Installed)) { Stop-Kit 'First choose 1 (put the screen on the stick).' }
     if (Test-Owner) { Say 'This stick is locked already.' 'Green'; Show-Status; return }
@@ -171,8 +184,12 @@ function Lock-Stick {
         Say 'After this the remote only reaches the TachTach screen: no Home, no other apps. You can undo it here (4).' 'Yellow'
         if ((Read-Host 'Type LOCK to go on') -cne 'LOCK') { Say 'Nothing was changed.'; return }
     }
+    Wait-Ready
     $out = Invoke-Shell "dpm set-device-owner $Owner"
-    if (-not (Test-Owner)) { Stop-Kit "Android refused the lock:`n$out" }
+    if (-not (Test-Owner)) {
+        Clear-HalfLock
+        Stop-Kit "Android refused the lock. Nothing is locked, you can try again:`n$(Get-Short $out)"
+    }
     # Android forgets a computer after 7 days, and a locked stick cannot show the Allow question again.
     [void](Invoke-Shell 'settings put global adb_allowed_connection_time 0')
     [void](Invoke-Shell "am start -n $Screen")
@@ -185,6 +202,7 @@ function Lock-Stick {
 function Show-Status {
     if (-not (Test-Installed)) { Say 'The app is not on this stick.'; return }
     $s = Send-Order '--es order status'
+    if ($s -like 'NO-ANSWER*') { Say '  The app does not answer right now, so this says nothing about the lock. Try again in a minute.' 'Yellow'; return }
     Say "  $s"
     if ($s -match 'owner=true locked=true') { Say '  The lock is ON.' 'Green' } elseif ($s -match 'owner=true') { Say '  Prepared, but the lock is not on right now (settings open on the TV?).' 'Yellow' } else { Say '  Not locked.' 'Yellow' }
 }
@@ -215,7 +233,9 @@ function Unlock-Stick {
 
 function Remove-Everything {
     Unlock-Stick
-    if (Test-Installed) { [void](Invoke-Adb @('uninstall', $Pkg)) }
+    if (Test-Installed) {
+        if ((Invoke-Adb @('uninstall', $Pkg)) -notmatch 'Success') { Clear-HalfLock; [void](Invoke-Adb @('uninstall', $Pkg)) }
+    }
     if (Test-Installed) { Stop-Kit 'The app is still on the stick. Try again.' }
     Say 'The app is gone from the stick.' 'Green'
 }
