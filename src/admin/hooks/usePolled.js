@@ -14,13 +14,16 @@ export default function usePolled(load, ms = 15000, { enabled = true, on } = {})
   const loadRef = useRef(load);
   loadRef.current = load;
   const alive = useRef(true);
+  const failed = useRef(false);
 
   const reload = useCallback(async () => {
     try {
       const d = await loadRef.current();
+      failed.current = false;
       if (alive.current) { setData(d); setError(null); }
       return d;
     } catch (e) {
+      failed.current = true;
       if (alive.current) setError(e.message || 'Could not load.');
       return null;
     } finally {
@@ -32,7 +35,7 @@ export default function usePolled(load, ms = 15000, { enabled = true, on } = {})
     alive.current = true;
     if (!enabled) { setLoading(false); return () => { alive.current = false; }; }
     reload();
-    const tick = () => { if (document.visibilityState !== 'hidden') reload(); };
+    const tick = async () => { if (document.visibilityState !== 'hidden') { await reload(); return !failed.current; } return undefined; };
     const stop = pollEvery(tick, ms, { on });
     if (hasLine()) return () => { alive.current = false; stop(); }; // it looks after a hidden tab itself
     document.addEventListener('visibilitychange', tick);

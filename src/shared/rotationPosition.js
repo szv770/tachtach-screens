@@ -16,9 +16,9 @@ export function slideMs(slide, overrideSeconds) {
   return Math.max(0, Math.round(Number(s) * 1000)) || 0;
 }
 
-/** The compact list the kiosk reports: size-capped, ids only. */
-export function toList(slides) {
-  return (Array.isArray(slides) ? slides : []).slice(0, MAX_LIST).map((s) => ({ id: String(s.id ?? '').slice(0, 64), ms: slideMs(s) }));
+/** The compact list the kiosk reports: size-capped, ids only. `asked`: slide id -> the ms a slide asked for itself (long text, several pages). */
+export function toList(slides, asked = {}) {
+  return (Array.isArray(slides) ? slides : []).slice(0, MAX_LIST).map((s) => ({ id: String(s.id ?? '').slice(0, 64), ms: asked[s.id] ?? slideMs(s) }));
 }
 
 /** Clean an untrusted list (server side). Returns [] when nothing usable. */

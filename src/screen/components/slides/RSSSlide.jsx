@@ -15,20 +15,27 @@ function pickItem(items, mode) {
   return items[0];
 }
 
+/** Feed id -> what this page fetched itself, kept between two showings: in the cloud version every question wakes the school. */
+const fetched = new Map();
+
 /** RSS page in the quote look: Torah-text face, one accent rule, the source. */
 export default function RSSSlide({ slide, rssCache, rssFeeds }) {
   const feedId = slide?.rssFeedId;
-  const [localCache, setLocalCache] = useState(null);
+  const [, setCount] = useState(0);
+  const feed = (rssFeeds || []).find((f) => f.id === feedId);
+  const have = [rssCache?.[feedId], fetched.get(feedId)].filter(Boolean).sort((a, b) => String(b.fetchedAt || '').localeCompare(String(a.fetchedAt || '')))[0];
+  // An `rss-update` can be missed (the line was down, or the list was too long for a message): the feed itself says when it was last fetched.
+  const old = !have || String(feed?.lastFetched || '') > String(have.fetchedAt || '');
   useEffect(() => {
-    if (!feedId || rssCache?.[feedId]) return;
-    fetch(`/api/rss/cache/${feedId}`).then((r) => r.json()).then(setLocalCache).catch(() => {});
-  }, [feedId, rssCache]);
+    if (!feedId || !old) return;
+    fetch(`/api/rss/cache/${feedId}`).then((r) => (r.ok ? r.json() : null)).then((d) => { if (d) { fetched.set(feedId, d); setCount((n) => n + 1); } }).catch(() => {});
+  }, [feedId, old, feed?.lastFetched]);
 
-  const items = (rssCache?.[feedId] || localCache)?.items || [];
+  const items = have?.items || [];
   const item = useMemo(() => pickItem(items, slide?.rssDisplayMode || 'latest'), [items, slide?.rssDisplayMode]);
   if (!item) return <Panel><Empty en="Waiting for feed content…" /></Panel>;
 
-  const m = (rssFeeds || []).find((f) => f.id === feedId)?.mapping || { primary: 'title', secondary: 'author', body: 'description', attribution: 'author' };
+  const m = feed?.mapping || { primary: 'title', secondary: 'author', body: 'description', attribution: 'author' };
   const primary = String(item[m.primary] || '').trim();
   const body = String(item[m.body] || '').trim();
   const attribution = String(item[m.attribution] || '').trim();

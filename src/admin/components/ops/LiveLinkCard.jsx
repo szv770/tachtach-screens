@@ -53,7 +53,7 @@ export default function LiveLinkCard({ me }) {
   }, []);
 
   const load = useCallback(async () => {
-    try { apply(await apiFetch(API), false); } catch (e) { if (alive.current) setError(e.message); }
+    try { apply(await apiFetch(API), false); return true; } catch (e) { if (alive.current) setError(e.message); return false; }
   }, [apply]);
 
   useEffect(() => {

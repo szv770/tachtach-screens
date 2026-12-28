@@ -82,3 +82,38 @@ test('two open pages: what is saved in the admin is on the screen within a secon
     assert.deepEqual(screen.problems.concat(admin.problems).filter((p) => !/ERR_CONNECTION|failed: Error in connection|closed before/.test(p)), []);
   } finally { await browser.close(); await cloud.stop(); cloud.remove(); }
 });
+
+test('a screen with a wrong clock counts down and freezes by the clock of the school; a news feed is asked for once, and again when it is newer', { skip: chrome ? false : 'no Chrome on this machine', timeout: 150_000 }, async (t) => {
+  const zone = 'America/New_York'; const MIN = 60_000; const hm = (ms) => new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(ms);
+  if (/^23:[345]/.test(hm(Date.now()))) return t.skip('not around midnight');
+  const token = randomBytes(32).toString('hex'); const word = 'made-up-river-4821'; const cloud = await startCloud({ https: true });
+  const feed = (words, at) => ({ 'rss-feeds.json': [{ id: 'f1', name: 'Made up', url: 'https://feed.test/x', enabled: true, refreshInterval: 'daily', lastFetched: at }], 'rss-cache/f1.json': { items: [{ title: words }], fetchedAt: at } });
+  const slides = [{ id: 'n', type: 'RSS_SLIDE', enabled: true, duration: 2, order: 0, rssFeedId: 'f1' }, { id: 'sch', type: 'SCHEDULE', enabled: true, duration: 2, order: 1 }];
+  const school = await cloud.addSchool({ host: 'clock.test', docs: { ...(await madeUpSchool({ adminToken: token })), 'live.json': { enabled: true, word, secret: randomBytes(32).toString('hex'), touchScreen: true, touchLive: true }, 'slides.json': slides, ...feed('First headline', '2026-01-01T06:00:00.000Z') } });
+  const admin = school.browser({ jar: new Map([['__Host-tachtach_session', token]]) }); await admin.get('/api/state');
+  const at = `https://clock.test:${(await cloud.mf.ready).port}`; const browser = await launch('clock.test');
+  const open = async (off) => {
+    const page = await (await browser.createBrowserContext()).newPage(); page.asks = []; page.on('request', (r) => page.asks.push(new URL(r.url()).pathname));
+    await page.evaluateOnNewDocument((ms) => { const Real = Date; const now = () => Real.now() + ms; window.Date = class extends Real { constructor(...a) { super(...(a.length ? a : [now()])); } static now() { return now(); } }; }, off);
+    await page.goto(`${at}/live/${word}`, { waitUntil: 'load' }); return page;
+  };
+  const shows = (page, words) => page.waitForFunction((w) => document.body.innerText.toLowerCase().includes(w.toLowerCase()), { timeout: 15_000, polling: 50 }, words);
+  const feedAsks = (page) => page.asks.filter((p) => p === '/api/rss/cache/f1').length;
+  try {
+    const pages = { right: await open(0), behind: await open(-5 * MIN), ahead: await open(5 * MIN) };
+    await shows(pages.right, 'First headline'); await tick(9000); assert.equal(feedAsks(pages.right), 1, 'once for all its showings');
+    for (const [name, doc] of Object.entries(feed('Second headline', '2026-01-02T06:00:00.000Z'))) await school.probe('save', { name, json: JSON.stringify(doc) }); // the page never hears of this one
+    await school.nap(); assert.ok((await admin.patch('/api/settings', { siteName: 'x' })).status < 300);
+    await shows(pages.right, 'Second headline'); await tick(5000); assert.equal(feedAsks(pages.right), 2);
+
+    const target = Math.ceil(Date.now() / MIN) * MIN + 3 * MIN; const day = new Intl.DateTimeFormat('en-US', { timeZone: zone, weekday: 'short' }).format(target).replace('Sat', 'Shabbos');
+    assert.ok((await admin.put('/api/schedule/entries', [{ id: 'c', name: 'Made-up countdown', time: hm(target), days: [day], enabled: true, alertBefore: 9, countdownDisplay: 'takeover' }])).status < 300);
+    for (const [name, page] of Object.entries(pages)) {
+      await shows(page, 'Made-up countdown').catch(() => assert.fail(`${name}: no countdown`));
+      const left = await page.evaluate(() => { const [, m, s] = document.querySelector('[data-stage=before]')?.parentElement.querySelector('.tt-num')?.innerText.match(/(\d+):(\d\d)/) ?? []; return m * 60 + Number(s); });
+      const want = (target - Date.now()) / 1000; t.diagnostic(`${name}: shows ${left} s, really ${want.toFixed(1)} s`); assert.ok(Math.abs(left - want) < 3, `${name}: ${left} s instead of ${want}`);
+    }
+    assert.ok((await admin.post('/api/freeze', { mode: 'message', message: 'Made-up pause', duration: 'minutes', minutes: 2 })).status < 300);
+    for (const [name, page] of Object.entries(pages)) await shows(page, 'Made-up pause').catch(() => assert.fail(`${name}: not frozen`));
+  } finally { await browser.close(); await cloud.stop(); cloud.remove(); }
+});

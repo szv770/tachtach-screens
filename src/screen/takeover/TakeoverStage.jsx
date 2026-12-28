@@ -8,6 +8,7 @@ import { editRoot } from '../previewEdit/tags.js';
 import { renderArt } from './art.js';
 import { LAYOUT_HTML } from './layouts.js';
 import { countdownText } from '../../shared/quickCountdown.js';
+import { serverNow } from '../../shared/serverClock.js';
 import { fitAll, splitLively, showPage, DEFAULT_PAGE_SECONDS } from './fit.js';
 import { ensureTakeoverCss } from './css.js';
 import { announceFontVars } from '../../shared/fontRoles.js';
@@ -104,7 +105,7 @@ export function TakeoverStage({ item, w, h, clock, showClock = true, entrance = 
   useEffect(() => {
     const els = rootRef.current ? [...rootRef.current.querySelectorAll('.cd[data-cd]')] : [];
     if (!els.length) return undefined;
-    const tick = () => { const now = new Date(); els.forEach((el) => { el.textContent = countdownText(+el.dataset.cd, now, el.dataset.he === '1'); }); };
+    const tick = () => { const now = new Date(serverNow()); els.forEach((el) => { el.textContent = countdownText(+el.dataset.cd, now, el.dataset.he === '1'); }); };
     tick();
     const id = setInterval(tick, 1000);
     return () => clearInterval(id);

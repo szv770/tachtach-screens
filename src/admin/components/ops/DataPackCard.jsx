@@ -37,7 +37,7 @@ export default function DataPackCard({ me }) {
   const fileRef = useRef(null);
 
   const load = useCallback(async () => {
-    try { const d = await apiFetch(API); if (alive.current) { setInfo(d); setError(''); } } catch (e) { if (alive.current) setError(e.message); }
+    try { const d = await apiFetch(API); if (alive.current) { setInfo(d); setError(''); } return true; } catch (e) { if (alive.current) setError(e.message); return false; }
   }, []);
 
   const running = info?.job?.state === 'running';

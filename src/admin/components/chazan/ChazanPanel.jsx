@@ -28,7 +28,7 @@ export default function ChazanPanel({ canEdit = true, onNavigate }) {
   const [adding, setAdding] = useState(false);
 
   const load = useCallback(async () => {
-    try { setView(await apiFetch('/api/chazan')); setError(''); } catch (e) { setError(e.message); }
+    try { setView(await apiFetch('/api/chazan')); setError(''); return true; } catch (e) { setError(e.message); return false; }
   }, []);
   useEffect(() => { load(); }, [load]);
   useEffect(() => pollEvery(load, 60000), [load]);

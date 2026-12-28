@@ -3,6 +3,7 @@ import { Panel, F, he, Bidi } from '../design/ui.jsx';
 import { Fit } from '../design/fit.jsx';
 import { ProgressRing } from '../design/graphics.jsx';
 import { isHebrew } from '../design/time.js';
+import { serverNow } from '../../shared/serverClock.js';
 
 /**
  * Schedule countdown (server `countdown-start`/`-tick`/`-end`). Two displays:
@@ -22,7 +23,7 @@ function fmt(total) {
 
 function useRemaining(countdown, onComplete) {
   const target = countdown?.targetTime ? new Date(countdown.targetTime).getTime() : null;
-  const calc = () => (target ? Math.max(0, Math.ceil((target - Date.now()) / 1000)) : 0);
+  const calc = () => (target ? Math.max(0, Math.ceil((target - serverNow()) / 1000)) : 0);
   const [remaining, setRemaining] = useState(calc);
   const done = useRef(false);
   useEffect(() => {

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { serverNow } from '../../shared/serverClock.js';
 
 /**
  * Current time, re-rendering every `ms` (aligned to the wall clock so all
@@ -6,14 +7,14 @@ import { useEffect, useState } from 'react';
  * 1 s clock doesn't re-render page content (SlideCarousel is memoized).
  */
 export function useNow(ms = 15000) {
-  const [now, setNow] = useState(() => new Date());
+  const [now, setNow] = useState(() => new Date(serverNow()));
   useEffect(() => {
     let t;
     const tick = () => {
-      setNow(new Date());
-      t = setTimeout(tick, ms - (Date.now() % ms) + 20);
+      setNow(new Date(serverNow()));
+      t = setTimeout(tick, ms - (serverNow() % ms) + 20);
     };
-    t = setTimeout(tick, ms - (Date.now() % ms) + 20);
+    t = setTimeout(tick, ms - (serverNow() % ms) + 20);
     return () => clearTimeout(t);
   }, [ms]);
   return now;

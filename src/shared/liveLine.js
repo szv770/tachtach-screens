@@ -11,8 +11,9 @@ const PING_MS = 30_000; // answered by Cloudflare itself, the school stays aslee
 const PONG_MS = 10_000;
 const HIDDEN_MS = 60_000; // a tab that is hidden this long lets go of the line
 const PAUSE_MS = 1000; // 1, 2, 4 ... seconds between tries, at most a minute, each up to half shorter by chance: not every page at once
-/** Closed on purpose: 4008 = too many lines, a newer page has the place; 4003 = we said something wrong. Waits the long pause. (4001, not allowed any more: an ordinary try, the next cookie may do.) */
+/** Closed on purpose: 4008 = too many lines, a newer page has the place; 4003 = we said something wrong. Waits the long pause, and asks every minute meanwhile. (4001, not allowed any more: an ordinary try, the next cookie may do.) */
 const WAIT = [4003, 4008];
+const AGAIN_MS = [2000, 5000, 15_000, 60_000, 120_000]; // a look that failed: news is said only once, so it is not left until the next slow look
 
 export const hasLine = () => typeof document !== 'undefined' && document.documentElement?.dataset?.live === 'line';
 
@@ -33,8 +34,8 @@ export function createLine({ url, probeUrl = '/stream', always = false, doc = do
     if (old) { old.onopen = old.onmessage = old.onclose = old.onerror = null; try { old.close(); } catch { /* it never opened */ } }
     if (up) { up = false; tell({ type: 'line-down' }); }
   }
-  function retry(ms) {
-    cancel(again); again = null; seldom = ms === SLOW_MS;
+  function retry(ms, refused = false) {
+    cancel(again); again = null; seldom = refused;
     if (subs.size && !hidden()) again = later(connect, (ms ?? Math.min(MINUTE, PAUSE_MS * 2 ** Math.min(tries++, 10))) * (1 - random() / 2));
   }
   function ping(wait = PING_MS) {
@@ -53,8 +54,7 @@ export function createLine({ url, probeUrl = '/stream', always = false, doc = do
     ws = mine; let opened = false;
     mine.onopen = () => { opened = true; up = true; seldom = false; since = now(); ping(); tell({ type: 'line-up' }); };
     mine.onmessage = (e) => {
-      cancel(beat); ping(); // anything heard proves that the line works
-      if (e.data === 'pong') return;
+      if (e.data === 'pong') { cancel(beat); ping(); return; } // only this, not news: the school sees by the pings that a TV has power
       let m = null; try { m = JSON.parse(e.data); } catch { return; }
       if (m?.type === 'bye') return ended(m.data || {}); // the line is closed; its close event can come much later
       if (typeof m?.type === 'string' && !m.type.startsWith('line-')) tell(m);
@@ -68,7 +68,8 @@ export function createLine({ url, probeUrl = '/stream', always = false, doc = do
       // It never opened, and a browser does not say why. "Not allowed" (signed out, live view off): ask seldom. Else only the line is blocked.
       const status = await ask(probeUrl).then((r) => r.status, () => 0);
       if (ws || again) return;
-      retry([401, 403, 404].includes(status) ? SLOW_MS : undefined);
+      const refused = [401, 403, 404].includes(status);
+      retry(refused ? SLOW_MS : undefined, refused);
     };
   }
   const look = () => { // shown, hidden, or the network came back
@@ -101,19 +102,26 @@ export const pageLine = (o = {}) => (line ||= createLine({ url: `wss://${window.
  * Keep something fresh. On the Pi: setInterval(fn, ms). In the cloud version: at every news (`on`: another message than 'changed') and when
  * the line comes back; without news every five minutes; every minute at most while there is no line; never while the tab is hidden (what
  * was missed is asked for when it is shown). News that come fast are taken together: something slow (large ms) waits up to 10 seconds.
+ * A fn whose promise gives false or fails is called again soon (AGAIN_MS).
  */
 export function pollEvery(fn, ms, { on = 'changed', theLine = null, later = (f, w) => setTimeout(f, w), cancel = (t) => clearTimeout(t), now = Date.now, doc } = {}) {
   if (!theLine && !hasLine()) { const t = setInterval(fn, ms); return () => clearInterval(t); }
   const l = theLine ?? pageLine(); const d = doc ?? document;
   const gap = Math.min(10_000, Math.max(500, ms / 10));
-  let last = -Infinity; let timer = null; let due = false; let missed = false;
+  let last = -Infinity; let timer = null; let due = false; let missed = false; let fails = 0; let turn = 0;
   const arm = (wait) => { cancel(timer); timer = later(run, wait); };
   const slow = () => { due = false; arm(Math.max(ms, l.pace())); };
-  const run = () => { if (l.hidden()) { missed = true; slow(); return; } last = now(); slow(); fn(); };
-  const soon = () => { if (due) return; due = true; arm(Math.max(0, last + gap - now())); };
+  const run = async () => {
+    if (l.hidden()) { missed = true; slow(); return; }
+    last = now(); slow(); const mine = ++turn; let ok;
+    try { ok = await fn() !== false; } catch { ok = false; }
+    if (mine !== turn) return; // looked again meanwhile, or stopped
+    if (ok) fails = 0; else if (!due && fails < AGAIN_MS.length) arm(AGAIN_MS[fails++]);
+  };
+  const soon = () => { fails = 0; if (due) return; due = true; arm(Math.max(0, last + gap - now())); };
   const shown = () => { if (missed && !l.hidden()) { missed = false; soon(); } };
   d.addEventListener('visibilitychange', shown);
   slow();
   const off = l.subscribe((m) => { if (m.type === on || m.type === 'line-up') soon(); else if (m.type === 'line-down' && !due) slow(); });
-  return () => { cancel(timer); off(); d.removeEventListener('visibilitychange', shown); };
+  return () => { turn++; cancel(timer); off(); d.removeEventListener('visibilitychange', shown); };
 }

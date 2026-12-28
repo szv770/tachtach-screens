@@ -2,7 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createLine, pollEvery, hasLine, SLOW_MS } from '../src/shared/liveLine.js';
-import { walkReport } from '../src/shared/rotationPosition.js';
+import { walkReport, toList } from '../src/shared/rotationPosition.js';
+import { judgeAlive, CLOUD_LIMITS } from '../src/shared/kioskAlive.js';
+import { serverNow, learnServerTime } from '../src/shared/serverClock.js';
 import { nextFreezeEdge, sanitizeConfig, zonedToMs, kioskView } from '../src/shared/freeze.js';
 
 function world({ status = 204, always = false } = {}) {
@@ -79,7 +81,50 @@ test('pollEvery with a line: at every news, once when it comes back, else every 
   stop(); w.pass(3600_000); assert.equal(n, m + 2); assert.equal(w.timers.size, 0);
 });
 
-test('the preview walks an old slide report forward to now', () => {
+test('a look that failed is tried again after 2, 5, 15, 60 and 120 seconds, not in five minutes; then the ordinary pace; one that works ends it', async () => {
+  const w = world(); const at = []; let answer = async () => false;
+  const stop = pollEvery(() => { at.push(w.now()); return answer(); }, 5000, { theLine: w.line, doc: w.doc, ...w.clock });
+  const wait = async (seconds) => { for (let i = 0; i < seconds; i++) { w.pass(1000); w.last().say('pong'); await settle(); } };
+  w.last().open(); w.pass(0); await settle(); await wait(600);
+  assert.deepEqual(at.slice(1).map((t, i) => (t - at[i]) / 1000), [2, 5, 15, 60, 120, 300], 'an answer that says false');
+  at.length = 0; answer = async () => { if (at.length < 4) throw new Error('no network'); return undefined; };
+  w.last().say({ type: 'changed', data: {} }); w.pass(0); await settle(); await wait(360);
+  assert.deepEqual(at.slice(1).map((t, i) => (t - at[i]) / 1000), [2, 5, 15, 300], 'news starts the short pauses over; the fourth look worked');
+  answer = () => new Promise(() => {}); w.last().say({ type: 'changed', data: {} }); w.pass(20_000); stop(); await settle(); assert.equal(w.timers.size, 0);
+});
+
+test('pushed out by newer pages: it keeps asking once a minute; not allowed any more: every five minutes', async () => {
+  for (const [code, pace] of [[4008, 60_000], [4001, SLOW_MS]]) {
+    const w = world({ status: 404 }); w.line.subscribe(() => {}); w.last().open(); w.last().say({ type: 'bye', data: { code } }); await settle();
+    if (code === 4001) { w.pass(1000); w.last().die(); await settle(); }
+    assert.equal(w.line.pace(), pace, String(code)); const n = w.sockets.length; w.pass(SLOW_MS - 1000); assert.equal(w.sockets.length, n, 'and leaves the place to the others');
+  }
+});
+
+test('news without end does not stop the pings: by them the school sees that a TV still has power', () => {
+  const w = world(); w.line.subscribe(() => {}); w.last().open();
+  for (let i = 0; i < 12; i++) { w.pass(10_000); w.last().say({ type: 'changed', data: {} }); if (w.last().sent.length > i / 3) w.last().say('pong'); }
+  assert.ok(w.last().sent.length >= 3, `pings in two minutes: ${w.last().sent.length}`); assert.equal(w.line.isUp(), true);
+});
+
+test('the clock of the server: small differences are the network, big ones are a wrong clock; on the Pi there is no difference at all', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_800_000_000_000 }); const says = (v) => learnServerTime({ headers: new Headers(v === null ? {} : { 'x-tt-now': String(v) }) }); const at = (ms) => 1_800_000_000_000 + ms;
+  assert.equal(serverNow(), Date.now());
+  for (const junk of [null, '', '0', 'soon']) { says(junk); assert.equal(serverNow(), Date.now()); }
+  says(at(-1500)); assert.equal(serverNow(), Date.now());
+  says(at(300_000)); const ahead = serverNow() - Date.now(); assert.ok(Math.abs(ahead - 300_000) <= 1000, String(ahead));
+  says(at(301_000)); assert.equal(serverNow() - Date.now(), ahead, 'a countdown does not jump at every look');
+  says(at(0)); assert.ok(Math.abs(serverNow() - Date.now()) <= 1000, 'the clock was put right');
+});
+
+test('a TV that reports every five minutes is not called frozen for it, and a nap that forgot the last note proves nothing', () => {
+  const now = 1e12; const judge = (o) => judgeAlive({ connected: true, connectedSince: now - 864e5, aliveAt: null, frameAgeMs: null, visible: true, now, ...o }, CLOUD_LIMITS);
+  assert.equal(judge({}).status, 'unknown'); assert.equal(judge({ aliveAt: now - 6 * 60_000, frameAgeMs: 20 }).status, 'ok');
+  assert.equal(judge({ aliveAt: now - 12 * 60_000, frameAgeMs: 20 }).status, 'frozen'); assert.equal(judge({ aliveAt: now - 60_000, frameAgeMs: 50_000 }).reason, 'not-painting');
+});
+
+test('the preview walks an old slide report forward to now, with the seconds the pages themselves asked for', () => {
+  assert.deepEqual(toList([{ id: 'a', duration: 0 }, { id: 'b', duration: 20 }], { a: 41_000 }), [{ id: 'a', ms: 41_000 }, { id: 'b', ms: 20_000 }]);
   const slides = [{ id: 'a', ms: 10_000 }, { id: 'b', ms: 20_000 }]; const r = { slides, slideId: 'a', elapsedMs: 35_000 };
   assert.deepEqual([walkReport(r).slideId, walkReport(r).elapsedMs], ['a', 5000]); assert.equal(walkReport({ ...r, elapsedMs: 12_000 }).slideId, 'b');
   assert.equal(walkReport({ ...r, paused: true }).slideId, 'a'); assert.equal(walkReport({ ...r, slideId: 'gone' }).slideId, 'gone'); assert.equal(walkReport(null), null);

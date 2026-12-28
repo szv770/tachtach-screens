@@ -50,7 +50,8 @@ import { withoutShabbosSlides } from '../shared/shabbosMode.js';
 import { phaseOf, rotationTypeFor, filterShabbosRows, screenModeFor, shabbosOptions, shabbosPageState, zmanimFresh } from '../shared/shabbosPage.js';
 import { ShabbosSign } from './components/slides/ShabbosSlide.jsx';
 import FrozenScreen from './components/FrozenScreen.jsx';
-import { toList, followTarget, walkReport } from '../shared/rotationPosition.js';
+import { toList, slideMs, followTarget, walkReport } from '../shared/rotationPosition.js';
+import { serverNow, serverAhead, learnServerTime } from '../shared/serverClock.js';
 import { hasLine, SLOW_MS } from '../shared/liveLine.js';
 import { sideNotesLimits } from '../shared/railNotes.js';
 import { freezeInForce, coversScreen, isEmergencyTakeover } from '../shared/freeze.js';
@@ -68,7 +69,7 @@ function normalizeCountdown(data) {
   const mode = (data.mode || data.displayMode) === 'takeover' ? 'takeover' : 'slide';
   let targetTime = data.targetTime;
   if (!targetTime && typeof data.secondsRemaining === 'number') {
-    targetTime = new Date(Date.now() + data.secondsRemaining * 1000).toISOString();
+    targetTime = new Date(serverNow() + data.secondsRemaining * 1000).toISOString();
   }
   if (!targetTime) return null;
   return {
@@ -91,7 +92,7 @@ function reconcileCountdown(prev, serverCountdown) {
   // Server has none running. Keep a local one only while it is finishing its
   // end-of-countdown flash (target already passed); otherwise it was
   // cancelled (entry edited/deleted) and should go away.
-  if (prev && new Date(prev.targetTime).getTime() <= Date.now()) return prev;
+  if (prev && new Date(prev.targetTime).getTime() <= serverNow()) return prev;
   return null;
 }
 
@@ -157,7 +158,7 @@ function AppContent() {
   // The schedule that applies today (or on ?previewDate=): that date's own
   // schedule from schedule-dates.json, else the weekly one. `clock` ticks
   // every second, so the date string flips at midnight on its own.
-  const scheduleDateISO = _previewDate || toISODate(new Date());
+  const scheduleDateISO = _previewDate || toISODate(new Date(serverNow()));
   const effectiveSchedule = React.useMemo(
     () => getEffectiveSchedule(state?.schedule, state?.scheduleDates, scheduleDateISO),
     [state?.schedule, state?.scheduleDates, scheduleDateISO]
@@ -350,7 +351,7 @@ function AppContent() {
   slideRotationRef.current = slideRotation;
 
   // Live Preview 'Follow the TV' (default ON, remembered per browser; the admin toggles it by postMessage).
-  const reported = useRef({ key: null, at: 0 }); // cloud version: the last slide report
+  const reported = useRef({ key: null, at: 0, on: null, asked: {} }); // cloud version: the last slide report, and the seconds slides asked for themselves
   const followRef = useRef({ on: _isPreview ? readFollowSetting() : false, payload: null, at: 0, seeded: false });
   const applyFollowRef = useRef(() => {});
   applyFollowRef.current = () => {
@@ -417,6 +418,7 @@ function AppContent() {
       fetch('/api/state')
         .then(res => {
           if (!res.ok) throw new Error(`Server returned ${res.status}`);
+          learnServerTime(res);
           return res.json();
         })
         .then(data => {
@@ -605,9 +607,12 @@ function AppContent() {
   useEffect(() => {
     if (_isPreview || _isDatePreview) return;
     if (hasLine()) { // cloud: an ordinary next slide is no news (each report would wake the school); the preview walks the list itself (walkReport)
-      const key = [slideRotation.isPaused, rotationListKey, heldBy, overlay].join('~');
-      if (key === reported.current.key && Date.now() - reported.current.at < SLOW_MS) return;
-      reported.current = { key, at: Date.now() };
+      const r = reported.current; const on = slideRotation.currentSlide;
+      if (on && r.on === on.id && slideRotation.duration !== slideMs(on)) r.asked[on.id] = slideRotation.duration; // (in its first moment a slide still has the seconds of the one before)
+      r.on = on?.id ?? null;
+      const key = [slideRotation.isPaused, JSON.stringify(toList(slideRotation.enabledSlides, r.asked)), heldBy, overlay].join('~');
+      if (key === r.key && Date.now() - r.at < SLOW_MS) return;
+      Object.assign(r, { key, at: Date.now() });
     }
     fetch('/api/screen/report', {
       method: 'POST',
@@ -617,7 +622,7 @@ function AppContent() {
         slideId: slideRotation.currentSlide?.id ?? null,
         isPaused: slideRotation.isPaused,
         durationMs: slideRotation.duration,
-        slides: toList(slideRotation.enabledSlides),
+        slides: toList(slideRotation.enabledSlides, reported.current.asked),
         held: !!heldBy,
         heldBy,
         overlay,
@@ -908,7 +913,7 @@ function AppContent() {
         shiurimCtx={shiurimCtx}
         shiurTags={shiurTags}
         occasions={state?.occasions}
-        occasionOffset={occasionOffset}
+        occasionOffset={occasionOffset + serverAhead()}
         roster={state?.roster}
         chazan={state?.chazan}
         customDays={state?.customDays}

@@ -15,8 +15,9 @@ const subs = new Set();
 const emit = (patch) => { snap = { ...snap, ...patch }; subs.forEach((f) => f()); };
 const take = (data) => emit({ data, error: null, loaded: true, offset: Number.isFinite(data?.now) ? data.now - Date.now() : snap.offset });
 
+/** False when it did not work: pollEvery then asks again soon. */
 export async function refreshFreeze() {
-  try { take(await apiFetch('/api/freeze')); } catch (e) { emit({ error: e.message, loaded: true }); }
+  try { take(await apiFetch('/api/freeze')); return true; } catch (e) { emit({ error: e.message, loaded: true }); return false; }
 }
 
 function subscribe(fn) {

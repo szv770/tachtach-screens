@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { hasLine, pageLine, pollEvery } from '../../shared/liveLine.js';
+import { learnServerTime } from '../../shared/serverClock.js';
 
 const isPreviewPage = () => new URLSearchParams(window.location.search).get('preview') === 'true' || /^\/live(\/|$)/.test(window.location.pathname);
 
@@ -56,9 +57,9 @@ export function useSSE(onEvent, onFullState, { enabled = true } = {}) {
       let asked = 0; let shown = 0;
       const load = () => {
         const mine = ++asked;
-        fetch('/api/state').then((r) => (r.ok ? r.json() : null))
-          .then((data) => { if (data && mine > shown) { shown = mine; onFullStateRef.current?.(data); } }) // a slow older answer never replaces a newer one
-          .catch((err) => console.error('[line] State fetch failed:', err.message));
+        return fetch('/api/state').then((r) => { learnServerTime(r); return r.ok ? r.json() : null; })
+          .then((data) => { if (data && mine > shown) { shown = mine; onFullStateRef.current?.(data); } return !!data; }) // a slow older answer never replaces a newer one
+          .catch((err) => { console.error('[line] State fetch failed:', err.message); return false; });
       };
       markDown('connecting');
       const off = line.subscribe((m) => {
