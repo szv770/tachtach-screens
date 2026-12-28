@@ -92,11 +92,31 @@ function Connect-Stick {
     Stop-Kit 'The stick did not answer. Is it on the same Wi-Fi, and did you press Allow on the TV? A locked stick: open the staff menu > All settings > System > Developer options, switch debugging on again, leave the settings open, and start the kit again.'
 }
 
-function Test-Installed { return (Invoke-Shell "pm path $Pkg") -match '^package:' }
+# Silence is not a "no": a stick that is still starting, or whose connection broke, answers nothing.
+# Everything below that says "not installed" or "not locked" first needs a real answer.
+function Test-Ready { return (Invoke-Shell 'pm path android') -match '(?m)^package:' }
+function Wait-Ready {
+    for ($i = 0; $i -lt 30; $i++) {
+        if (Test-Ready) { return }
+        if ($i -eq 0) { Say 'The stick is not ready yet (still starting?). Waiting up to 2 minutes...' 'Yellow' }
+        Start-Sleep -Seconds 4
+    }
+    Stop-Kit 'The stick does not answer, so nothing is known about it now. Wait until the TV shows a picture, then close this window and start the kit again.'
+}
+function Test-Installed {
+    if ((Invoke-Shell "pm path $Pkg") -match '(?m)^package:') { return $true }
+    Wait-Ready
+    return (Invoke-Shell "pm path $Pkg") -match '(?m)^package:'
+}
 # Android 12 and newer answer the first question, older ones the second.
 function Test-Owner {
     if ((Invoke-Shell 'dpm list-owners') -match [regex]::Escape($Pkg)) { return $true }
-    return (Invoke-Shell 'dumpsys device_policy') -match ('Device Owner:[\s\S]{0,200}' + [regex]::Escape($Pkg))
+    for ($i = 0; $i -lt 3; $i++) {
+        $out = Invoke-Shell 'dumpsys device_policy'
+        if ($out -match 'Device Policy Manager') { return $out -match ('Device Owner:[\s\S]{0,200}' + [regex]::Escape($Pkg)) }
+        Wait-Ready
+    }
+    Stop-Kit 'The stick does not say if it is locked. Close this window and start the kit again.'
 }
 # Home apps that Android has but does not list any more = still hidden.
 function Get-StillHidden([string[]]$Names) {
@@ -171,8 +191,14 @@ function Show-Status {
 
 function Unlock-Stick {
     if (-not (Test-Owner)) { Say 'This stick is not locked.' 'Green'; return }
-    $hidden = @()
-    if ((Send-Order '--es order status') -match 'hidden=(\S*)') { $hidden = @($Matches[1] -split ',') }
+    # Which home screens have to come back? Not known = do not start.
+    $s = Send-Order '--es order status'
+    if ($s -notmatch 'hidden=') {
+        [void](Invoke-Adb @('install', '-r', '-t', $Apk))
+        $s = Send-Order '--es order status'
+    }
+    if ($s -notmatch 'hidden=(\S*)') { Stop-Kit 'The app does not answer, so the lock was left on. Try again in a minute, or use the staff menu on the TV (Take the lock off this stick).' }
+    $hidden = @($Matches[1] -split ',')
     [void](Send-Order '--es order release')
     if (Test-Owner) {
         Say 'The app did not let go. Putting it on the stick again and asking once more...' 'Yellow'
@@ -201,7 +227,9 @@ function Start-Kit {
     Connect-Stick
     $sdk = 0; [void][int]::TryParse((Invoke-Shell 'getprop ro.build.version.sdk'), [ref]$sdk)
     Say ("Connected: {0} {1}, Android {2}" -f (Invoke-Shell 'getprop ro.product.manufacturer'), (Invoke-Shell 'getprop ro.product.model'), (Invoke-Shell 'getprop ro.build.version.release')) 'Green'
+    if ($sdk -lt 1) { Stop-Kit 'The stick does not answer. Start the kit again.' }
     if ($sdk -lt 28) { Stop-Kit 'This stick is too old (Android 9 or newer is needed).' }
+    Wait-Ready
 }
 
 function Invoke-Step([scriptblock]$Step) {
