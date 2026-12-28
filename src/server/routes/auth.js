@@ -6,6 +6,7 @@ import { loginPage, invitePage, signinPage, noticePage } from '../authPages.js';
 import { withNonce } from '../csp.js';
 import { sendPush } from '../push.js';
 import { ipKey, userKey } from '../clientIp.js';
+import { checkPassword, BUSY_TEXT } from '../passwordCheck.js';
 
 const router = Router();
 
@@ -24,22 +25,6 @@ const USER_LIMIT = { max: 8, lockMs: 15 * 60 * 1000 };
 // already proved 2-step never needs a code; without it, changing addresses gave endless guesses (break-in test 2026-12-28).
 const CODE_LIMIT = { max: 10, lockMs: 60 * 60 * 1000 };
 const codeKey = (userId) => `code:${userId}`;
-
-/**
- * Checking a password is slow on purpose (about 0.4 s of work). A few at a time, the rest waits a moment, more than that is refused:
- * otherwise a flood of wrong passwords stops the screen and everybody who is signed in.
- */
-const CHECKS = { atOnce: process.env.TACHTACH_CLOUD_NATIVE === '1' ? 1 : 2, waiting: 8 };
-let checking = 0;
-const queue = [];
-const BUSY = Symbol('busy');
-async function inTurn(check) {
-  if (checking >= CHECKS.atOnce) {
-    if (queue.length >= CHECKS.waiting) return BUSY;
-    await new Promise((go) => queue.push(go)); // the one that ends hands over its place
-  } else checking += 1;
-  try { return await check(); } finally { const next = queue.shift(); if (next) next(); else checking -= 1; }
-}
 
 /**
  * Cookies are `secure` whenever the request really arrived over HTTPS
@@ -135,10 +120,10 @@ router.post('/login', async (req, res) => {
       return res.status(429).json({ error: 'Too many failed attempts. Please try again in a few minutes.' });
     }
 
-    const user = await inTurn(async () => ((await users.takeTry(key, USER_LIMIT)) ? users.verifyLogin(name, body.password) : 'locked'));
-    if (user === BUSY) return res.status(429).json({ error: 'Many people are signing in right now. Please try again in a moment.' });
-    if (user === 'locked') return res.status(429).json({ error: 'Too many failed attempts. Please try again in a few minutes.' });
-    if (!user) {
+    const { status, user } = await checkPassword({ key, limit: USER_LIMIT, username: name, password: body.password });
+    if (status === 'busy') return res.status(429).json({ error: BUSY_TEXT });
+    if (status === 'locked') return res.status(429).json({ error: 'Too many failed attempts. Please try again in a few minutes.' });
+    if (status !== 'ok') {
       await users.recordFailure(ipKey(req), IP_LIMIT);
       return res.status(401).json({ error: 'Invalid credentials' });
     }

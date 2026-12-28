@@ -38,9 +38,8 @@ function fail(res, err, where) {
 async function freshCodeProblem(req) {
   const me = await users.getUser(req.user.id);
   if (!me?.totpEnabled) return null;
-  if (await users.isLocked(GUESS_KEY(req))) return { status: 429, error: 'Too many wrong tries. Please wait a few minutes.' };
+  if (!(await users.takeTry(GUESS_KEY(req), GUESS_LIMIT))) return { status: 429, error: 'Too many wrong tries. Please wait a few minutes.' };
   if (!(await users.verifyTotp(req.user.id, String((req.body || {}).code ?? '')))) {
-    await users.recordFailure(GUESS_KEY(req), GUESS_LIMIT);
     return { status: 400, error: 'Enter a current code from your authenticator app to make an AI connection.' };
   }
   await users.clearFailures(GUESS_KEY(req));

@@ -344,7 +344,9 @@ export function createApp() {
   const loginLimiter = rateLimit({
     keyGenerator: limiterKey,
     windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 40,                   // per IP: a whole school can share one address; real brute-force limits are in routes/auth.js
+    // Refused tries per address. A whole school can share one, so it stays above IP_LIMIT in routes/auth.js, which has the exception for known devices.
+    max: 200,
+    skipSuccessfulRequests: true,
     standardHeaders: true,
     legacyHeaders: false,
     message: { error: 'Too many login attempts. Try again in 15 minutes.' },

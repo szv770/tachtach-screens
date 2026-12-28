@@ -13,6 +13,7 @@ import realActivity from '../activity.js';
 import * as realSvc from '../systemUpdate.js';
 import { UPDATE_ACTIONS } from '../../shared/systemUpdate.js';
 import { updateNotInstalledMessage } from '../platform.js';
+import { checkPassword, BUSY_TEXT } from '../passwordCheck.js';
 
 const GUESS_LIMIT = { max: 6, lockMs: 15 * 60 * 1000 };
 // Same counters as "change my password" / "turn off 2-step", so the guesses add up across both.
@@ -59,16 +60,16 @@ router.post('/system/update', async (req, res) => {
 
     // Fresh password.
     if (!me.passwordHash) return res.status(400).json({ error: 'Set a password under My account first.' });
-    if (await users.isLocked(guessKey(req, 'password'))) return res.status(429).json(TOO_MANY);
-    if (typeof password !== 'string' || !password || !(await users.verifyLogin(me.username, password))) {
-      await users.recordFailure(guessKey(req, 'password'), GUESS_LIMIT);
+    const { status } = await checkPassword({ key: guessKey(req, 'password'), limit: GUESS_LIMIT, username: me.username, password: typeof password === 'string' ? password : '', store: users });
+    if (status === 'locked') return res.status(429).json(TOO_MANY);
+    if (status === 'busy') return res.status(429).json({ error: BUSY_TEXT });
+    if (status !== 'ok') {
       return res.status(400).json({ error: 'That password isn’t right.', code: 'bad_password' });
     }
     // Fresh 2-step code when this admin has 2-step.
     if (me.totpEnabled) {
-      if (await users.isLocked(guessKey(req, '2fa'))) return res.status(429).json(TOO_MANY);
+      if (!(await users.takeTry(guessKey(req, '2fa'), GUESS_LIMIT))) return res.status(429).json(TOO_MANY);
       if (typeof code !== 'string' || !(await users.verifyTotp(me.id, code))) {
-        await users.recordFailure(guessKey(req, '2fa'), GUESS_LIMIT);
         return res.status(400).json({ error: 'That 6-digit code isn’t right. Use a fresh one from your authenticator app.', code: 'bad_code' });
       }
     }

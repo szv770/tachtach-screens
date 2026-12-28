@@ -8,6 +8,7 @@ import { cleanHeaders } from './headers.mjs';
 
 const files = new Set(FILES);
 const notFound = () => new Response('Not found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
+const WAIT_PAGE = '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>One moment</title><body style="font:20px sans-serif;text-align:center;padding:20vh 24px"><h1>One moment, please</h1><p>Many people opened this at the same time. Try again in a minute.</p></body></html>';
 const SAFE = ['GET', 'HEAD', 'OPTIONS'];
 /** Called by programs, not by our pages, so they bring no Origin. Each checks a key or a one-time code instead of a cookie. */
 const NO_ORIGIN = /^\/(mcp|oauth\/(register|token|revoke))\/?$/i;
@@ -46,10 +47,13 @@ async function tooMany(request, url, id, env, isLine) {
   // A made-up cookie gets into the others: this makes it harder, not impossible.
   const kind = /(?:^|;\s*)__Host-tachtach_session=[^;]/.test(cookie) ? 'staff' : /(?:^|;\s*)__Host-tt_live=[^;]/.test(cookie) ? 'viewer' : 'stranger';
   const checks = [[env.LIMIT_ALL, who], [env.LIMIT_SCHOOL, `${id}|${kind}`]];
-  // Each of these can cost the school almost half a second of work, so also one counter for the whole school, whatever the address.
-  if (request.method === 'POST' && PASSWORD.test(url.pathname)) checks.push([env.LIMIT_PASSWORD, `${id}|${/(?:^|;\s*)__Host-tachtach_trusted_device=[^;]/.test(cookie) ? 'known' : 'new'}`]);
   if (isLine) checks.push([env.LIMIT_LINE, who]);
-  if (GET_IN.test(url.pathname) && (request.method === 'POST' || /^\/live\/./i.test(url.pathname))) checks.push([env.LIMIT_GET_IN, who]);
+  // A whole room opens the live link at once; wrong words are counted by the app itself.
+  if (/^\/live\/./i.test(url.pathname)) checks.push([env.LIMIT_LIVE, who]);
+  else if (request.method === 'POST' && GET_IN.test(url.pathname)) checks.push([env.LIMIT_GET_IN, who]);
+  // Each password can cost the school almost half a second of work: few per address, and one counter for the whole school. The school's
+  // counter comes last, so what an address is refused does not use it up.
+  if (request.method === 'POST' && PASSWORD.test(url.pathname)) checks.push([env.LIMIT_PASSWORD_ONE, who], [env.LIMIT_PASSWORD, `${id}|${/(?:^|;\s*)__Host-tachtach_trusted_device=[^;]/.test(cookie) ? 'known' : 'new'}`]);
   for (const [limiter, key] of checks) {
     if (typeof limiter?.limit !== 'function') throw new Error('A front door limiter is missing');
     try { if (!(await limiter.limit({ key })).success) return true; } catch { /* let through */ }
@@ -95,7 +99,9 @@ export async function handle(request, env) {
   }
   if ((isLine || url.pathname === LINE) && !(isLine && url.pathname === LINE && request.method === 'GET' && MAY_ASK.test(request.headers.get('cookie') ?? ''))) return notFound();
   if (await tooMany(request, url, id, env, isLine)) {
-    return Response.json({ error: 'Too many requests. Please wait a minute.' }, { status: 429, headers: { 'cache-control': 'no-store', 'retry-after': '60' } });
+    const headers = { 'cache-control': 'no-store', 'retry-after': '60' };
+    if (request.method === 'GET' && (request.headers.get('accept') ?? '').includes('text/html')) return new Response(WAIT_PAGE, { status: 429, headers: { ...headers, 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff' } });
+    return Response.json({ error: 'Too many requests. Please wait a minute.' }, { status: 429, headers });
   }
   return env.SCHOOL.getByName(id).fetch(new Request(request, { headers: cleanHeaders(request, url), redirect: 'manual' }));
 }

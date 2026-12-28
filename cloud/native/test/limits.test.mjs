@@ -6,7 +6,7 @@ import { addressGroup } from '../src/front.mjs';
 
 let cloud; let one; let two;
 before(async () => {
-  cloud = await startCloud({ limits: { LIMIT_ALL: 30, LIMIT_GET_IN: 5, LIMIT_LINE: 4, LIMIT_PASSWORD: 12 } });
+  cloud = await startCloud({ limits: { LIMIT_ALL: 30, LIMIT_GET_IN: 5, LIMIT_LINE: 4, LIMIT_PASSWORD: 12, LIMIT_LIVE: 6 } });
   one = await cloud.addSchool({ host: 'one.test' }); two = await cloud.addSchool({ host: 'two.test' });
 });
 after(async () => { await cloud.stop(); cloud.remove(); });
@@ -44,7 +44,7 @@ test('a flood does not wake the school', async () => {
   assert.equal((await two.probe('born')).awake, false, 'still asleep');
 });
 
-test('wrong passwords from many addresses at once: the school stays quick for people who are signed in', async () => {
+test('wrong passwords from many addresses at once: the school stays quick for people who are signed in', async (t) => {
   const s = await cloud.addSchool({ host: 'busy.test' });
   const staff = s.browser({ ip: '198.51.100.60' }); await staff.login(); // one of the 12
   const flood = Promise.all(Array.from({ length: 60 }, (_, i) => s.browser({ ip: `203.0.114.${i}` }).post('/login', { username: `kid${i}`, password: 'wrong' })));
@@ -52,6 +52,7 @@ test('wrong passwords from many addresses at once: the school stays quick for pe
   for (let i = 0; i < 8; i++) { const t = Date.now(); assert.equal((await staff.get('/api/state')).status, 200); slow.push(Date.now() - t); }
   const got = (await flood).map((r) => r.status);
   assert.ok(got.filter((x) => x === 429).length >= 48, String(got));
+  t.diagnostic(`answers: ${slow} ms`);
   assert.ok(Math.max(...slow) < 2500, `slowest answer ${Math.max(...slow)} ms`);
 });
 
@@ -64,4 +65,17 @@ test('a flood of strangers does not use up the counter of the staff', async () =
     assert.equal(got.at(-1), 429);
     assert.equal((await staff.get('/api/state')).status, 200);
   } finally { await small.stop(); small.remove(); }
+});
+
+test('one address can not use up the sign-ins of the whole school, and a page gets a readable answer', async () => {
+  const c = await startCloud({ limits: { LIMIT_PASSWORD_ONE: 5, LIMIT_PASSWORD: 12 } });
+  try {
+    const s = await c.addSchool({ host: 'fair.test' });
+    const bad = s.browser({ ip: '198.51.100.70' });
+    await many(30, (i) => bad.post('/login', { username: `kid${i}`, password: 'x' }));
+    assert.equal((await s.browser({ ip: '198.51.100.71' }).login()).status, 200);
+  } finally { await c.stop(); c.remove(); }
+  const b = two.browser({ ip: '198.51.100.72' });
+  let r; for (let i = 0; i < 9; i++) r = await b.get('/live/some-word', { headers: { accept: 'text/html' } });
+  assert.equal(r.status, 429); assert.match(r.text, /One moment/);
 });

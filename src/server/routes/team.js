@@ -8,6 +8,7 @@ import users, { StoreError, validatePassword } from '../users.js';
 import activity from '../activity.js';
 import { isViewMode } from '../../shared/simpleMode.js';
 import { ROLES, isAssignablePreset, accessLabel } from '../../shared/permissions.js';
+import { checkPassword, BUSY_TEXT } from '../passwordCheck.js';
 
 const router = Router();
 const TRUSTED_DEVICE_COOKIE = 'tachtach_trusted_device';
@@ -157,9 +158,9 @@ router.patch('/account', async (req, res) => {
     if (b.email !== undefined) {
       const me = await users.getUser(req.user.id);
       if (me.passwordHash) {
-        if (await users.isLocked(guessKey(req, 'password'))) return res.status(429).json({ error: 'Too many wrong tries. Please wait a few minutes.' });
-        if (!(await users.verifyLogin(me.username, String(b.current ?? '')))) {
-          await users.recordFailure(guessKey(req, 'password'), GUESS_LIMIT);
+        const { status } = await checkPassword({ key: guessKey(req, 'password'), limit: GUESS_LIMIT, username: me.username, password: String(b.current ?? '') });
+        if (status === 'busy' || status === 'locked') return res.status(429).json({ error: status === 'busy' ? BUSY_TEXT : 'Too many wrong tries. Please wait a few minutes.' });
+        if (status !== 'ok') {
           return res.status(400).json({ error: 'Type your current password to change your email.' });
         }
         await users.clearFailures(guessKey(req, 'password'));
@@ -176,9 +177,9 @@ router.post('/account/password', async (req, res) => {
     const { current, next } = req.body || {};
     const me = await users.getUser(req.user.id);
     if (me.passwordHash) {
-      if (await users.isLocked(guessKey(req, 'password'))) return res.status(429).json({ error: 'Too many wrong tries. Please wait a few minutes.' });
-      if (!(await users.verifyLogin(me.username, String(current ?? '')))) {
-        await users.recordFailure(guessKey(req, 'password'), GUESS_LIMIT);
+      const { status } = await checkPassword({ key: guessKey(req, 'password'), limit: GUESS_LIMIT, username: me.username, password: String(current ?? '') });
+      if (status === 'busy' || status === 'locked') return res.status(429).json({ error: status === 'busy' ? BUSY_TEXT : 'Too many wrong tries. Please wait a few minutes.' });
+      if (status !== 'ok') {
         return res.status(400).json({ error: 'Your current password isn’t right.' });
       }
       await users.clearFailures(guessKey(req, 'password'));
@@ -216,9 +217,8 @@ router.post('/account/2fa/confirm', async (req, res) => {
 router.post('/account/2fa/disable', async (req, res) => {
   try {
     if (req.user.role === 'admin') return res.status(400).json({ error: 'Admins always use 2-step.' });
-    if (await users.isLocked(guessKey(req, '2fa'))) return res.status(429).json({ error: 'Too many wrong tries. Please wait a few minutes.' });
+    if (!(await users.takeTry(guessKey(req, '2fa'), GUESS_LIMIT))) return res.status(429).json({ error: 'Too many wrong tries. Please wait a few minutes.' });
     if (!(await users.verifyTotp(req.user.id, String((req.body || {}).code ?? '')))) {
-      await users.recordFailure(guessKey(req, '2fa'), GUESS_LIMIT);
       return res.status(400).json({ error: 'Enter a current code from your authenticator app to turn it off.' });
     }
     await users.clearFailures(guessKey(req, '2fa'));
