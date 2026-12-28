@@ -79,6 +79,8 @@ the headless browser for PDF slides / Chabad.org pages behind a challenge / long
 **C10: whenever a TV device powers on, it shows ONLY the TachTach screen, never the Google TV / Fire TV home
 screen, and Home / Back on a remote never leave it for good.** This is the first thing every player must pass.
 
+**Corrected 2026-12-28, see `TV-STICK.md`:** layer 3 (Device Owner) is the main method and layer 2 the last resort; that system updates "cannot" bring the old home back is still to be tested on an Onn; "Basic TV" may not be offered on sticks.
+
 What it takes on the Onn (Google TV), in three layers:
 
 | Layer | What | Who / when |

@@ -1,9 +1,11 @@
 # Our own TV box instead of a Google TV stick (research 2026-12-28)
 
+**Dropped by the owner 2026-12-28 (no Pi, a cheap stick is the point): see `TV-STICK.md`. Kept for the prices and the Wi-Fi setup notes.**
+
 Owner's idea: a cheap computer that only ever shows TachTach. Plug in, scan a QR code, choose the Wi-Fi, done.
 **Nothing here was run on a real board.** Prices are US, before tax, seen 2026-12-28.
 
-## Decision proposed
+## What was proposed
 **Raspberry Pi 5 with 2 GB, TV output at 1080p.** Not a Pi Zero. The Onn stick stays the budget fallback. Order in quantity only after the tests below.
 
 | Device | Complete | Verdict |
