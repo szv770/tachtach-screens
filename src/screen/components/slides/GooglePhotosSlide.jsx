@@ -125,18 +125,19 @@ export default function GooglePhotosSlide({ slide, tokens }) {
     return () => { dead = true; };
   }, [googleAlbumId, photoOrder]);
 
-  // Auto-advance through photos
+  // Auto-advance. The clock of a photo starts when it is really on screen (`view`), not when it was asked for: over a
+  // slow line the next turn used to come before the photo did, threw the wait away, and nothing ever showed (2026-12-28).
   useEffect(() => {
-    if (photos.length <= photosPerView) return undefined;
-    const t = setInterval(() => {
-      setPhotoIndex(prev => nextIndex(prev, photosPerView, photos.length));
+    if (!view || view.list !== photos || photos.length <= photosPerView) return undefined;
+    const t = setTimeout(() => {
+      setPhotoIndex(nextIndex(view.index, photosPerView, photos.length));
     }, (photoInterval || 8) * 1000);
-    return () => clearInterval(t);
-  }, [photos.length, photoInterval, photosPerView]);
+    return () => clearTimeout(t);
+  }, [view, photos, photoInterval, photosPerView]);
 
   // Show a photo only when it is ready: wait for the files to download and decode, then swap. The first photo
   // waits at most 6 s (a dead link must not leave the panel empty for ever); later ones keep the previous photo
-  // on screen for as long as it takes.
+  // on screen, for at most 30 s.
   useEffect(() => {
     if (!photos.length) return undefined;
     let dead = false;
@@ -145,8 +146,8 @@ export default function GooglePhotosSlide({ slide, tokens }) {
     if (imageDisplayMode === 'fit' && displayMode !== 'fullscreen') group.forEach(p => p.blurUrl && urls.push(p.blurUrl));
     const show = () => { if (!dead) setView({ list: photos, index: photoIndex }); };
     const ready = Promise.all(urls.map(loadDecoded));
-    if (viewRef.current) ready.then(show);
-    else Promise.race([ready, new Promise(r => setTimeout(r, 6000))]).then(show);
+    // a file that never arrives must not hold the slideshow for ever
+    Promise.race([ready, new Promise(r => setTimeout(r, viewRef.current ? 30000 : 6000))]).then(show);
     return () => { dead = true; };
   }, [photos, photoIndex, photosPerView, imageDisplayMode, displayMode]);
 
