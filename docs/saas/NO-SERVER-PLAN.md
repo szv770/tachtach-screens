@@ -18,7 +18,7 @@ Owner's rules for this: no $8 a month, no real extra cost per school, no lag, th
       sleeps when nobody needs it · wakes in a fraction of a second · one alarm clock · live line to every TV
 ```
 
-- **One Worker per school**, same code. Own database, own keys, own memory, and an update can go to our school first. One $5 account allows 500.
+- **One Worker, and inside it one Durable Object per school** with its own database, key and web address (changed 2026-12-28, see `OWNER-DASHBOARD.md` 6: a new school is then one tap, and the dashboard needs no Cloudflare key). Schools may share memory and time on a machine, so nothing about a school may live in shared code memory.
 - **One codebase.** The Pi and Windows keep running exactly today's code; the cloud build swaps a few files (section 3). The same tests run for both.
 
 ## 2. Proof so far
@@ -109,10 +109,10 @@ Proof: **T** tested locally · **D** from Cloudflare's documentation · **O** op
 
 1. **The big one:** today "the request comes from this machine" means "this is the TV". On Cloudflare *every* request looks like that. The cloud build must switch that rule **off completely** and a test must prove it: no local trust, whatever the headers say.
 2. **TVs get a pass, never a login.** New TV shows a code, an admin types it in, that TV gets its own random pass (stored hashed, can be cancelled from the phone, sees only what the screen needs). Codes: short life, few tries.
-3. Names (roster, birthdays, chazan), the login file, the JEM link and all keys are encrypted with that school's own key before they are saved. The key is a Cloudflare secret **and in the owner's password manager**: lose both and the data is unreadable.
+3. Names (roster, birthdays, chazan), the login file, the JEM link and all keys are encrypted with that school's own random key before they are saved. Those keys are wrapped by one master key, kept in a tiny separate Worker the app code cannot reach, **and in the owner's password manager**: lose both and the data is unreadable. The app gets a short allow-list of settings, never all of them.
 4. The JEM link goes only to a paired TV; never to the live view, the AI, History or logs.
 5. Front door: hides that private addresses exist (404), limits logins and uploads before the school wakes (also protects the bill), sets the visitor address itself and ignores what visitors claim.
-6. Schools are separate Workers with separate databases; plus an automatic test that school A's login, TV pass and file addresses fail at school B.
+6. Every school has its own database and key, the school comes from the web address only, and an automatic test proves that school A's login, TV pass and file addresses fail at school B, also with both awake. Cookies are locked to one address (`__Host-`) and requests from another address are refused.
 7. No school data, names or keys in Cloudflare logs.
 
 ## 5. TVs: no lag, no black screen
@@ -135,6 +135,7 @@ Proof: **T** tested locally · **D** from Cloudflare's documentation · **O** op
 | Files | After 10 GB: under 2 cents per GB a month |
 
 This replaces the earlier "30 schools, then 20 cents each" estimate: with sleeping proven locally, requests run out first, not hours. **Real numbers only after a week on real Cloudflare.**
+- **Biggest surprise possible:** running time is billed in whole steps. A school that never sleeps uses about 80% of the monthly allowance alone; two of them cost $12.50 extra.
 - Guards: warning emails at $6 and $10, **not** a hard stop (a hard stop would switch the TVs' updates off). A test fails if the app starts any timer in the cloud build. The Health page shows "awake today: x minutes".
 - Free plan: not possible, a password check alone is 40 times over its limit.
 
@@ -151,7 +152,7 @@ This replaces the earlier "30 schools, then 20 cents each" estimate: with sleepi
 | 7 | TV's own copy | Internet pulled for a day; power cut with no internet; update while offline |
 | 8 | Backup, restore practice, warnings, move tool | A school restored from yesterday, for real |
 | 9 | **Our school's move** (separate OK for names) | See below |
-| 10 | Onn stick, then a second school | Later |
+| 10 | Onn stick, then a second school (developer dashboard V2) | Later |
 
 **The move:** copy the data up, compare both sides item by item. One spare screen shows the cloud for a week while the hallway TV stays on the Pi. Then point the TV at the cloud on a quiet day (not Friday, not before Yom Tov). The Pi's own app stays installed and untouched for two weeks; going back = one setting on the Pi. During the week with two copies only **one** may be edited, the other says "read only", so nothing gets lost. When our web address moves to the cloud, logins, live links, notifications and AI connections keep the same address.
 
