@@ -80,7 +80,10 @@ public final class Owner extends DeviceAdminReceiver {
         if (!is(c)) return "";
         StringBuilder ignored = new StringBuilder();
         Set<String> hidden = showHomes(c, ignored);
+        if (!hidden.isEmpty()) return String.join(", ", hidden);
         step(ignored, "home", () -> dpm(c).clearPackagePersistentPreferredActivities(me(c), c.getPackageName()));
+        // Nobody may lock any more: Android then ends the lock of every window of ours, also of a second one. lock() allows it again.
+        step(ignored, "allowed apps", () -> dpm(c).setLockTaskPackages(me(c), new String[0]));
         return String.join(", ", hidden);
     }
 

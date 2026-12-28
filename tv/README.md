@@ -32,5 +32,8 @@ Android 14, through the real kit script (PowerShell 7 on Linux; **not** run in W
 - One account, but **two Android users**: Google TV 14 makes a user for each extra profile, and Android refuses a device owner then. The kit shows the kind and removes it only after `REMOVE` is typed.
 - Google's **setup app** (`com.google.android.tungsten.setupwraith`) is a home app on Onn sticks, so the lock hides it, and Android then forgets a Wi-Fi that was joined during the first setup (reported by others for Onn boxes, not tried by us). The kit refuses the lock until the Wi-Fi was forgotten and joined again in the settings.
 
+## One window only
+Android can hold two of our screens at once: one as "home" (type home) and one that was opened by name. Found 2026-12-28 in the simulator: two web pages ran together, and the second one put the lock back after it was left. So the newest one takes over and the older one is put to rest without a page (Android may keep its empty window while the lock is on), and on a locked stick we open ourselves through "home".
+
 ## Not in it
 Pairing and a screen token (NO-SERVER-PLAN step 5), offline copy (7), self-update, video sign-in, night and Shabbos rules. It shows the public live view, so what the live view hides is missing here too.

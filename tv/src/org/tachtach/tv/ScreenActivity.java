@@ -57,7 +57,9 @@ public final class ScreenActivity extends Activity {
     private static final String TAG = "TachTachTV";
     private static final long PING_EVERY = 20_000, NO_ANSWER = 120_000, STILL_LOADING = 360_000, HOUR = 3_600_000, AWAY = 10 * 60_000, PANEL_IDLE = 90_000, TYPING_IDLE = 5 * 60_000;
     static String pageState = "off";
-    private static ScreenActivity now; // at most one exists (singleTask)
+    /** The one that works. Android can make two: one as "home" and one that was opened by name (seen in the simulator: two pages at once). The older one is put to rest. */
+    private static ScreenActivity now;
+    private static long leftAt = -60_000;
 
     private final Handler clock = new Handler(Looper.getMainLooper());
     private final Rules.Knock knock = new Rules.Knock();
@@ -71,7 +73,11 @@ public final class ScreenActivity extends Activity {
     private long loadedAt, answeredAt, emptySince, tickedAt;
 
     // ── ways in from the other files ────────────────────────────────────────
-    static void open(Context c) { c.startActivity(new Intent(c, ScreenActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
+    /** On a locked stick we are the home, so ask for "home": opening us by name would make a second one. */
+    static void open(Context c) {
+        Intent i = Owner.is(c) && !new Store(c).hidden().isEmpty() ? new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME) : new Intent(c, ScreenActivity.class);
+        c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+    }
     static void reload() { if (now != null) { now.closePanel(); now.failures = 0; now.show(); } }
     static boolean locked(Context c) { return c.getSystemService(ActivityManager.class).getLockTaskModeState() == ActivityManager.LOCK_TASK_MODE_LOCKED; }
     static void unlockNow() { if (now != null && locked(now)) now.stopLockTask(); }
@@ -80,7 +86,6 @@ public final class ScreenActivity extends Activity {
     // ── life ────────────────────────────────────────────────────────────────
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
-        now = this;
         store = new Store(this);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         setShowWhenLocked(true);
@@ -94,12 +99,27 @@ public final class ScreenActivity extends Activity {
         root.addView(message, fill());
         setContentView(root);
         getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(network, clock);
+        takeOver();
+    }
+
+    private void takeOver() {
+        if (now == this) return;
+        if (now != null) now.rest();
+        now = this;
         show();
         clock.postDelayed(this::tick, PING_EVERY);
+    }
+    private void rest() {
+        clock.removeCallbacksAndMessages(null);
+        closePanel();
+        dropWeb();
+        finishAndRemoveTask(); // Android may refuse this while the lock is on; then it stays, empty, and works again if it ever comes to the front
     }
 
     @Override protected void onResume() {
         super.onResume();
+        if (SystemClock.elapsedRealtime() - leftAt < 5000) { finishAndRemoveTask(); return; } // "Leave the kiosk" was chosen a moment ago
+        takeOver();
         onScreen = true;
         answeredAt = tickedAt = SystemClock.elapsedRealtime(); // whatever was before does not count against the page
         emptySince = 0;
@@ -277,7 +297,7 @@ public final class ScreenActivity extends Activity {
     }
 
     private final ConnectivityManager.NetworkCallback network = new ConnectivityManager.NetworkCallback() {
-        @Override public void onAvailable(Network n) { if (failed && !refused) { clock.removeCallbacks(showAgain); clock.postDelayed(showAgain, 1500); } }
+        @Override public void onAvailable(Network n) { if (now == ScreenActivity.this && failed && !refused) { clock.removeCallbacks(showAgain); clock.postDelayed(showAgain, 1500); } }
     };
 
     private void state(String s) { if (!s.equals(pageState)) Log.i(TAG, "page: " + s); pageState = s; }
@@ -416,21 +436,23 @@ public final class ScreenActivity extends Activity {
     }
 
     private void askPause() {
-        if (!Owner.is(this)) { goHome(); return; }
+        if (!Owner.is(this)) { closePanel(); goHome(this); return; }
         Button no = button("No, go back", v -> menu());
         openPanel(column(text("Leave the kiosk for now?", 26), text("The stick then works like a normal one, for everyone with the remote. It locks itself again when it restarts, or when somebody opens TachTach.", 20), no,
             button("Yes, leave", v -> {
                 closePanel();
-                unlockNow();
+                leftAt = SystemClock.elapsedRealtime();
                 String left = Owner.pause(this);
-                if (left.isEmpty()) clock.postDelayed(this::goHome, 1500); // the home app needs a moment to be back
-                else { lockNow(); openPanel(column(text("The stick's own home did not come back: " + left, 20))); }
+                if (left.isEmpty()) {
+                    final Context c = getApplicationContext();
+                    new Handler(Looper.getMainLooper()).postDelayed(() -> { if (now != null) now.finishAndRemoveTask(); goHome(c); }, 1500); // the home app needs a moment to be back
+                } else {
+                    leftAt = -60_000; lockNow(); openPanel(column(text("The stick's own home did not come back: " + left, 20))); }
             })));
         no.requestFocus();
     }
-    private void goHome() {
-        closePanel();
-        try { startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (RuntimeException e) { store.note("the stick's home did not open"); lockNow(); }
+    private static void goHome(Context c) {
+        try { c.startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (RuntimeException e) { new Store(c).note("the stick's home did not open"); }
     }
 
     private void askRelease() {
