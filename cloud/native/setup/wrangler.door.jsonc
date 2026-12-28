@@ -1,0 +1,9 @@
+// Only online while a new school is made (see door.mjs), then deleted: `wrangler delete`.
+{
+  "name": "tachtach-setup",
+  "main": "door.mjs",
+  "workers_dev": true,
+  "preview_urls": false,
+  "compatibility_date": "2026-06-01",
+  "durable_objects": { "bindings": [{ "name": "SCHOOL", "class_name": "School", "script_name": "tachtach" }] }
+}
