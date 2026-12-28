@@ -17,11 +17,11 @@ const HASH = bcrypt.hashSync(PASSWORD, 4);
 export const tick = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** `outside(request)` answers every fetch a school makes to the internet; without it such a fetch fails and is counted. `alarms`: let the schools' alarms really ring. */
-export async function startCloud({ dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tt-native-')), masterKey = randomBytes(32).toString('base64'), extraEnv = {}, outside, inspectorPort, https = false, alarms = false } = {}) {
+export async function startCloud({ dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tt-native-')), masterKey = randomBytes(32).toString('base64'), extraEnv = {}, outside, inspectorPort, port, https = false, alarms = false } = {}) {
   const school = config('wrangler.jsonc'); const vault = config('wrangler.vault.jsonc');
   const outsideCalls = [];
   const mf = new Miniflare(convertV4MiniflareOptions({
-    resourcePersistencePath: dir, telemetry: { enabled: false }, cf: false, https, ...(inspectorPort ? { inspectorPort } : {}),
+    resourcePersistencePath: dir, telemetry: { enabled: false }, cf: false, https, ...(port ? { port } : {}), ...(inspectorPort ? { inspectorPort } : {}),
     workers: [
       {
         name: school.name, modules: [{ type: 'ESModule', path: path.join(OUT, 'test/harness.js') }], modulesRoot: OUT,
