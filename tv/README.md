@@ -27,5 +27,10 @@ Build: `ANDROID_HOME=… TT_TV_KEYSTORE=… TT_TV_KEYPASS=… tv/build.sh` (also
 Android 14, through the real kit script (PowerShell 7 on Linux; **not** run in Windows PowerShell 5.1): lock, refused Home / Settings / other apps, back after a crash, a force-stop, an update and a power cut, staff code and menu with the remote's keys, Wi-Fi settings and back to the lock, 404 message, unlock by computer and by remote with Google's home back, remove. Android 16: put on and lock only.
 **Not shown there: the page itself.** The web engine (113 and 143) crashes in this software-only simulator, on 143 also for a bare test app with one word. So these wait for a real stick: the page, leaving the site, the watchdog, the nightly restart, speed, and the real remote (microphone, Netflix button, Back + Down). A warm restart also looped in that simulator, after our app had been removed too; a cold start worked.
 
+## Seen on the first real stick (owner's Onn, 2026-12-28)
+- **The page shows inside the app** (`page=shown`). The page watchdog restarted it once for nothing: Android froze the app behind the Settings (fixed: `Rules.stuck`).
+- One account, but **two Android users**: Google TV 14 makes a user for each extra profile, and Android refuses a device owner then. The kit shows the kind and removes it only after `REMOVE` is typed.
+- Google's **setup app** (`com.google.android.tungsten.setupwraith`) is a home app on Onn sticks, so the lock hides it, and Android then forgets a Wi-Fi that was joined during the first setup (reported by others for Onn boxes, not tried by us). The kit refuses the lock until the Wi-Fi was forgotten and joined again in the settings.
+
 ## Not in it
 Pairing and a screen token (NO-SERVER-PLAN step 5), offline copy (7), self-update, video sign-in, night and Shabbos rules. It shows the public live view, so what the live view hides is missing here too.

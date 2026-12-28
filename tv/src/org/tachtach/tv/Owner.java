@@ -59,6 +59,9 @@ public final class Owner extends DeviceAdminReceiver {
         for (ResolveInfo r : c.getPackageManager().queryIntentActivities(home, PackageManager.MATCH_ALL)) {
             if (r.priority >= 0 && !r.activityInfo.packageName.equals(c.getPackageName())) all.add(r.activityInfo.packageName);
         }
+        // Never the stick's own Settings: staff need it to give the stick a new Wi-Fi password.
+        for (String s : new String[] {Settings.ACTION_SETTINGS, Settings.ACTION_WIFI_SETTINGS, Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS})
+            for (ResolveInfo r : c.getPackageManager().queryIntentActivities(new Intent(s), PackageManager.MATCH_ALL)) all.remove(r.activityInfo.packageName);
         return all;
     }
 
@@ -72,6 +75,26 @@ public final class Owner extends DeviceAdminReceiver {
         for (String p : others) dpm(c).setApplicationHidden(me(c), p, true);
     }
 
+    /** Leave the kiosk for a while: the stick's own home is back, but we stay the owner. The next start of our screen (restart, or opened by hand) locks again. */
+    static String pause(Context c) {
+        if (!is(c)) return "";
+        StringBuilder ignored = new StringBuilder();
+        Set<String> hidden = showHomes(c, ignored);
+        step(ignored, "home", () -> dpm(c).clearPackagePersistentPreferredActivities(me(c), c.getPackageName()));
+        return String.join(", ", hidden);
+    }
+
+    /** Bring the hidden home apps back. Returns the ones that are still hidden; the store keeps exactly those. */
+    @SuppressWarnings("deprecation")
+    private static Set<String> showHomes(Context c, StringBuilder ignored) {
+        DevicePolicyManager d = dpm(c);
+        ComponentName a = me(c);
+        Set<String> hidden = new TreeSet<>(new Store(c).hidden());
+        for (String p : new TreeSet<>(hidden)) step(ignored, "show " + p, () -> { if (gone(c, p) || d.setApplicationHidden(a, p, false) || !d.isApplicationHidden(a, p)) hidden.remove(p); });
+        new Store(c).hidden(hidden);
+        return hidden;
+    }
+
     /** Give the stick back: undo every rule first, the ownership last. Returns what is still hidden when it could not. */
     @SuppressWarnings("deprecation")
     static String release(Context c) {
@@ -79,10 +102,8 @@ public final class Owner extends DeviceAdminReceiver {
         DevicePolicyManager d = dpm(c);
         ComponentName a = me(c);
         StringBuilder ignored = new StringBuilder();
-        Set<String> hidden = new TreeSet<>(new Store(c).hidden());
-        for (String p : new TreeSet<>(hidden)) step(ignored, "show " + p, () -> { if (gone(c, p) || d.setApplicationHidden(a, p, false) || !d.isApplicationHidden(a, p)) hidden.remove(p); });
+        Set<String> hidden = showHomes(c, ignored);
         if (!hidden.isEmpty()) return String.join(", ", hidden); // never give up the ownership while a home app is still hidden: only the owner can bring it back
-        new Store(c).hidden(hidden);
         step(ignored, "home", () -> d.clearPackagePersistentPreferredActivities(a, c.getPackageName()));
         step(ignored, "stay on", () -> d.setGlobalSetting(a, Settings.Global.STAY_ON_WHILE_PLUGGED_IN, "0"));
         step(ignored, "updates", () -> d.setSystemUpdatePolicy(a, null));

@@ -49,6 +49,14 @@ final class Rules {
         return steps[Math.max(0, Math.min(failures - 1, steps.length - 1))];
     }
 
+    /**
+     * Has the page really stopped answering? Only when it was on the TV and we kept asking all that time. A stick that slept, or an app
+     * that Android froze behind the Settings, also has an old last answer (seen on the first real stick: a needless restart).
+     */
+    static boolean stuck(long now, long answeredAt, long askedBefore, long pingEvery, boolean onScreen, long patience) {
+        return onScreen && now - askedBefore < 3 * pingEvery && now - answeredAt > patience;
+    }
+
     static boolean goodPin(String p) { return p != null && p.matches("[0-9]{6}"); }
 
     /** After every fifth wrong code in a row the pad waits: 1, 5, then 15 minutes. In milliseconds. */

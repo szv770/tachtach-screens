@@ -42,6 +42,12 @@ public class RulesTest {
         assertEquals(0, Rules.waitLeft(0, 5, 1, 9, 1)); assertEquals(40_000, Rules.waitLeft(60_000, 1000, 7, 21_000, 7)); assertEquals(0, Rules.waitLeft(60_000, 1000, 7, 99_000, 7));
         assertEquals("a restart does not shorten it", 60_000, Rules.waitLeft(60_000, 900_000, 7, 30_000, 8));
     }
+    void checkStuck() {
+        assertTrue("asked every 20 s and no answer for over 2 min", Rules.stuck(500_000, 370_000, 480_000, 20_000, true, 120_000));
+        assertFalse("still in time", Rules.stuck(500_000, 400_000, 480_000, 20_000, true, 120_000));
+        assertFalse("the stick slept for an hour", Rules.stuck(4_000_000, 400_000, 400_000, 20_000, true, 120_000));
+        assertFalse("somebody is in the Settings", Rules.stuck(500_000, 100_000, 480_000, 20_000, false, 120_000));
+    }
     void checkPin() {
         assertTrue(Rules.goodPin("012345"));
         for (String bad : new String[] {null, "", "12345", "1234567", "12345a", "١٢٣٤٥٦"}) assertFalse(bad, Rules.goodPin(bad));

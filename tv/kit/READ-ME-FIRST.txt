@@ -20,8 +20,12 @@ PART 1 - Try it. Nothing gets locked, nothing gets erased. About 10 minutes.
     Let it go through all the pages once and take a photo. Also a photo of Settings > System > About.
 
 PART 2 - Lock it. Use a spare stick, or one you don't mind preparing again.
- 1. On the TV: Settings > Accounts. Remove every account. Android allows the lock only then.
- 2. Start the kit again and choose 2.
+ 1. Start the kit and choose 3. It says what still stands in the way of the lock:
+    - An account: on the TV, Settings > Accounts, remove it. If the TV only offers a reset, do that, and
+      choose "basic TV" (no account) when it starts again. Then do Part 1 again.
+    - A second Android user (an extra or kids profile): choice 2 offers to delete it.
+    - The Wi-Fi from the first setup: on the TV, forget that Wi-Fi in the settings and join it again.
+ 2. Choose 2.
  3. Try to get out: every button on the remote, also Home, the microphone and the Netflix button.
  4. Hold Back and Down together for 5 seconds. If the TV starts to talk, do it again to stop it, and tell us.
  5. Pull the plug 10 times and put it back. Each time the screen should come up by itself.
@@ -29,9 +33,13 @@ PART 2 - Lock it. Use a spare stick, or one you don't mind preparing again.
  7. Switch the TV off and on with its own remote, and leave it off one night. Is the screen there in the morning?
  8. Write down what went wrong, if anything.
 
+The staff menu (Left, Right, Left, Right, OK, then the code)
+ - Wi-Fi, all settings, speed meter, another address.
+ - Leave the kiosk for now: the stick works normally until it restarts or somebody opens TachTach.
+
 Getting back
  - Kit, choice 4: takes the lock off. Choice 5: removes the app too.
- - Or on the TV: staff menu > Take the lock off this stick. Keep the staff code: it is the easiest way back.
+ - Or on the TV: staff menu > Take the lock off for good. Keep the staff code: it is the easiest way back.
  - The kit cannot reach a locked stick? Android switches debugging over Wi-Fi off after a restart or a Wi-Fi break.
    Staff menu > All settings of the stick > System > Developer options: switch it on again, leave the settings
    open, and start the kit.

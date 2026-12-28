@@ -67,8 +67,8 @@ public final class ScreenActivity extends Activity {
     private TextView message;
     private View panel;
     private int failures;
-    private boolean failed, refused;
-    private long loadedAt, answeredAt, emptySince;
+    private boolean failed, refused, onScreen;
+    private long loadedAt, answeredAt, emptySince, tickedAt;
 
     // ── ways in from the other files ────────────────────────────────────────
     static void open(Context c) { c.startActivity(new Intent(c, ScreenActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
@@ -100,11 +100,16 @@ public final class ScreenActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        onScreen = true;
+        answeredAt = tickedAt = SystemClock.elapsedRealtime(); // whatever was before does not count against the page
+        emptySince = 0;
         clock.removeCallbacks(comeBack);
         getSystemService(AlarmManager.class).cancel(comeBackAlarm());
         lockNow();
         hideBars();
     }
+
+    @Override protected void onStop() { onScreen = false; super.onStop(); }
 
     private void lockNow() {
         if (!Owner.is(this)) return;
@@ -243,11 +248,14 @@ public final class ScreenActivity extends Activity {
     private void tick() {
         clock.postDelayed(this::tick, PING_EVERY);
         long t = SystemClock.elapsedRealtime();
+        long before = tickedAt;
+        tickedAt = t;
         final WebView asked = web;
-        if (asked == null || failed) return;
+        if (asked == null || failed || !onScreen) return;
+        if (t - before >= 3 * PING_EVERY) { answeredAt = t; emptySince = 0; } // we slept, not the page
         // A slow stick may need minutes for the very first load: be patient until the page has been shown once.
         final long patience = pageState.equals("shown") ? NO_ANSWER : STILL_LOADING;
-        if (t - answeredAt > patience) { restartPage("the page stopped answering"); return; }
+        if (Rules.stuck(t, answeredAt, before, PING_EVERY, onScreen, patience)) { restartPage("the page stopped answering"); return; }
         asked.evaluateJavascript("document.body?document.body.querySelectorAll('*').length:0", n -> {
             if (asked != web) return;
             answeredAt = SystemClock.elapsedRealtime();
@@ -364,7 +372,8 @@ public final class ScreenActivity extends Activity {
             button("Wi-Fi", v -> leaveFor(Settings.ACTION_WIFI_SETTINGS)),
             button("All settings of the stick", v -> leaveFor(Settings.ACTION_SETTINGS)),
             button("Change the address", v -> askAddress("")),
-            button("Take the lock off this stick", v -> askRelease())));
+            button("Leave the kiosk for now", v -> askPause()),
+            button("Take the lock off for good", v -> askRelease())));
         first.requestFocus();
     }
 
@@ -406,9 +415,27 @@ public final class ScreenActivity extends Activity {
         e.requestFocus();
     }
 
+    private void askPause() {
+        if (!Owner.is(this)) { goHome(); return; }
+        Button no = button("No, go back", v -> menu());
+        openPanel(column(text("Leave the kiosk for now?", 26), text("The stick then works like a normal one, for everyone with the remote. It locks itself again when it restarts, or when somebody opens TachTach.", 20), no,
+            button("Yes, leave", v -> {
+                closePanel();
+                unlockNow();
+                String left = Owner.pause(this);
+                if (left.isEmpty()) clock.postDelayed(this::goHome, 1500); // the home app needs a moment to be back
+                else { lockNow(); openPanel(column(text("The stick's own home did not come back: " + left, 20))); }
+            })));
+        no.requestFocus();
+    }
+    private void goHome() {
+        closePanel();
+        try { startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (RuntimeException e) { store.note("the stick's home did not open"); lockNow(); }
+    }
+
     private void askRelease() {
         Button no = button("No, go back", v -> menu());
-        openPanel(column(text("Take the lock off?", 26), text("Everyone with the remote can then use the stick as before. Locking it again needs a computer.", 20), no,
+        openPanel(column(text("Take the lock off for good?", 26), text("Everyone with the remote can then use the stick as before. Locking it again needs a computer.", 20), no,
             button("Yes, take it off", v -> {
                 unlockNow();
                 String left = Owner.release(this);
