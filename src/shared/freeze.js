@@ -282,7 +282,8 @@ export function untilFor(req, ms, tz, { netzMinutes = null } = {}) {
 /**
  * The next moment after `ms` at which the screen changes by itself (a freeze runs out, off-hours begin or end), or Infinity.
  * The cloud version sets its alarm to it instead of looking every 15 seconds. Looks 40 clock times ahead; when nothing changed by
- * then it returns the last of them, so the caller looks again there.
+ * then it returns the last of them, so the caller looks again there. (An edge inside the hour that the clock repeats in autumn is found
+ * once, not twice: the page's own look every five minutes then puts it right.)
  */
 export function nextFreezeEdge(config, ms, tz) {
   const c = config || defaultConfig();
