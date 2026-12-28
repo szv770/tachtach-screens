@@ -1,0 +1,6 @@
+out/
+*.apk
+*.idsig
+*.keystore
+*.jks
+kit/platform-tools/

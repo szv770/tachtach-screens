@@ -1,0 +1,75 @@
+package org.tachtach.tv;
+
+import java.net.URI;
+import java.util.Locale;
+
+/** The decisions, without anything of Android in them, so they are tested on a computer (RulesTest). */
+final class Rules {
+    private Rules() {}
+
+    /** The address to show, or null when it is not one. https only; http only for {@code httpHost} (the simulator, debug build). */
+    static String address(String typed, String httpHost) {
+        if (typed == null) return null;
+        String t = typed.trim();
+        if (t.isEmpty() || t.length() > 500) return null;
+        if (!t.contains("://")) t = "https://" + t;
+        try {
+            URI u = new URI(t);
+            String scheme = String.valueOf(u.getScheme()).toLowerCase(Locale.ROOT);
+            String host = u.getHost();
+            if (host == null || u.getRawUserInfo() != null) return null;
+            host = host.toLowerCase(Locale.ROOT);
+            boolean plain = scheme.equals("http") && httpHost != null && host.equals(httpHost);
+            if (!scheme.equals("https") && !plain) return null;
+            if (!plain && !host.contains(".")) return null;
+            String path = u.getRawPath() == null || u.getRawPath().isEmpty() ? "/" : u.getRawPath();
+            return scheme + "://" + host + (u.getPort() > 0 ? ":" + u.getPort() : "") + path + (u.getRawQuery() == null ? "" : "?" + u.getRawQuery());
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** May the whole page go there? Only inside the site we were given (a frame inside the page is not asked). */
+    static boolean sameSite(String home, String to) {
+        try {
+            URI a = new URI(home), b = new URI(to);
+            return a.getScheme().equalsIgnoreCase(b.getScheme()) && a.getHost().equalsIgnoreCase(b.getHost()) && port(a) == port(b);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+    private static int port(URI u) { return u.getPort() > 0 ? u.getPort() : u.getScheme().equalsIgnoreCase("https") ? 443 : 80; }
+
+    static String withPerf(String url) { return url + (url.contains("?") ? "&" : "?") + "perf=1"; }
+
+    /** Seconds until the next try. A refused word is asked rarely: the site locks out whoever guesses fast. */
+    static int retryAfter(int failures, int httpStatus) {
+        if (httpStatus >= 400 && httpStatus < 500) return 300;
+        int[] steps = {5, 10, 20, 40, 60};
+        return steps[Math.max(0, Math.min(failures - 1, steps.length - 1))];
+    }
+
+    static boolean goodPin(String p) { return p != null && p.matches("[0-9]{6}"); }
+
+    /** After every fifth wrong code in a row the pad waits: 1, 5, then 15 minutes. In milliseconds. */
+    static long pinWait(int wrong) {
+        if (wrong < 5 || wrong % 5 != 0) return 0;
+        return wrong == 5 ? 60_000L : wrong == 10 ? 300_000L : 900_000L;
+    }
+
+    /** Left, Right, Left, Right, OK on the remote, each within three seconds of the one before. */
+    static final class Knock {
+        private static final String WANTED = "LRLRO";
+        private final StringBuilder keys = new StringBuilder();
+        private long last;
+        boolean key(char k, long now) {
+            if (now - last > 3000) keys.setLength(0);
+            last = now;
+            keys.append(k);
+            if (keys.length() > WANTED.length()) keys.deleteCharAt(0);
+            if (!keys.toString().equals(WANTED)) return false;
+            keys.setLength(0);
+            return true;
+        }
+    }
+}

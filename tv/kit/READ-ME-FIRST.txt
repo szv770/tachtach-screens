@@ -1,0 +1,33 @@
+TACHTACH TV STICK KIT - TEST VERSION
+
+What you need
+ - The stick, plugged into a TV, on the same Wi-Fi as a Windows computer.
+ - The live link of a screen: Admin > Health > Live link, switched on.
+   (Everyone who has that link can watch the screen. Switch it off after the test if you don't want that.)
+
+PART 1 - Try it. Nothing gets locked, nothing gets erased. About 10 minutes.
+ 1. On the TV: Settings > System > About. Press OK 7 times on the line with "build".
+ 2. Settings > System > Developer options: switch on USB debugging.
+    If there is only Wireless debugging, switch that on.
+ 3. On the computer: unpack this folder and double-click START-HERE.cmd.
+    Windows may warn about an unknown file. The script is plain text, you can open it and read it.
+ 4. Type the stick's IP address, then say Always allow on the TV.
+ 5. Choose 1 and paste the live link. Write down the staff code it shows.
+ 6. Speed: press Left, Right, Left, Right, OK on the remote, type the code, choose Speed meter.
+    Let it go through all the pages once and take a photo. Also a photo of Settings > System > About.
+
+PART 2 - Lock it. Use a spare stick, or one you don't mind preparing again.
+ 1. On the TV: Settings > Accounts. Remove every account. Android allows the lock only then.
+ 2. Start the kit again and choose 2.
+ 3. Try to get out: every button on the remote, also Home, the microphone and the Netflix button.
+ 4. Pull the plug 10 times and put it back. Each time the screen should come up by itself.
+ 5. Pull the Wi-Fi for a minute. A message comes, and the screen should return by itself.
+ 6. Write down what went wrong, if anything.
+
+Getting back
+ - Kit, choice 4: takes the lock off. Choice 5: removes the app too.
+ - Or on the TV: staff menu > Take the lock off this stick.
+ - Last way out: reset the stick with its button or in the settings.
+
+Not in this test version: pairing with a code, updating itself, showing the screen without internet,
+and the Shabbos and night rules. The live link also leaves out some names on purpose, and the video.

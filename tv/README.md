@@ -1,0 +1,23 @@
+# TV stick player (TEST version)
+
+A small Android app that shows one web page and, once a computer has made it the stick's **device owner**, locks the stick to it. Why a stick and why this way: `docs/saas/TV-STICK.md`. For the owner: `kit/READ-ME-FIRST.txt`. **Never run on a real stick yet.**
+
+| Path | What |
+|---|---|
+| `src/org/tachtach/tv/Rules.java` | Decisions without Android (address, same site, retry, staff code, remote sequence); tests `test/RulesTest.java` |
+| `ScreenActivity.java` | The page, putting itself back after errors, the staff menu |
+| `Owner.java` | The lock: every rule set at each start, and undone by `release` |
+| `FromComputer.java` | Orders over adb (`setup`, `status`, `release`), closed to apps by the `DUMP` permission |
+| `PowerOn.java`, `Store.java` | Start after power-up; the few saved values |
+| `kit/` | Windows script for one stick. The zip for the owner = this folder + the APK |
+
+Build: `ANDROID_HOME=… TT_TV_KEYSTORE=… TT_TV_KEYPASS=… tv/build.sh` (also `debug`, `test`). Google's SDK tools and a JDK only: no Gradle, no libraries. The key never goes into the repository.
+
+## Rules
+- https only (the debug build also allows the simulator's `10.0.2.2`). The page may not leave its own site; an unsafe certificate is always refused. No bridge from the page into Android (`addJavascriptInterface`).
+- **A test build must always be unlockable**: `testOnly="true"` lets a computer take the lock off even when the app is broken (`dpm remove-active-admin`). So this version does not hide Google's home app, block the reset or block adb. The real player will, and needs its own package name (`org.tachtach.tv`), its own key with two backups, and its own review.
+- A 4xx answer is retried only every 5 minutes: the live link locks out whoever guesses fast.
+- The page is opened fresh every night around 3 (frees memory, renews the live link's 7-day pass).
+
+## Not in it
+Pairing and a screen token (NO-SERVER-PLAN step 5), offline copy (7), self-update, video sign-in, night and Shabbos rules. It shows the public live view, so what the live view hides is missing here too.

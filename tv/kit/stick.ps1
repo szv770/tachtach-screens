@@ -1,0 +1,202 @@
+# ============================================================================
+#  TachTach TV stick kit (TEST version)
+# ============================================================================
+#  Double-click START-HERE.cmd. Prepares ONE stick over the Wi-Fi: puts the test app on it, locks it,
+#  checks it, and gives it back. Changes nothing on this computer except the folder platform-tools
+#  next to this file (Google's own tool for talking to Android devices).
+#  Written for Windows PowerShell 5.1. ASCII only on purpose (test/tvKit.test.js checks it).
+# ============================================================================
+param([string]$Adb = '', [string]$Serial = '', [string]$Do = '', [string]$Address = '', [switch]$Yes)
+
+Set-StrictMode -Version 2
+$ErrorActionPreference = 'Stop'
+$Pkg = 'org.tachtach.tv.test'
+$Screen = "$Pkg/org.tachtach.tv.ScreenActivity"
+$Orders = "$Pkg/org.tachtach.tv.FromComputer"
+$Owner = "$Pkg/org.tachtach.tv.Owner"
+$Apk = Join-Path $PSScriptRoot 'tachtach-tv-test.apk'
+
+function Say([string]$Text, [string]$Color = 'White') { Write-Host $Text -ForegroundColor $Color }
+function Stop-Kit([string]$Text) { Say '' ; Say $Text 'Red'; exit 1 }
+
+function Get-Adb {
+    if ($Adb) { return $Adb }
+    $folder = Join-Path $PSScriptRoot 'platform-tools'
+    $exe = Join-Path $folder 'adb.exe'
+    if (Test-Path -LiteralPath $exe) { return $exe }
+    Say 'Getting the Android tool from Google (about 8 MB, only the first time)...'
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    $zip = Join-Path $PSScriptRoot 'platform-tools.zip'
+    $old = $ProgressPreference; $global:ProgressPreference = 'SilentlyContinue'
+    Invoke-WebRequest -UseBasicParsing -Uri 'https://dl.google.com/android/repository/platform-tools-latest-windows.zip' -OutFile $zip
+    $global:ProgressPreference = $old
+    Expand-Archive -LiteralPath $zip -DestinationPath $PSScriptRoot -Force
+    Remove-Item -LiteralPath $zip
+    return $exe
+}
+
+# Runs adb and returns its text. Never throws for what adb writes to its error line.
+function Invoke-Adb([string[]]$Words) {
+    $ErrorActionPreference = 'Continue'
+    $all = $Words
+    if ($script:Serial) { $all = @('-s', $script:Serial) + $Words }
+    return ((& $script:AdbExe @all 2>&1 | ForEach-Object { "$_" }) -join "`n").Trim()
+}
+function Invoke-Shell([string]$Line) { return Invoke-Adb @('shell', $Line) }
+
+function Send-Order([string]$Line) {
+    $out = Invoke-Shell "am broadcast --include-stopped-packages -f 0x10000000 -n $Orders $Line"
+    if ($out -match 'data="([^"]*)"') { return $Matches[1] }
+    return "NO-ANSWER $out"
+}
+
+function Get-DeviceState([string]$Name) {
+    $script:Serial = ''
+    foreach ($line in (Invoke-Adb @('devices')) -split "`n") { if ($line -match ('^' + [regex]::Escape($Name) + '\s+(\S+)')) { return $Matches[1] } }
+    return 'none'
+}
+
+function Connect-Stick {
+    if ($Serial) { return }
+    Say ''
+    Say 'On the TV: Settings > System > About > press OK 7 times on "Android TV OS build".'
+    Say 'Then Settings > System > Developer options > switch on "USB debugging" (or "Wireless debugging").'
+    Say 'This computer and the stick must be on the same Wi-Fi.'
+    Say 'The stick''s number is under Settings > Network & Internet > your Wi-Fi > IP address (like 192.168.1.44).'
+    $ip = (Read-Host 'IP address of the stick').Trim()
+    if ($ip -notmatch '^\d{1,3}(\.\d{1,3}){3}$') { Stop-Kit 'That is not an IP address.' }
+    $name = "${ip}:5555"
+    [void](Invoke-Adb @('connect', $name))
+    if ((Get-DeviceState $name) -eq 'none') {
+        Say ''
+        Say 'Not reached the simple way. On the TV: Developer options > Wireless debugging > Pair device with pairing code.' 'Yellow'
+        $pair = (Read-Host 'The address and number shown there (like 192.168.1.44:37123)').Trim()
+        $code = (Read-Host 'The 6-digit pairing code').Trim()
+        if ($pair -notmatch '^\d{1,3}(\.\d{1,3}){3}:\d+$' -or $code -notmatch '^\d{6}$') { Stop-Kit 'That does not look right. Start again.' }
+        Say (Invoke-Adb @('pair', $pair, $code))
+        $name = (Read-Host 'Now the address and number on the Wireless debugging page itself (another number)').Trim()
+        if ($name -notmatch '^\d{1,3}(\.\d{1,3}){3}:\d+$') { Stop-Kit 'That does not look right. Start again.' }
+        [void](Invoke-Adb @('connect', $name))
+    }
+    for ($i = 0; $i -lt 30; $i++) {
+        $state = Get-DeviceState $name
+        if ($state -eq 'device') { $script:Serial = $name; return }
+        if ($i -eq 0) { Say 'Look at the TV and choose "Always allow from this computer".' 'Yellow' }
+        Start-Sleep -Seconds 2
+    }
+    Stop-Kit 'The stick did not answer. Is it on the same Wi-Fi, and did you press Allow on the TV?'
+}
+
+function Test-Installed { return (Invoke-Shell "pm path $Pkg") -match '^package:' }
+function Test-Owner { return (Invoke-Shell 'dpm list-owners') -match [regex]::Escape($Pkg) }
+
+function New-Pin {
+    $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+    $b = New-Object byte[] 4
+    do { $rng.GetBytes($b); $n = [BitConverter]::ToUInt32($b, 0) } while ($n -ge 4294000000)
+    return '{0:D6}' -f ($n % 1000000)
+}
+
+function Install-Screen {
+    if (-not (Test-Path -LiteralPath $Apk)) { Stop-Kit "The app file is missing: $Apk" }
+    Say 'Putting the app on the stick. If the TV asks about an unknown app, choose "Install anyway".'
+    $out = Invoke-Adb @('install', '-r', '-t', $Apk)
+    if ($out -notmatch 'Success') {
+        if ($out -match 'UPDATE_INCOMPATIBLE') { Stop-Kit 'An older test app with another key is on the stick. Choose "Remove everything" first, then this again.' }
+        Stop-Kit "The app could not be put on the stick:`n$out"
+    }
+    $link = $Address
+    if (-not $link) {
+        Say ''
+        Say 'Which screen? Admin > Health > Live link: switch it on and paste the whole link here (https://.../live/...).'
+        $link = (Read-Host 'Live link').Trim()
+    }
+    $pin = New-Pin
+    $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($link))
+    $answer = Send-Order "--es order setup --es address $b64 --es pin $pin"
+    if ($answer -eq 'BAD-ADDRESS') { Stop-Kit 'That is not a link that starts with https://' }
+    if ($answer -ne 'SAVED') { Stop-Kit "The app did not take the settings: $answer" }
+    [void](Invoke-Shell "am start -n $Screen")
+    [void](Invoke-Shell 'sync')
+    Say ''
+    Say 'The screen is opening on the TV.' 'Green'
+    Say "Staff code: $pin   (write it down, it is not saved anywhere)" 'Green'
+    Say 'Staff menu on the TV: press Left, Right, Left, Right, OK on the remote, then the code.'
+}
+
+function Lock-Stick {
+    if (-not (Test-Installed)) { Stop-Kit 'First choose 1 (put the screen on the stick).' }
+    if (Test-Owner) { Say 'This stick is locked already.' 'Green'; Show-Status; return }
+    $users = @([regex]::Matches((Invoke-Shell 'pm list users'), 'UserInfo\{')).Count
+    if ($users -gt 1) { Stop-Kit "The stick has $users users (a kids profile?). Remove the others in Settings > Accounts, then try again." }
+    # Only the kinds are shown, never the names (a name is somebody's e-mail address).
+    $kinds = @([regex]::Matches((Invoke-Shell 'dumpsys account'), 'Account \{name=.*?, type=([^}]+)\}') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+    if ($kinds.Count -gt 0) { Stop-Kit ("The stick is still signed in ($($kinds -join ', ')).`nOn the TV: Settings > Accounts > remove every account, then try again. Android only allows the lock on a stick without accounts.") }
+    if (-not $Yes) {
+        Say ''
+        Say 'After this the remote only reaches the TachTach screen: no Home, no other apps. You can undo it here (4).' 'Yellow'
+        if ((Read-Host 'Type LOCK to go on') -cne 'LOCK') { Say 'Nothing was changed.'; return }
+    }
+    $out = Invoke-Shell "dpm set-device-owner $Owner"
+    if (-not (Test-Owner)) { Stop-Kit "Android refused the lock:`n$out" }
+    [void](Invoke-Shell "am start -n $Screen")
+    Start-Sleep -Seconds 5
+    [void](Invoke-Shell 'sync')
+    Say 'Locked.' 'Green'
+    Show-Status
+}
+
+function Show-Status {
+    if (-not (Test-Installed)) { Say 'The app is not on this stick.'; return }
+    $s = Send-Order '--es order status'
+    Say "  $s"
+    if ($s -match 'owner=true locked=true') { Say '  The lock is ON.' 'Green' } elseif ($s -match 'owner=true') { Say '  Prepared, but the lock is not on right now (settings open on the TV?).' 'Yellow' } else { Say '  Not locked.' 'Yellow' }
+}
+
+function Unlock-Stick {
+    if (-not (Test-Owner)) { Say 'This stick is not locked.' 'Green'; return }
+    [void](Send-Order '--es order release')
+    if (Test-Owner) { [void](Invoke-Shell "dpm remove-active-admin $Owner") } # second way, works even when the app itself is broken
+    if (Test-Owner) { Stop-Kit 'The lock is still on. Last way out: reset the stick (Settings, or its reset button).' }
+    [void](Invoke-Shell 'sync')
+    Say 'The lock is off. The stick works like before.' 'Green'
+}
+
+function Remove-Everything {
+    Unlock-Stick
+    if (Test-Installed) { Say (Invoke-Adb @('uninstall', $Pkg)) }
+    Say 'The app is gone from the stick.' 'Green'
+}
+
+Say 'TachTach TV stick kit - TEST version' 'Cyan'
+$script:AdbExe = Get-Adb
+[void](Invoke-Adb @('start-server'))
+Connect-Stick
+$script:Serial = $Serial
+$sdk = 0; [void][int]::TryParse((Invoke-Shell 'getprop ro.build.version.sdk'), [ref]$sdk)
+Say ("Connected: {0} {1}, Android {2}" -f (Invoke-Shell 'getprop ro.product.manufacturer'), (Invoke-Shell 'getprop ro.product.model'), (Invoke-Shell 'getprop ro.build.version.release')) 'Green'
+if ($sdk -lt 28) { Stop-Kit 'This stick is too old (Android 9 or newer is needed).' }
+
+while ($true) {
+    $what = $Do
+    if (-not $what) {
+        Say ''
+        Say '  1  Put the screen on the stick (no lock, everything else keeps working)'
+        Say '  2  Lock the stick to the screen'
+        Say '  3  Check it'
+        Say '  4  Take the lock off'
+        Say '  5  Remove everything of TachTach from the stick'
+        Say '  0  Stop'
+        $what = (Read-Host 'Choose').Trim()
+    }
+    switch ($what) {
+        '1' { Install-Screen }
+        '2' { Lock-Stick }
+        '3' { Show-Status }
+        '4' { Unlock-Stick }
+        '5' { Remove-Everything }
+        '0' { exit 0 }
+        default { Say 'Choose 0 to 5.' }
+    }
+    if ($Do) { exit 0 }
+}
