@@ -175,7 +175,11 @@ export class School extends DurableObject {
     for (const [name, value] of Object.entries({ ...rest, 'users.json': users })) await this.putDocument(name, JSON.stringify(value));
   }
   /** What step 2's alarm will call. */
-  async refreshOutside() { return (await this.#running()).jobs.refreshOutside(); }
+  async refreshOutside() {
+    const copy = await this.#running();
+    this.#busy++; // a change of time zone waits until this is done
+    try { return await copy.jobs.refreshOutside(); } finally { this.#busy--; }
+  }
   /** For the test harness (test/harness.mjs extends this class). */
   current() { return this.#copy; }
   running() { return this.#running(); }

@@ -46,11 +46,12 @@ const steady = (v, key = '') => {
 
 for (const { route } of READ_ROUTES) {
   const url = route.replace(/:\w+/g, (p) => params[p]) + (query[route] || '');
-  test(`GET ${route}`, async () => {
+  test(`GET ${route}`, async (t) => {
     const mine = await b.get(url);
     const r = await fetch(`http://127.0.0.1:${port}${url}`, { headers: { cookie: `tachtach_session=${TOKEN}`, 'x-forwarded-for': '203.0.113.9' }, redirect: 'manual' });
     const text = await r.text();
     assert.equal(mine.status, r.status, `cloud said ${mine.status} (${mine.text.slice(0, 200)}), Node said ${r.status} (${text.slice(0, 200)})`);
+    t.diagnostic(`${mine.status}`);
     if (STATUS_ONLY.has(route)) return;
     assert.equal(mine.headers.get('content-type'), r.headers.get('content-type'));
     let json = null; try { json = JSON.parse(text); } catch { /* a page */ }

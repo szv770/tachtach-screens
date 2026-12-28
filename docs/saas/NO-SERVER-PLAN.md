@@ -54,21 +54,21 @@ Proof: **T** tested locally · **D** from Cloudflare's documentation · **O** op
 | 3 | Admin pages poll every 5-30 s | Same line for the admin (only a "something changed" nudge); polls stay as a slow fallback and stop when the tab is hidden (already do) | O |
 | 4 | Today's live updates (SSE) hold a request open = awake the whole time, including the small preview in the admin and the live view | All of them move to the sleeping kind of WebSocket, behind the same `broadcast*` functions, viewer limits kept | T (line) / O (preview, live view) |
 | 5 | Countdown alerts tick from the server every 10 s | Server sends start and end only; the TV counts by itself from the end time | O |
-| 6 | The start-up job runs migrations and fetches every website at every start; in the cloud every wake is a start | Split: migrations once per app version; fetches only when due | O |
+| 6 | The start-up job runs migrations and fetches every website at every start; in the cloud every wake is a start | Split: migrations once per app version; fetches only when due | T (split, no fetch on wake) / O (when due) |
 
 ### Waking up clean
 | # | Problem | Fix | Proof |
 |---|---|---|---|
 | 7 | About 40 pieces of the code's memory survive a nap although the school's object is new, so the second start fails ("address in use") | The app is bundled as a function; each wake makes its own fresh copy | T |
 | 8 | Old copies pile up (~3 MB per wake) until the 128 MB limit | On wake, close and forget this school's previous copy | T |
-| 9 | **AI connector: "preview, then yes" fails after a nap**, because the signing key is made up at each start | Keep that key in the school's database (secret class) | O |
+| 9 | **AI connector: "preview, then yes" fails after a nap**, because the signing key is made up at each start | Keep that key in the school's database (secret class) | T (step 1) |
 | 10 | claude.ai sign-in codes and request limiters live only in memory | Codes: small table with expiry. Limiters: the expensive ones (login, imports, uploads) also at the front door, which does not sleep. Login lockouts are already saved | O |
 | 11 | "Kiosk last seen", screen state, silent-TV alert are memory only | Save last-seen (at most every 5 min); the silent-TV alert becomes a due job | O |
 
 ### Time and dates
 | # | Problem | Fix | Proof |
 |---|---|---|---|
-| 12 | Cloud clock is UTC: "today", zmanim, schedule and Shabbos would be hours off | Each school's copy gets a clock in its own time zone, from its settings; also as the default zone for date formatting | T (clock); formatting default per school O |
+| 12 | Cloud clock is UTC: "today", zmanim, schedule and Shabbos would be hours off | Each school's copy gets a clock in its own time zone, from its settings; also as the default zone for date formatting | T (clock and formatting) |
 | 13 | A TV set to the wrong zone would show wrong times | TV page uses the school's zone, not the device's | O |
 | 14 | An alarm can come late, or twice | Every job checks "is it due, did I already do it" and can safely run twice; one failing job never blocks the others | D / O |
 
@@ -153,6 +153,19 @@ This replaces the earlier "30 schools, then 20 cents each" estimate: with sleepi
 | 8 | Backup, restore practice, warnings, move tool | A school restored from yesterday, for real |
 | 9 | **Our school's move** (separate OK for names) | See below |
 | 10 | Onn stick, then a second school (developer dashboard V2) | Later |
+
+**State of step 1 (2026-12-28): built and tested on one machine only, in Cloudflare's own engine (workerd). Nothing is online.** Code, commands and the list of swaps: `cloud/native/README.md`. Tests: `npm run test:cloud`.
+
+- [x] The real app starts inside a Worker, one database per school; a fresh copy per school and per wake; own clock, time zone, folder and environment
+- [x] A save is encrypted and on disk before the reply; naps, a restart of the engine and 12 saves at once lose nothing; over 8 MB is refused with a clear message, over 5 MB the Health page warns
+- [x] Each school has its own key, wrapped by a master key that only the separate vault Worker has; no readable name, message or login on the disk; a document moved to another name or school does not open
+- [x] Strangers and spoofed Host / forwarded / internal headers get 404 on every TV-only address; unknown web addresses get a plain 404
+- [x] `__Host-` cookies, exact Origin check, login with 2-step across a nap, a real Chrome signs in and saves
+- [x] AI connector works inside the school, and "preview, then yes" survives a nap
+- [x] No timer left after a start; the school really falls asleep with a line open; memory flat over 130 wakes (27.5 to 28.2 MB)
+- [x] Every readable admin address answers like the Node version with the same made-up data (61 addresses, same status: 52 answer, 9 give the same refusal; for the 49 that do not describe the machine or the clock the content is compared too)
+- [ ] **Not proven:** anything on the real network (speed, real sleep, the bill, CPU time per wake), many days in a row, more than seven schools at once, real data
+- [ ] **Not in it yet:** TV pairing (a TV gets 404), live updates (`/stream` tells the browser to stop), any scheduled job (`refreshOutside()` exists, nothing calls it), pictures / videos / PDF / fonts / Google Photos (clear "not available yet"), claude.ai sign-in codes across a nap, request limits at the front door, a way to add a school other than from code
 
 **The move:** copy the data up, compare both sides item by item. One spare screen shows the cloud for a week while the hallway TV stays on the Pi. Then point the TV at the cloud on a quiet day (not Friday, not before Yom Tov). The Pi's own app stays installed and untouched for two weeks; going back = one setting on the Pi. During the week with two copies only **one** may be edited, the other says "read only", so nothing gets lost. When our web address moves to the cloud, logins, live links, notifications and AI connections keep the same address.
 

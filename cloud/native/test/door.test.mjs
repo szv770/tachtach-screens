@@ -125,3 +125,11 @@ test('the app can not see our secrets', async () => {
   for (const m of ['cloudflare:workers', 'child_process', 'worker_threads', 'module', 'vm']) assert.equal(r.tries[m], 'refused', m);
   assert.doesNotMatch(await fs.promises.readFile(path.join(path.dirname(fileURLToPath(import.meta.url)), '../out/app.mjs'), 'utf8'), /MASTER_KEY|cloudflare:workers/);
 });
+
+test('the vault has no web page, and what would be deployed has no test door', async () => {
+  const vault = await cloud.mf.getWorker('tachtach-vault');
+  assert.equal((await vault.fetch('https://anything.test/schoolKey')).status, 404);
+  const out = path.join(path.dirname(fileURLToPath(import.meta.url)), '../out');
+  assert.doesNotMatch(fs.readFileSync(path.join(out, 'worker.js'), 'utf8'), /probe\.test|unknown probe/);
+  for (const f of ['wrangler.jsonc', 'wrangler.vault.jsonc']) assert.match(fs.readFileSync(path.join(out, '..', f), 'utf8'), /"workers_dev": false/);
+});
