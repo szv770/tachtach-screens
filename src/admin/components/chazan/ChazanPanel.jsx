@@ -7,6 +7,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { colors, adminFonts, buttonPrimary, buttonSecondary } from '../../styles/admin-tokens.js';
 import { apiFetch, notify } from '../../hooks/useAdminState.js';
+import { pollEvery } from '../../../shared/liveLine.js';
 import Collapsible from '../ui/Collapsible.jsx';
 import { addDays, awayRange, isAway, TEFILOS } from '../../../shared/chazan.js';
 import { card, h3, small, chip, makeNamer, prettyDate } from './shared.js';
@@ -27,10 +28,10 @@ export default function ChazanPanel({ canEdit = true, onNavigate }) {
   const [adding, setAdding] = useState(false);
 
   const load = useCallback(async () => {
-    try { setView(await apiFetch('/api/chazan')); setError(''); } catch (e) { setError(e.message); }
+    try { setView(await apiFetch('/api/chazan')); setError(''); return true; } catch (e) { setError(e.message); return false; }
   }, []);
   useEffect(() => { load(); }, [load]);
-  useEffect(() => { const t = setInterval(load, 60000); return () => clearInterval(t); }, [load]);
+  useEffect(() => pollEvery(load, 60000), [load]);
 
   const run = async (path, method, body, okMsg, undo) => {
     setBusy(true);

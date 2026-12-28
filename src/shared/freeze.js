@@ -279,6 +279,27 @@ export function untilFor(req, ms, tz, { netzMinutes = null } = {}) {
   return undefined;
 }
 
+/**
+ * The next moment after `ms` at which the screen changes by itself (a freeze runs out, off-hours begin or end), or Infinity.
+ * The cloud version sets its alarm to it instead of looking every 15 seconds. Looks 40 clock times ahead; when nothing changed by
+ * then it returns the last of them, so the caller looks again there. (An edge inside the hour that the clock repeats in autumn is found
+ * once, not twice: the page's own look every five minutes then puts it right.)
+ */
+export function nextFreezeEdge(config, ms, tz) {
+  const c = config || defaultConfig();
+  const at = (t) => JSON.stringify(kioskView(c, t, tz).active);
+  const clocks = c.scheduleEnabled ? (c.windows || []).flatMap((w) => [parseHM(w.from), parseHM(w.to)]).filter((m) => m != null) : [];
+  let t = ms;
+  for (let i = 0; i < 40; i++) {
+    const until = c.manual?.until > t ? c.manual.until : Infinity;
+    const next = Math.min(until, ...clocks.map((m) => nextWallClock(t, m, tz)));
+    if (next === Infinity) return next;
+    if (at(next) !== at(next - 1)) return next;
+    t = next;
+  }
+  return t;
+}
+
 // ── what the kiosk gets ─────────────────────────────────────────────────────
 
 /** `freeze` in /api/state and the `freeze-update` SSE event. */

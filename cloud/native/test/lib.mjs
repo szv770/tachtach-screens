@@ -17,11 +17,11 @@ const HASH = bcrypt.hashSync(PASSWORD, 4);
 export const tick = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** `outside(request)` answers every fetch a school makes to the internet; without it such a fetch fails and is counted. `alarms`: let the schools' alarms really ring. */
-export async function startCloud({ dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tt-native-')), masterKey = randomBytes(32).toString('base64'), extraEnv = {}, outside, inspectorPort, https = false, alarms = false } = {}) {
+export async function startCloud({ dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tt-native-')), masterKey = randomBytes(32).toString('base64'), extraEnv = {}, outside, inspectorPort, port, https = false, alarms = false } = {}) {
   const school = config('wrangler.jsonc'); const vault = config('wrangler.vault.jsonc');
   const outsideCalls = [];
   const mf = new Miniflare(convertV4MiniflareOptions({
-    resourcePersistencePath: dir, telemetry: { enabled: false }, cf: false, https, ...(inspectorPort ? { inspectorPort } : {}),
+    resourcePersistencePath: dir, telemetry: { enabled: false }, cf: false, https, ...(port ? { port } : {}), ...(inspectorPort ? { inspectorPort } : {}),
     workers: [
       {
         name: school.name, modules: [{ type: 'ESModule', path: path.join(OUT, 'test/harness.js') }], modulesRoot: OUT,
@@ -47,7 +47,7 @@ export async function startCloud({ dir = fs.mkdtempSync(path.join(os.tmpdir(), '
     const r = await post({ school: id, provision: all });
     if (r.threw) throw new Error(r.threw);
     await (await registry()).put(`host:${host}`, JSON.stringify({ id }));
-    return { id, host, browser: (o) => browser(mf, host, o), probe: (what, arg) => probe(id, what, arg), app: (arg) => probe(id, 'app', arg), nap: () => nap(id) };
+    return { id, host, browser: (o) => browser(mf, host, o), line: (b, o) => openLine(mf, b, host, o), probe: (what, arg) => probe(id, what, arg), app: (arg) => probe(id, 'app', arg), nap: () => nap(id) };
   }
   return { mf, dir, masterKey, probe, post, nap, addSchool, registry, outsideCalls, stop: () => mf.dispose(), remove: () => fs.rmSync(dir, { recursive: true, force: true }) };
 }
@@ -97,6 +97,26 @@ export function browser(mf, host, { ip = `203.0.113.${1 + Math.floor(Math.random
     },
   };
   return self;
+}
+
+/** The live line, as a page opens it. `tv`: the made-up pairing of the test build (app-entry.mjs). `got` = the messages, `closed` = the close code. */
+export async function openLine(mf, b, host, { origin = `https://${host}`, headers = {}, tv, path = '/live-line' } = {}) {
+  const jar = [...b.jar]; if (tv && !jar.length) jar.push(['__Host-tt_live', 'made-up']);
+  const h = { upgrade: 'websocket', 'cf-connecting-ip': b.ip, origin, ...(jar.length ? { cookie: jar.map(([k, v]) => `${k}=${v}`).join('; ') } : {}), ...(tv ? { 'x-made-up-tv': tv } : {}), ...headers };
+  for (const k of Object.keys(h)) if (h[k] === null) delete h[k];
+  const r = await mf.dispatchFetch(`https://${host}${path}`, { headers: h });
+  const l = { status: r.status, got: [], at: [], closed: null, ws: r.webSocket };
+  if (!r.webSocket) return l;
+  l.ws.accept();
+  l.ws.addEventListener('message', (e) => { if (e.data === 'pong') { l.pongs = (l.pongs || 0) + 1; return; } const m = JSON.parse(e.data); if (m.type === 'bye') { l.closed = m.data.code; l.ws.close(); return; } l.got.push(m); l.at.push(Date.now()); });
+  l.ws.addEventListener('close', (e) => { l.closed ??= e.code; l.gone = true; });
+  l.types = () => l.got.map((m) => m.type);
+  l.clear = () => { l.got.length = 0; l.at.length = 0; };
+  /** Waits for a message of this type (or for the line to close, with 'close'). */
+  l.wait = async (type, ms = 3000) => { for (const end = Date.now() + ms; Date.now() < end; await tick(5)) { if (type === 'close' ? l.closed !== null : l.got.some((m) => m.type === type)) return type === 'close' ? l.closed : l.at[l.got.findIndex((m) => m.type === type)]; } throw new Error(`no ${type} within ${ms} ms; got ${JSON.stringify(l.got).slice(0, 300)}, closed ${l.closed}`); };
+  await l.wait('connected');
+  l.clear();
+  return l;
 }
 
 /** Every byte the engine wrote to disk for this cloud. */

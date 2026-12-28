@@ -16,9 +16,9 @@ export function slideMs(slide, overrideSeconds) {
   return Math.max(0, Math.round(Number(s) * 1000)) || 0;
 }
 
-/** The compact list the kiosk reports: size-capped, ids only. */
-export function toList(slides) {
-  return (Array.isArray(slides) ? slides : []).slice(0, MAX_LIST).map((s) => ({ id: String(s.id ?? '').slice(0, 64), ms: slideMs(s) }));
+/** The compact list the kiosk reports: size-capped, ids only. `asked`: slide id -> the ms a slide asked for itself (long text, several pages). */
+export function toList(slides, asked = {}) {
+  return (Array.isArray(slides) ? slides : []).slice(0, MAX_LIST).map((s) => ({ id: String(s.id ?? '').slice(0, 64), ms: asked[s.id] ?? slideMs(s) }));
 }
 
 /** Clean an untrusted list (server side). Returns [] when nothing usable. */
@@ -74,6 +74,12 @@ export function simulate(report, now, { currentIds } = {}) {
     i = (i + 1) % list.length;
   }
   return { known: true, index: i, slideId: list[i].id, elapsedMs: 0, remainingMs: null, paused: false, stuck: true };
+}
+
+/** The cloud version's TV does not report an ordinary next slide (each report would wake the school), so a report is walked forward to now. */
+export function walkReport(report) {
+  const at = report && simulate({ list: report.slides, slideId: report.slideId, startedAt: 0, paused: !!(report.paused || report.held) }, Math.max(0, Number(report.elapsedMs) || 0));
+  return at?.known ? { ...report, slideId: at.slideId, elapsedMs: at.elapsedMs } : report;
 }
 
 /**

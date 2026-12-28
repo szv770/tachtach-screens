@@ -29,12 +29,13 @@
  * (an escape hatch if a future page needs something this policy forbids).
  */
 import crypto from 'node:crypto';
+import { cloudNative } from './cloudNative.js';
 
 const GFONTS_CSS = 'https://fonts.googleapis.com';
 const GFONTS_FILES = 'https://fonts.gstatic.com';
 
-/** kind: 'admin' | 'screen' | 'auth' */
-export function buildCsp(kind, nonce) {
+/** kind: 'admin' | 'screen' | 'auth'. `lineHost`: cloud version only, the address of its live line (older Safaris do not count wss: as 'self'). */
+export function buildCsp(kind, nonce, lineHost = null) {
   const scriptSrc = ["'self'"];
   if (kind === 'auth') scriptSrc.push(`'nonce-${nonce}'`);
 
@@ -55,7 +56,7 @@ export function buildCsp(kind, nonce) {
     'img-src': imgSrc,
     'media-src': ["'self'", 'blob:'],
     'frame-src': frameSrc,
-    'connect-src': ["'self'"],
+    'connect-src': ["'self'", ...(lineHost ? [`wss://${lineHost}`] : [])],
     'worker-src': ["'self'"],
     'manifest-src': ["'self'"],
     'object-src': ["'none'"],
@@ -77,6 +78,8 @@ export function cspKind(pathname) {
 /** For any other HTML (404 pages, stray documents): nothing may load or run, and nothing may frame it. */
 export const LOCKED_CSP = "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
 
+export const lineHostOf = (req) => (cloudNative() ? req.get('host') : null); // set by our own front door there
+
 /** Express middleware: sets the header on page routes and exposes res.locals.cspNonce. */
 export function cspMiddleware(req, res, next) {
   const name = process.env.CSP_REPORT_ONLY ? 'Content-Security-Policy-Report-Only' : 'Content-Security-Policy';
@@ -84,7 +87,7 @@ export function cspMiddleware(req, res, next) {
   if (kind) {
     const nonce = crypto.randomBytes(16).toString('base64');
     res.locals.cspNonce = nonce;
-    res.setHeader(name, buildCsp(kind, nonce));
+    res.setHeader(name, buildCsp(kind, nonce, lineHostOf(req)));
     return next();
   }
   // Every other response that turns out to be HTML (a 404 page, an error page, an unexpected

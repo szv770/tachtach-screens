@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { apiFetch } from '../hooks/useAdminState.js';
+import { pollEvery } from '../../shared/liveLine.js';
 
 /**
  * One shared copy of GET /api/freeze for everything in the admin that shows or controls the
@@ -9,19 +10,20 @@ import { apiFetch } from '../hooks/useAdminState.js';
  * phone's clock is off.
  */
 let snap = { data: null, error: null, offset: 0, loaded: false };
-let timer = null;
+let timer = null; // stops the polling
 const subs = new Set();
 const emit = (patch) => { snap = { ...snap, ...patch }; subs.forEach((f) => f()); };
 const take = (data) => emit({ data, error: null, loaded: true, offset: Number.isFinite(data?.now) ? data.now - Date.now() : snap.offset });
 
+/** False when it did not work: pollEvery then asks again soon. */
 export async function refreshFreeze() {
-  try { take(await apiFetch('/api/freeze')); } catch (e) { emit({ error: e.message, loaded: true }); }
+  try { take(await apiFetch('/api/freeze')); return true; } catch (e) { emit({ error: e.message, loaded: true }); return false; }
 }
 
 function subscribe(fn) {
   subs.add(fn);
-  if (!timer) { refreshFreeze(); timer = setInterval(refreshFreeze, 15000); }
-  return () => { subs.delete(fn); if (!subs.size && timer) { clearInterval(timer); timer = null; } };
+  if (!timer) { refreshFreeze(); timer = pollEvery(refreshFreeze, 15000); }
+  return () => { subs.delete(fn); if (!subs.size && timer) { timer(); timer = null; } };
 }
 
 /** { mode, message?, style?, duration?, minutes?, at? } -> the new state. Throws the server's plain-English error. */

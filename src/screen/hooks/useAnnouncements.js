@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { pollEvery } from '../../shared/liveLine.js';
+import { serverNow } from '../../shared/serverClock.js';
 import { selectActive } from '../../shared/announcements.js';
 import { autoItemsFor } from '../../shared/kiddushLevana.js';
 import { guestTakeoverItems } from '../../shared/shiurim.js';
@@ -20,20 +22,20 @@ import { occasionItems, ctxFrom as occasionCtx } from '../../shared/occasions.js
  * via updatedAt) changes, so rotation/memos don't churn every tick.
  */
 export function useAnnouncements(items, tz, auto) {
-  const [now, setNow] = useState(() => new Date());
+  const [now, setNow] = useState(() => new Date(serverNow()));
   const [shown, setShown] = useState({});
   useEffect(() => {
-    const id = setInterval(() => setNow(new Date()), 1000);
+    const id = setInterval(() => setNow(new Date(serverNow())), 1000);
     return () => clearInterval(id);
   }, []);
   const klOn = auto?.settings?.kiddushLevana?.enabled !== false && !!auto?.settings;
   useEffect(() => {
     if (!klOn) return undefined;
     let alive = true;
-    const load = () => fetch('/api/kiddush-levana/shown').then((r) => (r.ok ? r.json() : {})).then((j) => alive && setShown(j || {})).catch(() => {});
+    const load = () => fetch('/api/kiddush-levana/shown').then((r) => (r.ok ? r.json() : {})).then((j) => { if (alive) setShown(j || {}); }).catch(() => false);
     load();
-    const id = setInterval(load, 20000);
-    return () => { alive = false; clearInterval(id); };
+    const stop = pollEvery(load, 20000);
+    return () => { alive = false; stop(); };
   }, [klOn]);
   const extra = klOn ? autoItemsFor({ settings: auto.settings, cache: auto.cache, kiddushLevanaShown: shown }, now) : [];
   // a guest speaker's day banner / one-time takeover (src/shared/shiurim.js): virtual, never stored, same selectActive() as real posts

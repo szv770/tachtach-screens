@@ -1,10 +1,11 @@
 import { useState, useEffect } from 'react';
+import { serverNow } from '../../shared/serverClock.js';
 
 export function useClock() {
-  const [time, setTime] = useState(new Date());
+  const [time, setTime] = useState(() => new Date(serverNow()));
 
   useEffect(() => {
-    const id = setInterval(() => setTime(new Date()), 1000);
+    const id = setInterval(() => setTime(new Date(serverNow())), 1000);
     return () => clearInterval(id);
   }, []);
 

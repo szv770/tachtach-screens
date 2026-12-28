@@ -8,6 +8,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { colors, adminFonts } from '../../styles/admin-tokens.js';
 import { can, effectiveCaps } from '../../../shared/permissions.js';
 import { apiFetch, notify } from '../../hooks/useAdminState.js';
+import { pollEvery } from '../../../shared/liveLine.js';
 import { ConfirmDialog, ToggleSwitch } from '../ui.jsx';
 import Icon from '../ui/Icon.jsx';
 import StatusChip from './StatusChip.jsx';
@@ -36,7 +37,7 @@ export default function DataPackCard({ me }) {
   const fileRef = useRef(null);
 
   const load = useCallback(async () => {
-    try { const d = await apiFetch(API); if (alive.current) { setInfo(d); setError(''); } } catch (e) { if (alive.current) setError(e.message); }
+    try { const d = await apiFetch(API); if (alive.current) { setInfo(d); setError(''); } return true; } catch (e) { if (alive.current) setError(e.message); return false; }
   }, []);
 
   const running = info?.job?.state === 'running';
@@ -44,8 +45,8 @@ export default function DataPackCard({ me }) {
     alive.current = true;
     if (!allowed) return undefined;
     load();
-    const t = setInterval(load, running ? 2000 : 20000);
-    return () => { alive.current = false; clearInterval(t); };
+    const stop = pollEvery(load, running ? 2000 : 20000);
+    return () => { alive.current = false; stop(); };
   }, [allowed, load, running]);
 
   if (!allowed) return null;

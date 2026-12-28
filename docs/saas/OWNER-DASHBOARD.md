@@ -85,6 +85,7 @@ Sign-in: Cloudflare Access in front of the dashboard only (never "all Workers": 
 | TV broken or swapped | **Replace this TV**: the new one takes over name and place, the old pass stops at once and its saved content is cleared |
 | Late payment | Reminds the developer only (14 days before, when late, 30 days late). Never switches a school off |
 | Pause | Admin becomes look-only, TVs keep running. Undo at once |
+| School switched off | Not only `off` in the registry: also tell the school's object to close its open live lines and drop its alarm (`NO-SERVER-PLAN.md` step 3) |
 | School leaves | One guided page: last day, their export, neutral page on the TV, 30-day wait **kept by the school** and cancellable by its admin, then wiped; gone from backups within 30 days after |
 | Something was deleted | Undo, or bring back one thing from the nightly copy. A full rewind is for disasters: it also brings back removed logins, so sessions end and removals are applied again |
 | Developer ill or away | One backup person with their own sign-in, sealed envelope with the codes, "Away until" sends alerts to them |

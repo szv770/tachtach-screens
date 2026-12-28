@@ -31,7 +31,7 @@ const PACKAGE_SWAPS = {
 };
 const SOURCE_SWAPS = {
   'src/server/safeFetch.js': 'safeFetch.mjs', 'src/server/cloudStore.js': 'cloudStore.mjs', 'src/server/selfFetch.js': 'selfFetch.mjs',
-  'src/server/mcp/executor.js': 'executor.mjs', 'src/server/mcp/previewToken.js': 'previewToken.mjs',
+  'src/server/sse.js': 'sse.mjs', 'src/server/mcp/executor.js': 'executor.mjs', 'src/server/mcp/previewToken.js': 'previewToken.mjs',
 };
 
 const appPlugin = (seen) => ({
@@ -89,6 +89,13 @@ async function buildApp(entry) {
   };
 }
 
+/** Tells the page that it comes from the cloud version: it then uses the live line, not SSE and polling (src/shared/liveLine.js). */
+function asCloudPage(html) {
+  const out = html.replace(/<html /, '<html data-live="line" ');
+  if (out === html) throw new Error('no <html ...> in a page shell');
+  return out;
+}
+
 function listFiles(dir, base = '') {
   return fs.readdirSync(path.join(dir, base), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? listFiles(dir, `${base}${e.name}/`) : [`${base}${e.name}`]));
 }
@@ -105,7 +112,7 @@ export async function buildAll({ test = false } = {}) {
 
   const files = listFiles(DIST).filter((f) => !f.startsWith('src/'));
   for (const f of files) { fs.mkdirSync(path.dirname(path.join(OUT, 'assets', f)), { recursive: true }); fs.copyFileSync(path.join(DIST, f), path.join(OUT, 'assets', f)); }
-  const shells = Object.fromEntries(['src/admin/index.html', 'src/screen/index.html'].map((f) => [f, fs.readFileSync(path.join(DIST, f), 'utf8')]));
+  const shells = Object.fromEntries(['src/admin/index.html', 'src/screen/index.html'].map((f) => [f, asCloudPage(fs.readFileSync(path.join(DIST, f), 'utf8'))]));
 
   const app = await buildApp(at('app/entry.mjs'));
   fs.writeFileSync(path.join(OUT, 'app.mjs'), app.code);

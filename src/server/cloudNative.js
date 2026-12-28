@@ -54,10 +54,6 @@ export function explainRefusals(_req, res, next) {
   refusals.run(seen, next);
 }
 
-// ── Live updates ────────────────────────────────────────────────────────────
-/** An open SSE line would keep the school awake (and paid for). 204 tells the browser to stop trying; the live line comes in step 3. */
-export const noStreamYet = (_req, res) => res.status(204).end();
-
 // ── Not there yet ───────────────────────────────────────────────────────────
 const LATER = [
   [/^\/api\/(upload|logo|fonts|shiurim\/photo)\/?$/, 'Adding pictures, videos, PDFs and fonts'],

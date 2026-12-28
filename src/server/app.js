@@ -79,7 +79,8 @@ import { startMivtzahScheduler } from './mivtzah-scheduler.js';
 import { migrateSettingsKeys } from './settings-migrate.js';
 import { ensureBuiltinSlides } from './builtin-slides.js';
 import { isWindowsReservedName } from './platform.js';
-import { cloudNative, hostCookies, cloudLater, explainRefusals, noStreamYet } from './cloudNative.js';
+import { lineGate, orTv } from './lineGate.js';
+import { cloudNative, hostCookies, cloudLater, explainRefusals } from './cloudNative.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -359,12 +360,12 @@ export function createApp() {
 
   // ── 6. Guard on kiosk routes — kiosk (localhost) or a logged-in admin ─
   app.use('/screen', localhostOrAuth);
-  app.use('/stream', stateGate); // kiosk, a logged-in admin, or a live-view watcher (src/server/live.js)
+  app.use('/stream', cloudNative() ? orTv(stateGate) : stateGate); // kiosk, a logged-in admin, or a live-view watcher (src/server/live.js)
   app.use('/stream', viewerStreamLimiter); // viewers only: reconnect storms / stream floods
   app.use(liveRouter); // public /live (type the word) and /live/:word (read-only copy of the screen)
 
   // ── 6b. SSE stream route (before static serving) ────────────────────
-  app.use('/stream', cloudNative() ? noStreamYet : screenRouter);
+  app.use('/stream', cloudNative() ? lineGate : screenRouter); // cloud: an open SSE stream would keep the school awake; the live line instead (lineGate.js)
 
   // ── 6c. State endpoint — kiosk (localhost, no login) or a logged-in admin ─
   // csrfProtection is included here NOT to validate (GET is exempt) but so the
@@ -437,6 +438,7 @@ export function createApp() {
         // Video layout: only WHETHER a video link is saved and what kind it is. The address itself is never in here.
         videoLink: await videoLinkStore.status().then(({ set, kind }) => ({ set, kind })).catch(() => ({ set: false, kind: null })),
       };
+      if (cloudNative()) res.set('x-tt-now', String(Date.now())); // a TV can have a wrong clock (src/shared/serverClock.js); on the Pi it is the same clock
       res.json(req.liveViewer ? viewerState(body) : body); // live viewers get the allow-listed copy (src/server/live.js)
     } catch (err) {
       res.status(500).json({ error: 'Failed to read state' });

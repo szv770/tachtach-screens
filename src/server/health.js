@@ -13,7 +13,8 @@ import { dataDir } from './dataDir.js';
 import { largeDocuments } from './cloudStore.js';
 import { getScreenState, getAlive, getWatchdogStatus } from './screenState.js';
 import { kioskRestartState } from './kioskRestart.js';
-import { judgeAlive } from '../shared/kioskAlive.js';
+import { judgeAlive, CLOUD_LIMITS } from '../shared/kioskAlive.js';
+import { cloudNative } from './cloudNative.js';
 import { getKioskClientCount, getKioskLastSeenAt, getKioskConnectedSince } from './sse.js';
 import { getAlbumStatus } from './google-photos.js';
 import { pdfToolsAvailable } from './pdf.js';
@@ -32,7 +33,7 @@ export function screenStatus() {
   const clients = getKioskClientCount();
   const a = getAlive();
   const now = Date.now();
-  const verdict = judgeAlive({ connected: clients > 0, connectedSince: getKioskConnectedSince(), aliveAt: a.at, frameAgeMs: a.frameAgeMs, visible: a.visible, now });
+  const verdict = judgeAlive({ connected: clients > 0, connectedSince: getKioskConnectedSince(), aliveAt: a.at, frameAgeMs: a.frameAgeMs, visible: a.visible, now }, cloudNative() ? CLOUD_LIMITS : undefined);
   const dog = getWatchdogStatus();
   const restart = kioskRestartState();
   return {
