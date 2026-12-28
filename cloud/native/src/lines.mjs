@@ -53,12 +53,13 @@ export class Lines {
     for (const m of [{ type: 'connected', data: {} }, ...first]) ws.send(JSON.stringify(m));
     this.#check = true; // somebody may have been signed out between the gate and here
   }
-  #close(ws, code) { try { ws.close(code, ''); } catch { /* already closed */ } }
+  /** `bye` first: when a line is closed from outside its own message, the engine keeps the connection half open, and the page's close event comes seconds late (measured 2026-12-28). */
+  #close(ws, code) { try { ws.send(JSON.stringify({ type: 'bye', data: { code } })); ws.close(code, ''); } catch { /* already closed */ } }
   /** A page only ever says "ping". Anything else, however small or big, ends the line: every message would wake the school. */
   unwanted(ws) { this.#close(ws, CLOSE.unwanted); }
-  closed(ws, code) {
+  closed(ws) {
     if (ws.deserializeAttachment()?.grant.kind === 'tv') this.#seen();
-    this.#close(ws, code === undefined || code === 1005 || code === 1006 ? 1000 : code);
+    try { ws.close(1000, ''); } catch { /* already closed */ }
   }
 
   // ── When a TV was last here ──

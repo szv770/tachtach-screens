@@ -314,7 +314,7 @@ export class School extends DurableObject {
     return new Response(null, { status: 101, webSocket: client });
   }
   webSocketMessage(ws) { this.#lines.unwanted(ws); }
-  webSocketClose(ws, code) { this.#lines.closed(ws, code); }
+  webSocketClose(ws) { this.#lines.closed(ws); }
   webSocketError(ws) { this.#lines.closed(ws); }
 
   // ── For this Worker only (no web address leads here) ──────────────────────

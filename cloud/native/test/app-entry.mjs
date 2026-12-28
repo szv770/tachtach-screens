@@ -4,8 +4,13 @@ import * as storage from '../../../src/server/storage.js';
 import { internalHeaders, isLocalRequest } from '../../../src/server/middleware.js';
 import { safeFetch } from '../../../src/server/safeFetch.js';
 import { previewSigner } from '../../../src/server/mcp/previewToken.js';
+import { pairing } from '../../../src/server/lineGate.js';
 import fs from 'node:fs';
 import bcrypt from 'bcrypt';
+
+/** Pairing comes in step 5. Until then this made-up one, in the test build only, stands in for it. */
+pairing.find = async (req) => req.headers['x-made-up-tv'] ?? null;
+pairing.valid = async (id) => id !== 'unpaired' && !fs.existsSync(`${process.env.TACHTACH_DATA_DIR}/unpaired-${id}`);
 
 const caught = []; const Bytes = Uint8Array;
 let noting = false;
@@ -62,6 +67,7 @@ export async function inspect({ what, ...a }) {
   if (what === 'pollute') { let threw = false; try { Object.prototype.pollutedBy = a.by; } catch { threw = true; } try { Array.prototype.pollutedBy = a.by; } catch { /* the same */ } return threw; }
   if (what === 'polluted') return { object: ({}).pollutedBy ?? null, array: [].pollutedBy ?? null };
   if (what === 'chain') { let n = 0; await new Promise((done) => { const again = async () => { n++; await null; setTimeout(again, 1); }; again(); setTimeout(done, 300); }); return n; }
+  if (what === 'unpair') { fs.writeFileSync(`${process.env.TACHTACH_DATA_DIR}/unpaired-${a.id}`, ''); return null; }
   if (what === 'read') return storage.readJSON(a.name);
   if (what === 'file') return fs.readFileSync(`${process.env.TACHTACH_DATA_DIR}/${a.name}`, 'utf8');
   if (what === 'write') { try { await storage.writeJSON(a.name, a.bytes ? { filler: 'x'.repeat(a.bytes) } : a.value); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; } }

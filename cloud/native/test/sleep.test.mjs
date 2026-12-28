@@ -47,22 +47,17 @@ test('a timer that keeps starting itself is stopped', async () => {
 test('left alone it really falls asleep, with a line open, and the line survives', async () => {
   const s = await cloud.addSchool({ host: 'two.test' });
   const b = s.browser(); await b.login();
-  const line = (h) => cloud.mf.dispatchFetch('https://two.test/live-line', { headers: { upgrade: 'websocket', origin: 'https://two.test', ...h } });
-  const cookie = [...b.jar].map(([k, v]) => `${k}=${v}`).join('; ');
-  assert.equal((await line({})).status, 404, 'a stranger gets no line');
-  assert.equal((await line({ cookie, origin: 'https://evil.test' })).status, 403);
-  const r = await line({ cookie });
-  assert.equal(r.status, 101);
-  const ws = r.webSocket; ws.accept(); const got = []; ws.addEventListener('message', (e) => got.push(e.data));
+  const line = await s.line(b);
+  assert.equal(line.status, 101);
   const before = await s.probe('born');
   await tick(14_000); // the engine lets go of an idle object after about ten seconds
-  ws.send('ping'); await tick(200);
-  assert.deepEqual(got, ['pong'], 'the line is still open');
+  line.ws.send('ping'); await tick(200);
+  assert.equal(line.pongs, 1, 'the line is still open'); assert.deepEqual(line.got, []);
   const later = await s.probe('born');
   assert.notEqual(later.born, before.born, 'it was dropped from memory by itself');
   assert.equal(later.awake, false, 'and the ping did not start the app');
   assert.equal((await b.get('/api/me')).status, 200, 'it wakes on the next request');
-  ws.close();
+  line.ws.close();
 });
 
 /** What is really in use: taking a heap snapshot makes the engine throw away its garbage first. */

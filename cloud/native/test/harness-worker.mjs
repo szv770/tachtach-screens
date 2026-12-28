@@ -29,6 +29,8 @@ export class School extends RealSchool {
     if (what === 'callAlarm') { await this.alarm(); return { at: await this.ctx.storage.getAlarm(), wanted: this.wanted }; }
     if (what === 'fault') { this.fault = arg; return null; }
     if (what === 'twoSaves') { this.fault = { slowOnce: 300 }; await Promise.all([this.putDocument('menu.json', '{"v":"older"}'), this.putDocument('menu.json', '{"v":"newer"}')]); return null; }
+    if (what === 'meta') { const v = this.sql.exec('SELECT value FROM meta WHERE name = ?', arg).toArray()[0]?.value ?? null; return typeof v === 'string' ? v : v && 'bytes'; }
+    if (what === 'attached') return this.ctx.getWebSockets().map((ws) => ws.deserializeAttachment());
     if (what === 'env') return Object.keys(this.env);
     if (what === 'born') return { born: this.born, awake: !!this.current() };
     if (what === 'logs') return this.logs;

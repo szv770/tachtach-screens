@@ -56,9 +56,10 @@ export function createLine({ url, probeUrl = '/stream', always = false, doc = do
       cancel(beat); ping(); // anything heard proves that the line works
       if (e.data === 'pong') return;
       let m = null; try { m = JSON.parse(e.data); } catch { return; }
+      if (m?.type === 'bye') return ended(m.data || {}); // the line is closed; its close event can come much later
       if (typeof m?.type === 'string' && !m.type.startsWith('line-')) tell(m);
     };
-    mine.onclose = async ({ code }) => {
+    const ended = mine.onclose = async ({ code }) => {
       if (mine !== ws) return;
       drop();
       if (opened && now() - since > MINUTE) tries = 0; // a line that dies at once does not start the pauses over
