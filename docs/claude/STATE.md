@@ -2,6 +2,14 @@
 
 Last updated 2026-10-26. Owner = the school's tech lead (non-developer; wants plain-English answers, multi-choice questions over typing, English-first UI with Hebrew as a nice extra, premium look, mobile-first admin, SaaS-ready thinking: another yeshiva should be able to get its own screen setup without a huge job).
 
+## NOW (2026-12-29): going live in the cloud
+- **Owner's yes for moving the REAL school** (2026-12-29: "i am ready to move the real school"), once the fixes are in and the made-up school passed online. They were building the data pack on the Pi that day.
+- **Wanted: ONE command for the Pi over SSH** that does it all: newest version, the move (copy, compare, finish), then the Pi's own screen shows the cloud version (`/tv`) until the stick is plugged in. Must be able to go back. Nothing built yet; the parts are `src/server/move.js` and the kiosk's address in `deploy/`.
+- **"The cloud should run it all"**: after the move nothing may depend on the Pi. The data pack is copied ONCE (Hayom Yom is the same every year). Later: a pack for schools that never had a Pi.
+- **Layout:** Chazan can be one of the small boxes (only two names a day).
+- Review found 17 faults; fixes in branches `golive/fix-keep`, `golive/fix-tv`, `golive/fix-daily` (each with a `-checked` branch after the second look). Then: merge, whole test run, bucket `tachtach-files`, deploy, try with the made-up school, then the real one. Order and limits: `docs/saas/NO-SERVER-PLAN.md`.
+- The Cloudflare key of this environment ends 2026-12-30 04:59 UTC.
+
 ## What exists now (all shipped to `main`)
 The 2026-10 **admin redesign** is complete: Direction A "Seal" look (`docs/design/2026-10-18-admin-upgrade/` = SPEC.md owner decisions, DESIGN-NOTES.md tokens, mockups), 5-area shell (Home / Screen / Schedule / Announce / Look & Settings; mobile tab bar + ＋ FAB, desktop sidebar), global search, ui kit (`src/admin/components/ui/`), capability-based roles (Full editor / Messages only / View only + per-person tweaks), Slides (2-step New slide, pencil popups, PDF slides), Media (Library/Photos/Web/Feeds + measured screen size), Schedule (wizard, week view, groups Aleph/Bais/Gimmel, categories kinds, stages), Announce (quick-message templates, banner still/scrolling, letters/saved letters, automatic Kiddush Levana), Home dashboard, History/Undo, Change tomorrow, Health + software update from the website, Freeze/Blank screen, Live Preview that follows the TV, 3 schedule views on the kiosk (Whole day / Timeline / Focus / Auto), AutoScroll long text, 3 security audits + fixes. Details per feature: CLAUDE.md changelog (newest 8) and `docs/claude/CHANGELOG.md` (older), `FEATURES.md`, `ARCHITECTURE.md`, `ADMIN_FEATURE_MAP.md`.
 
