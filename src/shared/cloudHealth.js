@@ -20,8 +20,14 @@ export function goneTvs(screens, resting, now, goneMs = GONE_MS) {
   return gone.map((s) => s.id);
 }
 
+/** A TV says something every 30 s. One missed time: not off yet, but nobody should be told what it shows. After 90 s it counts as off. */
+export const MISSED_MS = 40_000;
+export const NOT_ANSWERING = 'Not answering, checking...';
+/** Every TV that counts as on is silent. */
+export const allWaiting = (screens) => { const on = (screens || []).filter((s) => s.online); return on.length > 0 && on.every((s) => s.waiting); };
 /** "On", "On, but its picture stands still", "Off · last seen 3 hours ago": one TV in a few words. */
 export function tvWords(s, now) {
+  if (s.online && s.waiting) return NOT_ANSWERING;
   if (!s.online) return s.lastSeenAt ? `Off · last seen ${ago(now - Date.parse(s.lastSeenAt))}` : 'Off';
   if (s.picture === 'frozen') return 'On, but its picture stands still';
   return s.picture === 'ok' ? `On · picture checked ${ago(now - s.pictureAt)}` : 'On · picture not checked yet';
@@ -29,6 +35,7 @@ export function tvWords(s, now) {
 export function tvsHeadline(screens) {
   const on = screens.filter((s) => s.online).length;
   if (!screens.length) return 'No TV is connected yet';
+  if (allWaiting(screens)) return screens.length === 1 ? 'Your TV is not answering, checking...' : 'The TVs are not answering, checking...';
   if (screens.length === 1) return on ? 'Your TV is on' : 'Your TV is off';
   return on === screens.length ? `All ${on} TVs are on` : `${on} of ${screens.length} TVs ${on === 1 ? 'is' : 'are'} on`;
 }

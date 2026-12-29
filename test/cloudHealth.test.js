@@ -22,6 +22,7 @@ test('a TV is missing after a quarter of an hour, only while the screen was mean
 });
 
 test('words for one TV and for all', () => {
+  assert.match(tvWords(tv({ online: true, picture: 'ok', waiting: true }), NOW), /Not answering/); assert.match(tvsHeadline([tv({ online: true, waiting: true })]), /not answering/); assert.equal(tvsHeadline([tv({ online: true, waiting: true }), tv({ online: true })]), 'All 2 TVs are on');
   assert.equal(tvWords(tv(), NOW), 'Off · last seen 40 min ago'); assert.equal(tvWords(tv({ lastSeenAt: null }), NOW), 'Off');
   assert.equal(tvWords(tv({ online: true, picture: 'ok', pictureAt: NOW - 3 * MIN }), NOW), 'On · picture checked 3 min ago');
   assert.match(tvWords(tv({ online: true, picture: 'frozen' }), NOW), /stands still/); assert.match(tvWords(tv({ online: true }), NOW), /not checked yet/);

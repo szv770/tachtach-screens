@@ -25,6 +25,13 @@ set -u
 
 SCREEN_URL="${SCREEN_URL:-http://127.0.0.1:3000/screen}"
 HTTPS_SCREEN_URL="${HTTPS_SCREEN_URL:-https://127.0.0.1:3443/screen}"
+# After the move to the cloud (deploy/move-to-cloud.sh) this Pi's TV shows the cloud: one https address in this file.
+CLOUD_URL=""
+CLOUD_FILE="$HOME/.config/tachtach/screen-url"
+if [ -f "$CLOUD_FILE" ]; then
+  read -r CLOUD_URL < "$CLOUD_FILE" || true
+  if [[ "$CLOUD_URL" =~ ^https://[a-z0-9.-]+/tv$ ]]; then SCREEN_URL="$CLOUD_URL"; else CLOUD_URL=""; fi
+fi
 EXTRA_FLAGS=()
 UID_NUM="$(id -u)"
 
@@ -44,7 +51,7 @@ for i in $(seq 1 120); do
   if curl -fs -o /dev/null --max-time 2 "$SCREEN_URL"; then
     break
   fi
-  [ "$i" -eq 1 ] && log "waiting for TachTach server at $SCREEN_URL..."
+  [ "$i" -eq 1 ] && log "waiting for $SCREEN_URL..."
   sleep 1
 done
 
@@ -53,6 +60,7 @@ done
 # accepted for localhost only. Falls back to plain http if it is not answering.
 # (First start only: the server creates the certificate just after it begins answering on http, so give it up to ~25 s.)
 for i in $(seq 1 25); do
+  [ -n "$CLOUD_URL" ] && break
   if curl -kfs -o /dev/null --max-time 2 "$HTTPS_SCREEN_URL"; then
     SCREEN_URL="$HTTPS_SCREEN_URL"
     EXTRA_FLAGS=(--allow-insecure-localhost)

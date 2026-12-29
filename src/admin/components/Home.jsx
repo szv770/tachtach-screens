@@ -19,7 +19,7 @@ import FreezeControl from './FreezeControl.jsx';
 import HomeJobs from './HomeJobs.jsx';
 import ScreenRestartCard from './ScreenRestartCard.jsx';
 import CloudTvCard, { GoneTvs } from './CloudTvCard.jsx';
-import { tvsHeadline } from '../../shared/cloudHealth.js';
+import { allWaiting, NOT_ANSWERING, tvsHeadline } from '../../shared/cloudHealth.js';
 import ChazanTodayCard from './chazan/ChazanTodayCard.jsx';
 import useIsMobile from '../hooks/useIsMobile.js';
 import { saveLastKnown } from '../lastKnown.js';
@@ -180,7 +180,7 @@ export default function Home({ state, me, siteName, onGo, onQuick, onMazelTov, o
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px', gap: '8px', flexWrap: 'wrap' }}>
               <h2 style={{ fontFamily: 'var(--f-display)', fontWeight: 600, fontSize: '20px', margin: 0 }}>On the screen now</h2>
               {st && (online
-                ? (st.alive?.status === 'frozen' ? <StatusChip tone="warn" label={hasLine() ? 'A picture stands still' : 'Connected but frozen'} /> : <StatusChip tone="live" label={st.screens?.length > 1 ? tvsHeadline(st.screens) : 'Screen connected'} />)
+                ? allWaiting(st.screens) ? <StatusChip tone="warn" label={NOT_ANSWERING} /> : (st.alive?.status === 'frozen' ? <StatusChip tone="warn" label={hasLine() ? 'A picture stands still' : 'Connected but frozen'} /> : <StatusChip tone="live" label={st.screens?.length > 1 ? tvsHeadline(st.screens) : 'Screen connected'} />)
                 : <StatusChip tone="off" label={lastSeen != null ? `Offline · seen ${ago(lastSeen)}` : 'Offline'} />)}
             </div>
             <div style={{ marginBottom: '4px' }}><TvStatusLine state={state} compact /></div>
@@ -188,7 +188,7 @@ export default function Home({ state, me, siteName, onGo, onQuick, onMazelTov, o
             {frozen && <Row icon="pause" label="Screen is" text={`Frozen (${frozen.mode})`} />}
             {st && (
               <Row icon="play" label="Playing now" testid="now-playing"
-                text={online ? (nowSlide ? `${nowSlide}${st.paused ? ' (paused)' : ''}` : st.paused ? 'Paused' : 'Waiting for the screen to report') : 'Nothing: the screen is not connected'}
+                text={online ? allWaiting(st.screens) ? NOT_ANSWERING : (nowSlide ? `${nowSlide}${st.paused ? ' (paused)' : ''}` : st.paused ? 'Paused' : 'Waiting for the screen to report') : 'Nothing: the screen is not connected'}
                 onClick={() => onGo('slides')} />
             )}
             {/* Each live post opens its own popup (on/off, when, seconds, place); 'All posts' opens the full list. */}

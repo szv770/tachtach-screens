@@ -17,7 +17,7 @@ export default function CloudTvCard({ st, onDone, paused = false, onPause, onRef
     try { const r = await opsApi.restartScreen('page', id); notify(r?.message || 'The page is loading again.', 'success'); setTimeout(() => onDone?.(), 8000); } catch (e) { notify(e.message, 'error'); }
     setBusy(false);
   };
-  const tone = (s) => (!s.online ? (st.gone?.includes(s.id) ? colors.danger : colors.muted) : s.picture === 'frozen' ? colors.warn : colors.success);
+  const tone = (s) => (!s.online ? (st.gone?.includes(s.id) ? colors.danger : colors.muted) : s.picture === 'frozen' || s.waiting ? colors.warn : colors.success);
   const btn = { minHeight: '48px', padding: '8px 12px', textAlign: 'center', borderRadius: 'var(--r-md)', border: `1px solid ${colors.border}`, background: colors.card, color: colors.text, fontFamily: 'inherit', fontSize: '15px', fontWeight: 700, cursor: 'pointer' };
   const off = (x) => (x ? { opacity: 0.55, cursor: 'default' } : {});
   return (

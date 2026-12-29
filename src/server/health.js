@@ -20,7 +20,7 @@ import { cloudNative } from './cloudNative.js';
 import { nightlyBackup } from './cloudSchool.js';
 import { getKioskClientCount, getKioskLastSeenAt, getKioskConnectedSince, getOnlineScreens, getScreenSeen, getScreenNotes } from './sse.js';
 import { screensStore, idOfKey } from './screensStore.js';
-import { goneTvs } from '../shared/cloudHealth.js';
+import { goneTvs, MISSED_MS } from '../shared/cloudHealth.js';
 import { resolveFreeze, sanitizeConfig, coversScreen } from '../shared/freeze.js';
 import { screenModeFor } from '../shared/shabbosPage.js';
 import { getAlbumStatus } from './google-photos.js';
@@ -87,6 +87,7 @@ export async function screensNow(now = Date.now()) {
   const screens = list.filter((s) => s.connected).map((s) => ({
     id: s.id, name: s.name, online: online.has(s.id), lastSeenAt: seen[s.id] ? new Date(seen[s.id]).toISOString() : null, joinedAt: s.joinedAt,
     picture: pictures[s.id]?.status ?? 'unknown', pictureAt: pictures[s.id]?.note?.at ?? null,
+    ...(online.has(s.id) && seen[s.id] && now - seen[s.id] > MISSED_MS ? { waiting: true } : {}),
   }));
   const config = sanitizeConfig(freeze); const tz = settings?.location?.timezone;
   const frozen = (ms) => resolveFreeze(config, ms, tz); const off = (ms) => screenModeFor(new Date(ms), cache?.zmanim?.today, settings) === 'off';
