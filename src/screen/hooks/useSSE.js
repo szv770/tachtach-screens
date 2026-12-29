@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { hasLine, pageLine, pollEvery } from '../../shared/liveLine.js';
-import { learnServerTime } from '../../shared/serverClock.js';
+import { learnServerTime, learnFromCopy, timeUnknown } from '../../shared/serverClock.js';
 import { keepCopy, wipeCopy } from '../lib/tvCopy.js';
 
 const isPreviewPage = () => new URLSearchParams(window.location.search).get('preview') === 'true' || /^\/live(\/|$)/.test(window.location.pathname);
@@ -75,9 +75,10 @@ export function useSSE(onEvent, onFullState, { enabled = true } = {}) {
         clearTimeout(renew);
         renew = setTimeout(() => leave('/screen', () => { try { sessionStorage.setItem('tt.reloaded', String(Date.now())); } catch { return; } window.location.reload(); }), wait + Math.random() * 20_000);
       };
-      const load = () => {
+      const load = (afterJump) => {
         const mine = ++asked;
         return fetch('/api/state').then((r) => {
+          if (afterJump === true && timeUnknown()) learnFromCopy(r); // it did not know the time, and now its clock was set
           if (!r.ok || r.headers.get('x-tt-saved')) return null; // the TV's own copy is no news: ask again soon
           learnServerTime(r); return r.json().then((data) => { if (tv) keepCopy(r, data); return data; });
         }).then((data) => { if (data && mine > shown) { shown = mine; onFullStateRef.current?.(data); } return !!data; }) // a slow older answer never replaces a newer one
@@ -94,7 +95,10 @@ export function useSSE(onEvent, onFullState, { enabled = true } = {}) {
         } else if (m.type !== 'changed') onEventRef.current(m);
       });
       const stop = pollEvery(load, 5000);
-      return () => { off(); stop(); clearTimeout(renew); clearTimeout(downTimer.current); };
+      let retry = null; // the device's clock jumped (cloud/native/page/clock.js): the school knows what time it is
+      const jumped = (left) => { clearTimeout(retry); load(true).then((ok) => { if (!ok && left > 0) retry = setTimeout(jumped, 5000, left - 1); }); };
+      const onJump = () => jumped(5); window.addEventListener('tt-clock-jump', onJump);
+      return () => { window.removeEventListener('tt-clock-jump', onJump); clearTimeout(retry); off(); stop(); clearTimeout(renew); clearTimeout(downTimer.current); };
     }
 
     function connect() {

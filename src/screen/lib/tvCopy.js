@@ -27,7 +27,7 @@ export function whatToKeep(state) {
   return { answers: [...answers], files: [...files] };
 }
 
-let last = { key: '', at: -Infinity }; let running = false; let off = false;
+let last = { key: '', at: -Infinity }; let sent = null; let running = false; let off = false;
 /** Called with every live answer of /api/state. */
 export async function keepCopy(r, state) {
   if (off || running || r.headers.get('x-tt-tv') !== '1' || !works()) return;
@@ -40,10 +40,12 @@ export async function keepCopy(r, state) {
       const reg = await navigator.serviceWorker.register('/tv-sw.js', { scope, updateViaCache: 'none' });
       if (reg.active) reg.update().catch(() => {}); // a new version of the program, when there is one
       await settled(reg.installing || reg.waiting);
-      if (scope === '/screen') reg.active?.postMessage({ tachtach: 'keep', ...list });
+      if (scope === '/screen') { if (!sent) navigator.serviceWorker.addEventListener('message', more); sent = list; reg.active?.postMessage({ tachtach: 'keep', ...list }); }
     }
   } catch (e) { console.warn('[copy]', e?.message); last.at = performance.now() - EVERY_MS + AGAIN_MS; } finally { running = false; }
 }
+/** The worker copies in turns, slowly; it says when it wants to go on (cloud/native/tv-sw/sw.js). */
+function more(e) { if (e.data?.tachtach === 'more') setTimeout(() => { if (!off) e.source?.postMessage({ tachtach: 'keep', ...sent }); }, e.data.wait); }
 const settled = (w) => (!w || ['activated', 'redundant'].includes(w.state) ? null : new Promise((f) => { w.addEventListener('statechange', () => { if (['activated', 'redundant'].includes(w.state)) f(); }); setTimeout(f, 120_000); }));
 
 /** This TV was disconnected in the admin: nothing of the school stays on it. */

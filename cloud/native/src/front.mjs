@@ -42,19 +42,47 @@ export function addressGroup(ip) {
   return all.slice(0, 3).map((x) => x.replace(/^0+(?=.)/, '')).join(':');
 }
 
+/** Pictures, fonts and album photos of the school. */
+const SCHOOL_FILE = /^\/(uploads|fonts|google-photos)\//i;
+
+/**
+ * Who asks: a stranger, a live viewer, a TV or a signed-in person. A whole building is one address, so each cookie that the school itself
+ * called good (`x-tt-good`, middleware.js and lineGate.js) has counters of its own: nobody else on the same Wi-Fi can use them up. A cookie
+ * can be made up, so until the school said yes all of one kind at one address share one counter. Kept in this Worker's memory only, by a short hash.
+ */
+const COOKIES = Object.entries({ staff: 'tachtach_session', viewer: 'tt_live', screen: 'tt_screen' }).map(([kind, name]) => [kind, new RegExp(`(?:^|;\\s*)__Host-${name}=([^;]+)`)]);
+const good = new Map(); // school|kind|hash -> when the school last said so
+const GOOD_MS = 10 * 60_000;
+async function visitor(request, id) {
+  const cookie = request.headers.get('cookie') ?? ''; const marks = {}; let kind = null; let known = null;
+  for (const [k, re] of COOKIES) {
+    const value = re.exec(cookie)?.[1]; if (!value) continue;
+    kind ??= k; if (k === 'viewer') continue; // a whole room has the same live word
+    const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))).subarray(0, 8)].map((b) => b.toString(16).padStart(2, '0')).join('');
+    marks[k] = `${id}|${k}|${hash}`;
+    if (!known && Date.now() - good.get(marks[k]) < GOOD_MS) { known = `${k}|${hash}`; kind = k; }
+  }
+  return { kind: kind ?? 'stranger', known, marks };
+}
+function remember(said, { marks }) {
+  const mark = marks[said.headers.get('x-tt-good')]; if (!mark) return said;
+  if (good.size >= 5000) good.clear();
+  good.set(mark, Date.now()); return said;
+}
+
 /**
  * Limits before a school wakes (wrangler.jsonc has the numbers). Cloudflare counts per place and roughly, so this stops floods, not
  * the sixth wrong password: the app's own lockouts do that. A missing limiter is a broken deploy and must be loud; one that fails
  * for a moment lets people through, because the app still has its own limits.
  */
-async function tooMany(request, url, id, env, isLine) {
+async function tooMany(request, url, id, env, isLine, from) {
   const who = `${id}|${addressGroup(request.headers.get('cf-connecting-ip'))}`;
   const cookie = request.headers.get('cookie') ?? '';
-  // Strangers, live viewers and signed-in people have a school-wide counter each, so a flood of strangers does not use up the staff's.
-  // A made-up cookie gets into the others: this makes it harder, not impossible.
-  const kind = /(?:^|;\s*)__Host-tachtach_session=[^;]/.test(cookie) ? 'staff' : /(?:^|;\s*)__Host-tt_live=[^;]/.test(cookie) ? 'viewer' : HAS_PASS.test(cookie) ? 'screen' : 'stranger';
-  const checks = [[env.LIMIT_ALL, who], [env.LIMIT_SCHOOL, `${id}|${kind}`]];
-  if (isLine) checks.push([env.LIMIT_LINE, who]);
+  // Files count by themselves: an album that a TV copies does not use up what its pages need.
+  const isFile = from.kind !== 'stranger' && SCHOOL_FILE.test(url.pathname);
+  const mine = `${who}|${from.known ?? from.kind}`;
+  const checks = [[isFile ? env.LIMIT_FILES : env.LIMIT_ALL, mine], [env.LIMIT_SCHOOL, `${id}|${from.kind}${from.known ? '|known' : ''}${isFile ? '|files' : ''}`]];
+  if (isLine) checks.push([env.LIMIT_LINE, mine]);
   // A whole room opens the live link at once; wrong words are counted by the app itself.
   if (/^\/live\/./i.test(url.pathname)) checks.push([env.LIMIT_LIVE, who]);
   else if (request.method === 'POST' && GET_IN.test(url.pathname)) checks.push([env.LIMIT_GET_IN, who]);
@@ -131,7 +159,7 @@ async function answer(request, env) {
     if (url.pathname === '/connect') return new Response(null, { status: 302, headers: { location: '/admin/screens', 'cache-control': 'no-store' } }); // short, to type on a phone; the code after # goes along
   }
   if (MOVE_PATH.test(url.pathname)) { // a program with a one-time code of its own, never a page
-    if (await tooMany(request, url, id, env, false)) return Response.json({ error: 'Too many requests. Please wait a minute.' }, { status: 429, headers: { 'cache-control': 'no-store', 'retry-after': '20' } });
+    if (await tooMany(request, url, id, env, false, { kind: 'stranger' })) return Response.json({ error: 'Too many requests. Please wait a minute.' }, { status: 429, headers: { 'cache-control': 'no-store', 'retry-after': '20' } });
     return moveDoor(request, url, id, env);
   }
   const isLine = request.headers.get('upgrade') !== null;
@@ -140,7 +168,8 @@ async function answer(request, env) {
   }
   if (url.pathname === TV_LINE) return isLine && request.method === 'GET' ? tvLine(request, env) : notFound();
   if ((isLine || url.pathname === LINE) && !(isLine && url.pathname === LINE && request.method === 'GET' && MAY_ASK.test(request.headers.get('cookie') ?? ''))) return notFound();
-  if (await tooMany(request, url, id, env, isLine)) {
+  const from = await visitor(request, id);
+  if (await tooMany(request, url, id, env, isLine, from)) {
     const headers = { 'cache-control': 'no-store', 'retry-after': '60' };
     if (request.method === 'GET' && (request.headers.get('accept') ?? '').includes('text/html')) return new Response(WAIT_PAGE, { status: 429, headers: { ...headers, 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff' } });
     return Response.json({ error: 'Too many requests. Please wait a minute.' }, { status: 429, headers });
@@ -149,7 +178,7 @@ async function answer(request, env) {
   // A GIF or a short video, or a piece of a long one: up to 50 MB. The school only says whether it may come (src/files.mjs).
   if (request.method === 'PUT' && (FILE_IN.test(url.pathname) || PART_IN.test(url.pathname))) {
     for (const h of ['content-length', 'content-type', 'transfer-encoding']) headers.delete(h);
-    return withFile(request, await school.fetch(new Request(url, { method: 'PUT', headers, redirect: 'manual' })), env.FILES, id);
+    return withFile(request, remember(await school.fetch(new Request(url, { method: 'PUT', headers, redirect: 'manual' })), from), env.FILES, id);
   }
-  return withFile(request, await school.fetch(new Request(request, { headers, redirect: 'manual' })), env.FILES, id);
+  return withFile(request, remember(await school.fetch(new Request(request, { headers, redirect: 'manual' })), from), env.FILES, id);
 }

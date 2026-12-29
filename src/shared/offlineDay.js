@@ -47,7 +47,8 @@ export function calculatedDay(iso, loc, { restEnds = true } = {}) {
 /** Where to calculate for, or null. The weather can be asked for another town, and a zip can be looked up wrong: a place that does not give the sunset we were told is not used. */
 function placeFor(settings, cache, known) {
   const zip = String(settings?.location?.zip ?? '').trim(); const w = cache?.weather?.location;
-  const found = locationFor(settings, w?.zip && zip && String(w.zip) !== zip ? { ...cache, weather: null } : cache);
+  const mine = (p) => (p?.zip && zip && String(p.zip) !== zip ? null : p);
+  const found = locationFor(settings, { ...cache, weather: mine(w) ? cache.weather : null, geo: mine(cache?.geo) });
   const loc = found && { ...found, candleMinutes: found.candleMinutes ?? cache.zmanim?.candleGap ?? null };
   if (!loc || !known) return loc;
   const told = zmanMinutes(known.z.sunset); const ours = zmanMinutes(calculatedDay(known.iso, loc)?.sunset);
@@ -57,10 +58,11 @@ function placeFor(settings, cache, known) {
 /** Sunset moves less than 3 minutes a day where schools are. Never narrower than the last times we know, never wider than what the video uses when it knows nothing. */
 function guardFor(known, today) {
   const from = 15 * 60 + 30; const until = 22 * 60 + 30;
-  if (!known) return { candleLighting: hhmm(from), restEnds: hhmm(until) };
+  if (!known) return { guard: true, candleLighting: hhmm(from), restEnds: hhmm(until) };
   const days = Math.max(1, Math.round((Date.parse(`${today}T12:00:00Z`) - Date.parse(`${known.iso}T12:00:00Z`)) / 864e5)); const z = known.z;
   const sunset = zmanMinutes(z.sunset); const night = Math.max(zmanMinutes(z.restEnds) ?? 0, zmanMinutes(z.tzeit7083deg) ?? 0, sunset != null ? sunset + 50 : 0);
   return {
+    guard: true, // so that screenModeFor (shabbosPage.js) knows it from real times
     candleLighting: hhmm(Math.max(from, sunset != null ? Math.min(sunset - 18, zmanMinutes(z.candleLighting) ?? 1440) - 3 * days : from)),
     restEnds: hhmm(night ? Math.min(until, night + 3 * days) : until),
   };

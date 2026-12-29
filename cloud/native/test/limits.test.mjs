@@ -1,7 +1,8 @@
 /** Limits at the front door: they count before a school wakes, per school and address, and one visitor's flood is nobody else's problem. */
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { startCloud } from './lib.mjs';
+import { createHash, randomBytes } from 'node:crypto';
+import { startCloud, madeUpSchool } from './lib.mjs';
 import { addressGroup } from '../src/front.mjs';
 
 let cloud; let one; let two;
@@ -79,4 +80,31 @@ test('one address can not use up the sign-ins of the whole school, and a page ge
   const b = two.browser({ ip: '198.51.100.72' });
   let r; for (let i = 0; i < 9; i++) r = await b.get('/live/some-word', { headers: { accept: 'text/html' } });
   assert.equal(r.status, 429); assert.match(r.text, /One moment/);
+});
+
+/** A school with an admin who is signed in and TVs that are connected, all in one building. */
+async function building(c, host, ip, tvs = 2) {
+  const token = randomBytes(32).toString('hex'); const passes = Array.from({ length: tvs }, (_, i) => ({ id: String(i).repeat(16), secret: randomBytes(32).toString('base64url') }));
+  const docs = { ...(await madeUpSchool({ adminToken: token })), 'screens.json': { version: 1, screens: passes.map((p, i) => ({ id: p.id, name: `TV ${i}`, hash: createHash('sha256').update(p.secret).digest('hex'), ticket: null, by: null, joinedAt: '2026-12-01T00:00:00.000Z' })) } };
+  const s = await c.addSchool({ host, docs }); const as = (name, value) => s.browser({ ip, jar: new Map([[name, value]]) });
+  return { s, admin: as('__Host-tachtach_session', token), tvs: passes.map((p) => as('__Host-tt_screen', `${p.id}.${p.secret}`)), stranger: s.browser({ ip }), fake: (name) => as(name, `${'9'.repeat(16)}.${randomBytes(32).toString('base64url')}`) };
+}
+test('nobody on the same Wi-Fi can shut out the staff and the TVs, with or without a made-up cookie', async () => {
+  const { admin, tvs, stranger, fake } = await building(cloud, 'wifi.test', '198.51.100.80');
+  assert.equal((await many(40, () => stranger.get('/x'))).at(-1), 429);
+  for (const b of [admin, ...tvs]) { const r = await b.get('/api/state'); assert.equal(r.status, 200); assert.equal(r.headers.get('x-tt-good'), null, 'only between the school and the door'); }
+  for (const name of ['__Host-tachtach_session', '__Host-tt_screen']) { // each time another one: they share one counter
+    const got = await many(50, () => fake(name).get('/api/state')); assert.equal(got.filter((x) => x !== 429).length <= 30, true, `${name}: ${got}`); assert.equal(got.at(-1), 429);
+  }
+  for (const b of [admin, ...tvs]) assert.equal((await b.get('/api/state')).status, 200);
+  assert.equal((await many(40, () => tvs[0].get('/api/state'))).at(-1), 429, 'one of them that runs wild is stopped');
+  assert.equal((await tvs[1].get('/api/state')).status, 200); assert.equal((await admin.get('/api/state')).status, 200);
+});
+test('the pictures a TV copies count by themselves', async () => {
+  const c = await startCloud({ limits: { LIMIT_ALL: 20, LIMIT_FILES: 30 } });
+  try {
+    const { tvs: [tv, other] } = await building(c, 'album.test', '198.51.100.81'); for (const b of [tv, other]) await b.get('/api/state');
+    const got = await many(40, (i) => tv.get(`/uploads/made-up-${i}.jpg`)); assert.equal(got[29], 404, String(got)); assert.equal(got.at(-1), 429);
+    assert.equal((await tv.get('/api/state')).status, 200); assert.equal((await other.get('/uploads/made-up.jpg')).status, 404);
+  } finally { await c.stop(); c.remove(); }
 });

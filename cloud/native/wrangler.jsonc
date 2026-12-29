@@ -12,7 +12,8 @@
   "assets": { "directory": "out/assets", "binding": "ASSETS", "run_worker_first": true, "html_handling": "none", "not_found_handling": "none" },
   "durable_objects": { "bindings": [{ "name": "SCHOOL", "class_name": "School" }, { "name": "LOBBY", "class_name": "Lobby" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["School"] }, { "tag": "v2", "new_sqlite_classes": ["Lobby"] }],
-  // Per minute, counted before a school wakes (src/front.mjs). A whole building is usually one address.
+  // Per minute, counted before a school wakes (src/front.mjs). A whole building is usually one address: ALL, FILES and LINE count for each
+  // signed-in person and each connected TV by themselves, for everybody else per address.
   "ratelimits": [
     { "name": "LIMIT_ALL", "namespace_id": "7301", "simple": { "limit": 600, "period": 60 } },
     { "name": "LIMIT_SCHOOL", "namespace_id": "7302", "simple": { "limit": 6000, "period": 60 } },
@@ -22,7 +23,8 @@
     { "name": "LIMIT_PASSWORD_ONE", "namespace_id": "7306", "simple": { "limit": 15, "period": 60 } },
     { "name": "LIMIT_LIVE", "namespace_id": "7307", "simple": { "limit": 120, "period": 60 } },
     { "name": "LIMIT_TV", "namespace_id": "7308", "simple": { "limit": 30, "period": 60 } },
-    { "name": "LIMIT_TV_ALL", "namespace_id": "7309", "simple": { "limit": 600, "period": 60 } }
+    { "name": "LIMIT_TV_ALL", "namespace_id": "7309", "simple": { "limit": 600, "period": 60 } },
+    { "name": "LIMIT_FILES", "namespace_id": "7310", "simple": { "limit": 900, "period": 60 } }
   ],
   // Pictures, fonts, GIFs, short videos and the nightly encrypted copy (src/backup.mjs) of all schools (src/files.mjs): private, no public address. The bucket must exist before the first
   // deploy. Our own long videos would lie there too, but stay OFF until the owner says yes: "vars": { "OWN_VIDEOS": "1" } (src/videos.mjs).

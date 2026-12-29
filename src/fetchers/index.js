@@ -47,8 +47,11 @@ export async function fetchAll(config) {
   // settings.dataSource: 'live' (default, today's behaviour) or 'local' (calculated here + the data pack, no daily downloads).
   let source = sourceFor(settings, existing);
   const local = source.name === "local";
-  // The cloud version always wants them: a TV without internet calculates its zmanim (src/shared/offlineDay.js). The weather brings them too.
-  const place = local ? source.location : cloudNative() && settings.weather?.enabled === false ? locationFor(settings, existing) : true;
+  // The cloud version always wants them: a TV without internet calculates its zmanim (src/shared/offlineDay.js). The weather brings them too, unless it is off or of another town.
+  const ofZip = (p) => (p && String(p.zip) === String(zip) ? p : null);
+  const w = settings.weather || {}; const noWeather = w.enabled === false || (w.zip && String(w.zip) !== String(zip));
+  const known = { weather: { location: ofZip(existing.weather?.location) }, geo: ofZip(existing.geo) };
+  const place = local ? source.location : cloudNative() && noWeather ? locationFor(settings, known) : true;
   if (!place && zip) {
     // One-off: the sun maths needs coordinates. Remembered in cache.geo, so this runs once per zip.
     const g = existing.geo?.zip === String(zip) ? existing.geo : await geocodeZip(zip).catch(() => null);

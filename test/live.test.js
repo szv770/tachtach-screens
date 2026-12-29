@@ -151,3 +151,8 @@ test('F3: live viewers do not get the school location from the cache copies eith
   assert.equal(v.cache.zmanim.locationId, undefined);
   assert.equal(v.cache.zmanim.today.sunset, '6:01 PM');
 });
+
+test('the place found for the zip (cache.geo) is not for a viewer', () => {
+  const s = base(); s.cache = { ...s.cache, geo: { zip: '00000', lat: 12.5, lon: 34.5 } };
+  assert.equal(viewerState(s, NOW).cache.geo, undefined); assert.equal(s.cache.geo.lat, 12.5);
+});

@@ -31,12 +31,13 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 async function internet() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tt-net-'));
   execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', `/CN=${HOST}`, '-keyout', `${dir}/k`, '-out', `${dir}/c`], { stdio: 'ignore' });
-  const net = { shut: false, to: 0, asks: [], files: new Map(), wrong: null, block: null, hang: false }; const sockets = new Set();
+  const net = { shut: false, to: 0, asks: [], at: [], files: new Map(), wrong: null, block: null, hang: false, busy: -1 }; const sockets = new Set();
   const server = https.createServer({ key: fs.readFileSync(`${dir}/k`), cert: fs.readFileSync(`${dir}/c`) }, (req, res) => {
     const p = req.url.split('?')[0]; net.asks.push(p);
     if (net.hang) return; // the line is there, and nothing ever comes back
     if (net.wrong || net.block?.test(p)) { res.writeHead(net.wrong || 503).end('made-up trouble'); return; }
-    if (net.files.has(p)) { res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'no-store' }).end(net.files.get(p)); return; }
+    if (net.busy > 0 && net.files.has(p) && --net.busy === 0) { res.writeHead(429, { 'retry-after': '3' }).end(); return; } // the busy-th file
+    if (net.files.has(p)) { net.at.push([p, performance.now()]); res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'no-store' }).end(net.files.get(p)); return; }
     if (p.startsWith('/uploads/')) { res.writeHead(404).end(); return; }
     const up = https.request({ port: net.to, host: '127.0.0.1', method: req.method, path: req.url, headers: req.headers, rejectUnauthorized: false }, (r) => { res.writeHead(r.statusCode, r.headers); r.pipe(res); });
     up.on('error', () => res.destroy()); req.pipe(up);
@@ -70,7 +71,7 @@ const TV = () => fs.mkdtempSync(path.join(os.tmpdir(), 'tt-tv-'));
 
 /** A TV with a pass, shown and with its copy made. `power()` = pull the plug and put it back: the same browser folder, a new process. */
 async function setUp(o = {}) {
-  const d = docs(); o.change?.(d.all); const net = await internet(); net.files.set('/uploads/made-up.png', PNG);
+  const d = docs(); o.change?.(d.all); const net = await internet(); net.files.set('/uploads/made-up.png', PNG); o.net?.(net);
   const cloud = await startCloud({ https: true }); const school = await cloud.addSchool({ host: HOST, docs: d.all }); net.to = Number((await cloud.mf.ready).port);
   const at = `https://${HOST}:${net.port}`; const dir = TV(); const s = { cloud, school, net, at, errors: [], said: [] };
   const start = async () => {
@@ -123,7 +124,7 @@ test('26 hours without internet, a reload, a power cut, Shabbos, and back', { sk
 
     const again = await s.power(); await again.goto(`${s.at}/tv`, { waitUntil: 'load' }); await s.shows('Everyday words', 20_000); assert.match(again.url(), /\/screen$/, 'the address the stick opens leads to the screen');
 
-    const sat = new Date(); sat.setDate(sat.getDate() + ((6 - sat.getDay() + 7) % 7 || 7)); sat.setHours(12, 0, 0, 0); const late = new Date(sat); late.setHours(23, 0);
+    const sat = new Date(); sat.setDate(sat.getDate() + ((6 - sat.getDay() + 7) % 7 || 7)); sat.setHours(12, 0, 0, 0); if (sat < Date.now() + 26 * H) sat.setDate(sat.getDate() + 7); /* never back: that would be a clock that was set */ const late = new Date(sat); late.setHours(23, 0);
     await s.shift(sat - Date.now()); await tick(5000); /* the slide that was on ends first */ const pictures = async (ms) => { let n = 0; for (const end = Date.now() + ms; Date.now() < end; await tick(150)) n += await s.tv.evaluate(() => [...document.images].filter((i) => i.src.endsWith('/uploads/made-up.png')).length); return n; };
     assert.equal(await pictures(8000), 0, 'a page that is hidden on Shabbos'); await s.shows('Everyday words');
     await s.shift(late - Date.now()); await tick(1500); assert.ok(await pictures(9000) > 0, 'and it is back at night');
@@ -219,5 +220,44 @@ test('off-hours that begin and end while there is no internet, and who gets that
     assert.equal(asTv.tv, '1'); assert.equal(asTv.plan.windows[0].message, 'Made-up night');
     const person = s.school.browser(); await person.login(); const his = await person.get('/api/state'); assert.equal(his.status, 200); assert.equal(his.headers.get('x-tt-tv'), null); assert.equal(his.body.freezePlan, undefined);
     s.net.close(); await tick(500); await s.shift(4 * H); await s.shows('Made-up night'); await s.shift(7 * H); await s.shows('Everyday words');
+  } finally { await s.stop(); }
+});
+
+test('the clock of the stick is put right while the page is open: the page is right at once, and asks the school', { skip, timeout: 90_000 }, async () => {
+  const s = await setUp(); const off = () => s.tv.evaluate((real) => Date.now() - real, Date.now()); const right = async (why) => { const ms = await off(); assert.ok(Math.abs(ms) < 2500, `${why}: ${ms} ms off`); };
+  const states = () => s.net.asks.filter((p) => p === '/api/state').length;
+  try {
+    await s.shift(-9 * H); await s.tv.reload({ waitUntil: 'load' }); await s.shows('Everyday words'); await tick(500); await right('nine hours learned');
+    let before = states(); await s.shift(0); await tick(2500); await right('put right by Android'); assert.ok(states() > before, 'asked at once');
+    before = states(); await s.shift(2 * H); await tick(2500); await right('set wrong'); assert.ok(states() > before);
+    // without a connection: back is the clock, forward can be a device that slept
+    await s.shift(0); await tick(2500); s.net.close(); await tick(500);
+    await s.shift(-2 * H); await tick(2000); await right('set back, nobody to ask'); assert.deepEqual(s.errors, []);
+  } finally { await s.stop(); }
+});
+
+test('pictures are copied slowly, the copy waits when the door says so and goes on by itself', { skip, timeout: 60_000 }, async () => {
+  const files = Array.from({ length: 6 }, (_, i) => `/uploads/later-${i}.png`); // in the state, on no page that is shown: only the copy asks for them
+  const s = await setUp({ change: (all) => { all['settings.json'].madeUp = files; }, net: (n) => { for (const f of files) n.files.set(f, PNG); n.busy = 4; } }); const { net } = s;
+  try {
+    const kept = async () => (await s.boxes())['tt-tv-media']?.filter((p) => files.includes(p)).length ?? 0;
+    for (const end = Date.now() + 25_000; Date.now() < end && await kept() < 6;) await tick(200);
+    assert.equal(await kept(), 6); const got = net.at.filter((x) => files.includes(x[0])); assert.equal(got.length, 6, 'each only once'); assert.equal(net.busy, 0);
+    const gaps = got.slice(1).map((x, i) => x[1] - got[i][1]); assert.ok(gaps.every((g) => g > 350), `not all at once: ${gaps}`); assert.ok(Math.max(...gaps) > 2900, `waited as long as it was told: ${gaps}`);
+  } finally { await s.stop(); }
+});
+
+test('offline, photos of an album that are missing are left out instead of shown broken', { skip, timeout: 90_000 }, async () => {
+  const photos = Array.from({ length: 6 }, (_, i) => ({ id: `p${i}`, url: `/google-photos/album/p${i}.png` })); const seen = new Set(); let broken = 0;
+  const s = await setUp(); const { net, tv } = s;
+  try {
+    for (const p of photos) net.files.set(p.url, PNG); net.files.set('/api/google-album/made-up/photos', Buffer.from(JSON.stringify(photos)));
+    await tv.evaluate((l) => Promise.all(l.map((u) => fetch(u).then((r) => r.blob()))), ['/api/google-album/made-up/photos', ...photos.map((p) => p.url)]); // through the worker, which keeps them
+    // two photos are missing, and there is no internet
+    await s.school.probe('save', { name: 'slides.json', json: JSON.stringify([{ id: 'g', type: 'GOOGLE_PHOTOS_SLIDE', googleAlbumId: 'made-up', photoInterval: 1, duration: 60, enabled: true }]) }); await s.school.nap();
+    await tv.evaluate(() => fetch('/api/state').then((r) => r.text())); await tick(1000); await tv.evaluate(async () => { const box = await caches.open('tt-tv-media'); for (const n of [0, 3]) await box.delete(`/google-photos/album/p${n}.png`); });
+    net.close(); await tv.reload({ waitUntil: 'load' });
+    for (const end = Date.now() + 25_000; Date.now() < end && seen.size < 4; await tick(100)) for (const i of await tv.evaluate(() => [...document.images].filter((x) => x.src.includes('/google-photos/')).map((x) => [x.src.slice(-6), x.complete && x.naturalWidth === 0]))) { seen.add(i[0]); if (i[1]) broken++; }
+    assert.deepEqual([...seen].sort(), ['p1.png', 'p2.png', 'p4.png', 'p5.png']); assert.equal(broken, 0); assert.deepEqual(s.errors, []);
   } finally { await s.stop(); }
 });

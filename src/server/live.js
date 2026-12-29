@@ -211,6 +211,7 @@ export function viewerState(state, now = new Date()) {
     // the school's place (zip, coordinates, Chabad location id) is withheld from settings; keep it out of the cache copies too (red-team F3)
     out.cache = { ...out.cache };
     if (out.cache.weather && typeof out.cache.weather === 'object') out.cache.weather = without(out.cache.weather, ['location', 'zip', 'lat', 'lon', 'latitude', 'longitude']);
+    delete out.cache.geo;
     if (out.cache.zmanim && typeof out.cache.zmanim === 'object') out.cache.zmanim = without(out.cache.zmanim, ['locationId', 'location', 'zip']);
   }
   if (out.googleAlbums) out.googleAlbums = (Array.isArray(out.googleAlbums) ? out.googleAlbums : []).map((a) => without(a, ['url', 'albumId']));

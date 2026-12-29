@@ -221,14 +221,15 @@ export function filterShabbosRows(slides, typeNow) {
 /**
  * What the screen does during Shabbos itself (settings.shabbos.during): 'normal' | 'sign' | 'off'.
  * Only acts when the window's end (nightfall) or start (candle lighting) is exactly known; otherwise, or on any
- * error, 'normal' (fail safe = the screen shows). Turns back to 'normal' by itself the minute nightfall passes.
+ * error, 'normal' (fail safe = the screen shows). The one exception: the window of a TV without a connection that can not know the times
+ * (`zmanim.guard`, offlineDay.js), too long rather than too short; the school chose this, so it counts. Turns back to 'normal' by itself the minute nightfall passes.
  */
 export function screenModeFor(now, zmanim, settings, { fresh = true } = {}) {
   try {
     const o = shabbosOptions(settings);
     if (o.during === 'rotate') return 'normal';
-    if (!fresh) return 'normal';
     const z = isObj(zmanim) ? zmanim : {};
+    if (!fresh && z.guard !== true) return 'normal';
     if (!isShabbosNow(now, z)) return 'normal';
     const todayRest = isRest(new Date(now.getFullYear(), now.getMonth(), now.getDate()));
     // The eve (Friday evening): it began at today's REAL candle lighting (never the sunset-18 / 17:30 fallback).

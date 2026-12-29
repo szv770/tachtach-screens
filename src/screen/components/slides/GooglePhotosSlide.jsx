@@ -32,19 +32,19 @@ const LISTS = new Map();
 const WARM = new Set();
 const LOADING = new Map(); // url -> promise (also keeps the Image object alive until it has decoded)
 
-/** Download and decode one image; resolves (never rejects) so one bad file cannot stall the slideshow. */
+/** Download and decode one image; resolves (never rejects) so one bad file cannot stall the slideshow: false = it did not load. */
 function loadDecoded(url) {
-  if (!url) return Promise.resolve();
-  if (WARM.has(url)) return Promise.resolve();
+  if (!url) return Promise.resolve(false);
+  if (WARM.has(url)) return Promise.resolve(true);
   let p = LOADING.get(url);
   if (!p) {
     p = new Promise((resolve) => {
       const img = new Image();
       img.decoding = 'async';
       img.src = url;
-      const done = () => { soften(url, img); WARM.add(url); resolve(); };
-      if (typeof img.decode === 'function') img.decode().then(done, resolve);
-      else { img.onload = done; img.onerror = () => resolve(); }
+      const done = () => { soften(url, img); WARM.add(url); resolve(true); };
+      if (typeof img.decode === 'function') img.decode().then(done, () => resolve(false));
+      else { img.onload = done; img.onerror = () => resolve(false); }
     }).finally(() => { LOADING.delete(url); });
     LOADING.set(url, p);
   }
@@ -125,8 +125,9 @@ export default function GooglePhotosSlide({ slide, tokens }) {
       })
       .catch(() => {});
     load();
-    // Cloud version: a big album arrives in parts, and the only slide of a TV never comes up anew. So look again when photos came.
-    const off = hasLine() ? pageLine().subscribe((m) => { if (m.type === 'google-photos-update' || (m.type === 'changed' && !photosRef.current.length)) load(); }) : null;
+    // Cloud version: a big album arrives in parts, and the only slide of a TV never comes up anew. So look again when photos came,
+    // and when the connection is back: photos that did not load meanwhile were left out (below).
+    const off = hasLine() ? pageLine().subscribe((m) => { if (['google-photos-update', 'line-up'].includes(m.type) || (m.type === 'changed' && !photosRef.current.length)) load(); }) : null;
     return () => { dead = true; off?.(); };
   }, [googleAlbumId, photoOrder]);
 
@@ -150,10 +151,17 @@ export default function GooglePhotosSlide({ slide, tokens }) {
     const urls = group.map(p => p.url);
     if (imageDisplayMode === 'fit' && displayMode !== 'fullscreen') group.forEach(p => p.blurUrl && urls.push(p.blurUrl));
     const show = () => { if (!dead) setView({ list: photos, index: photoIndex }); };
-    const ready = Promise.all(urls.map(loadDecoded));
+    let again = null;
+    const ready = Promise.all(urls.map(loadDecoded)).then((ok) => {
+      if (dead || !hasLine() || group.every((_, i) => ok[i])) return true;
+      // Cloud version: a TV without a connection may have only a part of the album. What does not load leaves the round, instead of a broken picture.
+      const left = photos.filter((p) => !group.some((g, i) => g === p && !ok[i]));
+      if (left.length) { setPhotos(left); setPhotoIndex(photoIndex % left.length); } else again = setTimeout(() => setPhotos([...photos]), 30000);
+      return false;
+    });
     // a file that never arrives must not hold the slideshow for ever
-    Promise.race([ready, new Promise(r => setTimeout(r, viewRef.current ? 30000 : 6000))]).then(show);
-    return () => { dead = true; };
+    Promise.race([ready, new Promise(r => setTimeout(r, viewRef.current ? 30000 : 6000, true))]).then((yes) => { if (yes) show(); });
+    return () => { dead = true; clearTimeout(again); };
   }, [photos, photoIndex, photosPerView, imageDisplayMode, displayMode]);
 
   // While a photo shows, fetch the next two screens so the swap is instant.
