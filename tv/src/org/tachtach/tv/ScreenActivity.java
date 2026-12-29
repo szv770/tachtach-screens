@@ -78,6 +78,7 @@ public final class ScreenActivity extends Activity {
     private FrameLayout root;
     private WebView web;
     private TextView message;
+    private FrameLayout cover; // behind the message, over the whole screen
     private View panel;
     private int failures;
     private boolean failed, refused, onScreen;
@@ -108,14 +109,16 @@ public final class ScreenActivity extends Activity {
         message = text("", 24);
         message.setGravity(Gravity.CENTER);
         message.setTextSize(26);
-        message.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[] {Color.rgb(30, 42, 66), Color.rgb(12, 14, 22)}));
+        cover = new FrameLayout(this);
+        cover.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[] {Color.rgb(30, 42, 66), Color.rgb(12, 14, 22)}));
         message.setPadding(px(60), px(40), px(60), px(40));
         Drawable mark = getDrawable(R.drawable.mark);
         mark.setBounds(0, 0, px(120), px(120));
         message.setCompoundDrawables(null, mark, null, null);
         message.setCompoundDrawablePadding(px(14));
         message.setGravity(Gravity.CENTER);
-        root.addView(message, fill());
+        cover.addView(message, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER)); // as high as its words, so that the mark stands right above them
+        root.addView(cover, fill());
         setContentView(root);
         getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(network, clock);
         takeOver();
@@ -278,7 +281,7 @@ public final class ScreenActivity extends Activity {
             if (old(v) || failed) return;
             failures = 0;
             state("shown");
-            message.setVisibility(View.GONE);
+            cover.setVisibility(View.GONE);
             CookieManager.getInstance().flush(); // the pass of this screen: a power cut right after must not lose it
         }
         @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
@@ -361,7 +364,7 @@ public final class ScreenActivity extends Activity {
         int end = t.indexOf('\n');
         SpannableString s = new SpannableString(t);
         if (end > 0) { s.setSpan(new RelativeSizeSpan(0.68f), end, t.length(), 0); s.setSpan(new ForegroundColorSpan(GRAY), end, t.length(), 0); }
-        message.setText(s); message.setVisibility(View.VISIBLE); }
+        message.setText(s); cover.setVisibility(View.VISIBLE); }
 
     // ── the remote ──────────────────────────────────────────────────────────
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
