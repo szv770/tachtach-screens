@@ -247,7 +247,7 @@ function Backup-Data {
     $dest = Join-Path $BackupDir ('data-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
     $robo = Join-Path $env:SystemRoot 'System32\robocopy.exe'
     $ErrorActionPreference = 'Continue'
-    $null = & $robo $src $dest /E /XJ /R:1 /W:1 /NFL /NDL /NP /NJH /NJS /XD uploads google-photos rss-cache .puppeteer-tmp update-cache.git pack-work 2>&1
+    $null = & $robo $src $dest /E /XJ /R:1 /W:1 /NFL /NDL /NP /NJH /NJS /XD uploads videos google-photos rss-cache .puppeteer-tmp update-cache.git pack-work 2>&1
     $rc = $LASTEXITCODE
     if ($rc -ge 8) { Say "Data backup had errors (robocopy $rc)." } else { Say "Data backed up to $dest" }
     foreach ($o in @(Get-ChildItem -LiteralPath $BackupDir -Directory -Filter 'data-*' -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -Skip 10)) {

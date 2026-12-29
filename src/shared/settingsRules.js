@@ -21,7 +21,7 @@ import { AI_LIMIT_BOUNDS } from './aiAccess.js';
 import { redirectProblem, MAX_EXTRA_APPS } from './oauthRedirects.js';
 import { SIDE_NOTES_MAX_ALLOWED, SIDE_NOTES_MIN_SECONDS, SIDE_NOTES_MAX_SECONDS } from './railNotes.js';
 
-import { RAILS, VL_LIMITS, validHour, placesProblem } from './videoLayout.js';
+import { RAILS, SOURCES, FITS, VL_LIMITS, validHour, placesProblem } from './videoLayout.js';
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
@@ -70,6 +70,9 @@ export const SETTING_RULES = Object.freeze([
   { path: 'videoLayout.momentSeconds', label: 'Seconds a big moment stays', check: int(VL_LIMITS.momentSeconds.min, VL_LIMITS.momentSeconds.max) },
   { path: 'videoLayout.from', label: 'Video starts at', check: (v) => (validHour(v) ? null : 'a time like 07:00, or empty') },
   { path: 'videoLayout.until', label: 'Video stops at', check: (v) => (validHour(v) ? null : 'a time like 23:00, or empty') },
+  { path: 'videoLayout.source', label: 'What the big box plays', check: (v) => (SOURCES.includes(v) ? null : 'link or own') },
+  { path: 'videoLayout.shuffle', label: 'Mix up the order of the videos', check: bool },
+  { path: 'videoLayout.fit', label: 'Videos that are not wide', check: (v) => (FITS.includes(v) ? null : 'whole or fill') },
   { path: 'videoLayout.places', label: 'Where each slide goes', check: placesProblem },
   { path: 'shabbos.during', label: 'During Shabbos / Yom Tov', check: (v) => (DURING.includes(v) ? null : 'rotate, sign or off') },
   { path: 'shabbos.erevHours', label: 'Hours before candle lighting the Friday page starts', check: int(EREV_HOURS.min, EREV_HOURS.max) },

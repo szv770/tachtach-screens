@@ -161,6 +161,7 @@ const SECTION_CAPS = Object.freeze({
   shabbos: ['shabbos.edit'],
   'custom-days': ['customDays.edit'],
   images: ['media.upload', 'media.delete', 'feeds.edit'],
+  videos: ['media.upload', 'media.delete'],
   'rss-feeds': ['feeds.edit'],
   // Look pages for whoever may change the look; setup pages for whoever may change the settings (both were admin-only by mistake).
   style: ['look.change'], themes: ['look.change'], layout: ['look.change'], logo: ['look.change'], motion: ['look.change'],
@@ -232,6 +233,8 @@ const RULES = Object.freeze([
   rule('schedule.edit', ANY, /^\/api\/schedule(\/|$)/),
   rule('customDays.edit', ANY, /^\/api\/custom-days(\/|$)/),
 
+  rule('media.delete', ['DELETE'], /^\/api\/videos\/[0-9a-f]{16}$/), // our own videos (src/server/routes/videos.js); stopping an upload is media.upload
+  rule('media.upload', ANY, /^\/api\/videos(\/|$)/),
   rule('settings.change', ANY, /^\/api\/video-link(\/|$)/), // the Video layout's private stream address
   rule('look.change', ANY, /^\/api\/(fonts|logo)(\/|$)/),
   rule('settings.change', ANY, /^\/api\/(settings|cleanup)(\/|$)/),
@@ -289,6 +292,9 @@ export const READ_ROUTES = Object.freeze([
   readRule('/api/state', 'open'),
   readRule('/api/video-link', ['settings.change', 'look.change']), // is a link saved, its kind and site; never the address
   readRule('/api/screen/video-link', ['settings.change']),         // answered before sign-in and ONLY for the TV itself (localhostOnly): a signed-in person gets 404
+  readRule('/api/videos', ['media.upload', 'media.delete']),       // our own videos: names, sizes, on or off
+  readRule('/api/videos/:id/file', ['media.upload', 'media.delete']), // one of them, to watch in the admin
+  readRule('/api/screen/videos/:id', ['settings.change']),         // the same file for the TV itself (localhostOnly, or its pass): a signed-in person gets 404
   readRule('/api/screens', ['screens.manage']),                    // the TVs of this school: name, on or off, last seen
   readRule('/api/screen/state', 'open'),
   readRule('/api/screen/status', 'open'),
@@ -417,7 +423,7 @@ function writesTakeover(m, path, body) {
 export const AI_BLOCKED_CAPS = Object.freeze(['screens.manage', 'team.manage', 'system.update', 'roster.edit', 'chazan.edit', 'ai.connect', 'ai.manage']);
 export const AI_MODES = Object.freeze(['read', 'change']);
 /** Areas an AI key may not even READ (names, people, security, software, its own keys, the account itself). */
-const AI_BLOCKED_PATH = /^\/api\/(team|activity|system|security|roster|chazan|account|push|ai|users|screens|video-link|screen\/video-link)(\/|$)/;
+const AI_BLOCKED_PATH = /^\/api\/(team|activity|system|security|roster|chazan|account|push|ai|users|screens|video-link|videos|screen\/(video-link|videos))(\/|$)/;
 const AI_AVERAGES_PATH = /^\/api\/averages(\/|$)/;
 const AI_UNDO_PATH = /^\/api\/history\/[^/]+\/undo$/;
 /** Settings the AI may never write: its own switch and limits. */

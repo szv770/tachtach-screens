@@ -2,6 +2,12 @@
 
 Not urgent individually; pick these up when touching the area (next redesign/upgrade pass). Newest first. Move to the CLAUDE.md changelog when shipped.
 
+## Added 2026-12-29 (owner)
+
+- **Go over the Video layout again.** Owner: "even with the new version that you did, I'm still not fully happy." Later, with choices to look at first.
+
+- **Cloud test that depends on the hour (small).** `cloud/native/test/alarm.test.mjs` "half an answer is not a success" jumps 20 minutes ahead and fails when that crosses a 3-hour mark (seen 20:49 New York time). Not a fault of the app: give the test a fixed hour.
+
 ## Added 2026-12-20 (owner) — PARKED, do not build yet
 
 - **Multi-panel layout ("Scenes")**: discovery under way with the owner since 2026-12-24, decisions in `docs/specs/07-SCENES.md`. Nothing built. Photos of screens he likes are still welcome.

@@ -268,7 +268,7 @@ function Backup-TTData {
     if (-not (Test-Path -LiteralPath $src)) { return $null }
     $dest = Join-Path $script:TTBackupDir ('data-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
     $robo = Join-Path $env:SystemRoot 'System32\robocopy.exe'
-    $roboArgs = '"' + $src + '" "' + $dest + '" /E /XJ /R:1 /W:1 /NFL /NDL /NP /XD uploads google-photos rss-cache .puppeteer-tmp update-cache.git pack-work'
+    $roboArgs = '"' + $src + '" "' + $dest + '" /E /XJ /R:1 /W:1 /NFL /NDL /NP /XD uploads videos google-photos rss-cache .puppeteer-tmp update-cache.git pack-work'
     $rc = Invoke-TTLogged -FilePath $robo -Arguments $roboArgs
     if ($rc -ge 8) { Write-TTLog "Data backup had errors (robocopy code $rc)." 'WARN' } else { Write-TTLog "Data backed up to $dest" }
     $old = @(Get-ChildItem -LiteralPath $script:TTBackupDir -Directory -Filter 'data-*' -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -Skip 10)

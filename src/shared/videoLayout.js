@@ -10,11 +10,13 @@
 import { isShabbosNow } from './shabbosMode.js';
 
 export const RAILS = Object.freeze(['quietday', 'dayline', 'quiet']);
+export const SOURCES = Object.freeze(['link', 'own']); // a stream or link; our own videos (src/shared/ownVideos.js)
+export const FITS = Object.freeze(['whole', 'fill']);
 export const PLACES = Object.freeze(['strip', 'big', 'both', 'off']);
 export const VL_LIMITS = Object.freeze({ momentEvery: { min: 1, max: 60 }, momentSeconds: { min: 5, max: 60 } });
 export const VL_DEFAULTS = Object.freeze({
   on: false, sound: true, muteInSession: false, keepSound: false, rail: 'quietday',
-  momentEvery: 5, momentSeconds: 10, from: '', until: '', places: Object.freeze({}),
+  momentEvery: 5, momentSeconds: 10, from: '', until: '', source: 'link', shuffle: false, fit: 'whole', places: Object.freeze({}),
 });
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -38,6 +40,9 @@ export function videoLayoutOptions(settings) {
     momentSeconds: inRange(s.momentSeconds, VL_LIMITS.momentSeconds, D.momentSeconds),
     from: s.from && validHour(s.from) ? s.from : '',
     until: s.until && validHour(s.until) ? s.until : '',
+    source: SOURCES.includes(s.source) ? s.source : D.source,
+    shuffle: s.shuffle === true,
+    fit: FITS.includes(s.fit) ? s.fit : D.fit,
     places,
   };
 }
@@ -125,8 +130,9 @@ export function playerMode({ kind, covered = null, sound = true, keepSound = fal
     if (!covered) return 'play';
     return covered === 'short' && keepSound ? 'play' : 'stop';
   }
+  // kind 'own' and 'file' stop where they are and go on from there, so nothing is missed
   if (covered === 'long') return 'pause';
-  if (covered === 'short') return kind === 'file' ? 'pause' : keepSound && sound ? 'play' : 'mute';
+  if (covered === 'short') return kind === 'file' || kind === 'own' ? 'pause' : keepSound && sound ? 'play' : 'mute';
   return sound ? 'play' : 'mute';
 }
 

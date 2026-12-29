@@ -20,6 +20,7 @@ const AREAS = [
   [/^daily-stories/, 'Daily Story list'],
   [/^daily-letters/, 'Daily Letter list'],
   [/^menu/, 'menu'],
+  [/^videos/, 'own videos'],
   [/^video-link/, 'video link'],
   [/^averages/, 'test averages'],
   [/^shiurim/, 'shiurim'],
@@ -64,6 +65,8 @@ export function describe(method, rawPath, body = null) {
   if (method === 'POST' && /^screens\/connect\/?$/.test(path)) return body?.id ? 'Put another TV in the place of a screen' : `Connected a screen: ${String(body?.name ?? '').slice(0, 40)}`;
   if (method === 'PATCH' && /^screens\//.test(path)) return `Renamed a screen: ${String(body?.name ?? '').slice(0, 40)}`;
   if (method === 'DELETE' && /^screens\//.test(path)) return 'Disconnected a screen';
+  if (method === 'POST' && /^videos\/uploads\/[^/]+\/finish\/?$/.test(path)) return 'Added a video';
+  if (method === 'DELETE' && /^videos\//.test(path)) return 'Deleted a video';
   if (method === 'POST' && /^announcements\/[^/]+\/reactivate$/.test(path)) return 'Showed a post again';
   if (method === 'POST' && /^announcements\/[^/]+\/duplicate$/.test(path)) return 'Copied a post (as a draft)';
   if (method === 'POST' && /^announcements\/restore$/.test(path)) return 'Brought back a deleted post (Undo)';

@@ -1,4 +1,4 @@
-# Our own videos instead of the JEM stream (plan, 2026-12-29; nothing built)
+# Our own videos instead of the JEM stream (plan 2026-12-29; HALF BUILT, not usable, not online)
 
 Owner: "using videos of the Rebbe that I have downloaded on my own ... on a Google Drive somewhere ... instead of the JEM stream, or until we get that set up".
 
@@ -18,3 +18,10 @@ Owner: "using videos of the Rebbe that I have downloaded on my own ... on a Goog
 
 ## Order of work
 1. Owner: how many videos, how long, whose, and may we show them. 2. Test with two files we may use, on the made-up school: jumping, a night of playing, sound, heat of the stick. 3. Bucket + playlist + Admin page. 4. Upload kit. 5. Real school.
+
+## State (2026-12-29)
+- **Owner: do NOT put the videos of the Drive folder into the storage; not sure they will be used. Asked only how much room they take: 177 MP4 files, 120 GB** (10 GB free, so about $2 a month at $0.0185 per GB; other projects in the same account share the free 10 GB). Only names, sizes and types were read. R2 is already switched on in the account; the bucket `tachtach-videos` does NOT exist, nothing was uploaded.
+- Written, not finished: rules (`src/shared/ownVideos.js`), list (`src/server/videoStore.js`), files on disk (`videoFiles.js`) and in R2 (`cloud/native/src/videos.mjs`), routes, settings `videoLayout.source/shuffle/fit`.
+- Missing: the player on the TV, the page Screen > Videos, tests, break-in check, the convert kit.
+- The bucket line in `cloud/native/wrangler.jsonc` is switched off (a comment) until the owner says yes and the bucket is made.
+- **2026-12-29: the owner now leans to the real JEMStream (somebody pays), so this waits.** See `docs/specs/07-SCENES.md`, JEMStream.

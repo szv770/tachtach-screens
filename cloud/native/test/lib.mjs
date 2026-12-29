@@ -26,7 +26,7 @@ export async function startCloud({ dir = fs.mkdtempSync(path.join(os.tmpdir(), '
       {
         name: school.name, modules: [{ type: 'ESModule', path: path.join(OUT, 'test/harness.js') }], modulesRoot: OUT,
         compatibilityDate: school.compatibility_date, compatibilityFlags: school.compatibility_flags,
-        durableObjects: { SCHOOL: { className: 'School', useSQLite: true }, LOBBY: { className: 'Lobby', useSQLite: true } }, kvNamespaces: { REGISTRY: 'registry' }, serviceBindings: { VAULT: { name: vault.name } },
+        durableObjects: { SCHOOL: { className: 'School', useSQLite: true }, LOBBY: { className: 'Lobby', useSQLite: true } }, kvNamespaces: { REGISTRY: 'registry' }, r2Buckets: { VIDEOS: 'videos' }, serviceBindings: { VAULT: { name: vault.name } },
         assets: { directory: path.join(OUT, 'assets'), binding: 'ASSETS', routerConfig: { has_user_worker: true, invoke_user_worker_ahead_of_assets: true }, assetConfig: { html_handling: 'none', not_found_handling: 'none' } },
         ratelimits: Object.fromEntries(school.ratelimits.map((l) => [l.name, { namespace_id: l.namespace_id, simple: { ...l.simple, ...(limits[l.name] ? { limit: limits[l.name] } : {}) } }])),
         bindings: { ...(alarms ? { ALARMS: 'on' } : {}), ...extraEnv },

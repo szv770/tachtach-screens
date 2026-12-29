@@ -24,6 +24,9 @@
     { "name": "LIMIT_TV", "namespace_id": "7308", "simple": { "limit": 30, "period": 60 } },
     { "name": "LIMIT_TV_ALL", "namespace_id": "7309", "simple": { "limit": 600, "period": 60 } }
   ],
+  // Our own videos (src/videos.mjs): private, no public address. Needs R2 switched on in the account.
+  // OFF until the owner says yes and the bucket is made; without it the app answers "no place for videos yet".
+  // "r2_buckets": [{ "binding": "VIDEOS", "bucket_name": "tachtach-videos" }],
   "services": [{ "binding": "VAULT", "service": "tachtach-vault" }],
   // host:<web address> -> { "id": "s-..." }. 
   "kv_namespaces": [{ "binding": "REGISTRY", "id": "86dc8aab696343b787f7370ea78ac536" }]

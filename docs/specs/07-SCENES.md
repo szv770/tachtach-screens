@@ -43,6 +43,12 @@ The live loop is about 166 s of set times (Test averages picks its own length): 
 - The private link is a secret: store like the Mivtzah credentials, never in `/api/state` for the live view, never to the AI.
   The public live link must not show the stream.
 
+### Read again 2026-12-29 (owner: somebody here is ready to pay; how would it work on the stick?)
+- Same as before: a "unique streaming URL", "Open the link in a Chrome Browser", "Multi-Screen Access", $100 a month, 50% off the first 6 months. The sign-up form is an application; they get in touch. It asks about languages, not about the number of screens.
+- **By link: our side is there** (Layout > Video layout, `videoLinkStore.js`, one link for the whole school). Never tried with a real JEM link. A link per screen would be a small addition.
+- **By login: not possible on the stick today.** Our app keeps the remote's keys from the page, and Android's web view refuses cookies of a framed site unless the app allows it (it does not). Needs an app change: a sign-in window, plus cookies allowed for JEM's site only.
+- To ask JEM: written permission to show the link inside our screen, on our own app; one link for several screens at once; does it work in a frame with no login; pause/mute; may a school try it a few days first.
+
 ## More owner decisions (2026-12-24, later)
 - Video size: big, but every few minutes it gives the other things some seconds; or fit them in beside it where possible.
 - Shabbos / Yom Tov: no stream. The TV shows a simple signage screen like today's layout.

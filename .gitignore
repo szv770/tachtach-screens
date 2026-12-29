@@ -5,6 +5,8 @@ data/auth.json
 data/live.json
 data/video-link.json
 data/uploads/
+data/videos/
+data/videos.json
 data/*.bak
 data/.puppeteer-tmp/
 .env

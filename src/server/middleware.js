@@ -126,7 +126,7 @@ export function aiLimiter(req, res, next) {
 export const forgetAiKeyHits = (keyId) => aiChangeLimiter.forget(keyId);
 
 // system: the software-update routes write their own, more specific activity lines.
-const NOT_LOGGED = /^\/api\/(preview|team|account|me|history|system|ai|screens\/look)(\/|$)/; // ai: routes/ai.js writes its own lines (a new key's secret must never reach a log)
+const NOT_LOGGED = /^\/api\/(preview|team|account|me|history|system|ai|screens\/look)(\/|$)|^\/api\/videos\/uploads(\/[0-9a-f]{16}(\/parts\/\d+)?)?$/; // ai: routes/ai.js writes its own lines (a new key's secret must never reach a log)
 // Loaded on first use: undoIo pulls in the SSE module, whose heartbeat timer would keep short-lived test processes open.
 let undoSvc = null;
 const undoService = async () => (undoSvc ||= (await import('./undoRuntime.js')).undoService);

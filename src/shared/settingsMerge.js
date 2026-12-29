@@ -48,7 +48,7 @@ export const SETTINGS_KEYS = Object.freeze([
   // rail.upNextMinutes, layout.railSide, motion, graphics, weather, and the
   // per-page layout pickers.
   'rail', 'layout', 'motion', 'graphics',
-  'videoLayout',       // the second screen layout: { on, sound, muteInSession, keepSound, rail, momentEvery, momentSeconds, from, until, places } (src/shared/videoLayout.js). The video link is NOT here (secret store)
+  'videoLayout',       // the second screen layout: { on, sound, muteInSession, keepSound, rail, momentEvery, momentSeconds, from, until, source, shuffle, fit, places } (src/shared/videoLayout.js). The video link is NOT here (secret store)
   'longText',          // { mode: 'scroll'|'pages', speed: 'slow'|'normal'|'fast' } (Hayom Yom, Sicha, Letter)
   'weather', 'zmanimLayout', 'scheduleLayout',
   'scheduleView',      // { autoSeconds 8-120, hebrew 'auto'|'off' } (Schedule page; layout itself is scheduleLayout)

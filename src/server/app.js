@@ -48,6 +48,11 @@ import { forKiosk as storiesForKiosk, lettersForKiosk } from '../shared/dailySto
 import menuRouter from './routes/menu.js';
 import videoLinkRouter from './routes/videoLink.js';
 import { videoLinkStore } from './videoLinkStore.js';
+import videosRouter from './routes/videos.js';
+import { videoStore } from './videoStore.js';
+import { send as sendVideo } from './videoFiles.js';
+import { pickSource } from '../shared/ownVideos.js';
+import { videoLayoutOptions } from '../shared/videoLayout.js';
 import averagesRouter, { startAveragesSync } from './routes/averages.js';
 import { averagesForKiosk } from './averagesStore.js';
 import shiurimRouter from './routes/shiurim.js';
@@ -519,10 +524,18 @@ export function createApp() {
     res.json({ success: true });
   });
 
-  // The Video layout's private stream address: ONLY the TV's own page may read it back (never the admin, live view or an AI).
+  // What the Video layout plays: the private stream address, or the list of our own videos. ONLY the TV's own page may ask (never the admin, live view or an AI).
   app.get('/api/screen/video-link', tvOr(localhostOnly), async (_req, res) => {
     res.set('Cache-Control', 'no-store');
-    try { res.json({ url: (await videoLinkStore.link())?.url ?? null }); } catch { res.status(500).json({ error: 'Not available.' }); }
+    try {
+      const [link, videos, settings] = await Promise.all([videoLinkStore.link(), videoStore.playlist(), readJSON('settings.json')]);
+      const source = pickSource(videoLayoutOptions(settings).source, !!link, videos.length > 0);
+      res.json({ url: link?.url ?? null, videos: source === 'own' ? videos : null });
+    } catch { res.status(500).json({ error: 'Not available.' }); }
+  });
+  app.get('/api/screen/videos/:id', tvOr(localhostOnly), async (req, res) => {
+    const v = await videoStore.get(req.params.id).catch(() => null);
+    return v ? sendVideo(req, res, v) : res.status(404).end();
   });
 
   app.get('/api/screen/state', localhostOnly, (_req, res) => {
@@ -675,6 +688,7 @@ export function createApp() {
   app.use('/api', dailyStoriesRouter);
   app.use('/api', dailyLettersRouter);
   app.use('/api', menuRouter);
+  app.use('/api', videosRouter); // our own videos (src/server/videoStore.js)
   app.use('/api', videoLinkRouter); // the Video layout's private stream address: write-only here (src/server/videoLinkStore.js)
   app.use('/api', averagesRouter);
   app.use('/api', shiurimRouter);

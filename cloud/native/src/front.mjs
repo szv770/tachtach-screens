@@ -5,6 +5,7 @@
 import { FILES, TV_PAGE } from '../out/meta.mjs';
 import { SCHOOL_ID } from './ids.mjs';
 import { cleanHeaders } from './headers.mjs';
+import { PART, withVideo } from './videos.mjs';
 import { LOBBIES } from '../../../src/shared/screenCode.js';
 
 const files = new Set(FILES);
@@ -138,5 +139,11 @@ async function answer(request, env) {
     if (request.method === 'GET' && (request.headers.get('accept') ?? '').includes('text/html')) return new Response(WAIT_PAGE, { status: 429, headers: { ...headers, 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff' } });
     return Response.json({ error: 'Too many requests. Please wait a minute.' }, { status: 429, headers });
   }
-  return env.SCHOOL.getByName(id).fetch(new Request(request, { headers: cleanHeaders(request, url), redirect: 'manual' }));
+  const headers = cleanHeaders(request, url); const school = env.SCHOOL.getByName(id);
+  // A piece of a video is up to 32 MB: the school only says whether it may come (src/videos.mjs).
+  if (request.method === 'PUT' && PART.test(url.pathname)) {
+    for (const h of ['content-length', 'content-type', 'transfer-encoding']) headers.delete(h);
+    return withVideo(request, await school.fetch(new Request(url, { method: 'PUT', headers, redirect: 'manual' })), env.VIDEOS, id);
+  }
+  return withVideo(request, await school.fetch(new Request(request, { headers, redirect: 'manual' })), env.VIDEOS, id);
 }
