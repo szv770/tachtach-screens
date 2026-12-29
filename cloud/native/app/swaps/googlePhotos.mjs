@@ -6,11 +6,13 @@
  * the hash of its address, and when the page says it, the hash of Google's own number of the photo: "<20 hex>_<10 hex>". The files are
  * called after it (<entry>.jpg, <entry>-tiny.jpg), so the list of files alone says what is here: a slice that dies half way loses nothing.
  * Google sometimes gives a photo a new address, also after it was edited: the old file is shown until the new one has come.
+ * Photos that came with a move (`old`) can not be fetched again when Google's page does not show them, so they only go when it is sure
+ * that they left the album and everything that replaces them is here.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { fetchAlbumPlain, extractAlbumId, isProfilePicUrl, BROWSER_THRESHOLD } from '../../../../src/fetchers/google-photos.js';
+import { baseUrl, fetchAlbumPlain, extractAlbumId, isProfilePicUrl, BROWSER_THRESHOLD } from '../../../../src/fetchers/google-photos.js';
 import { safeFetch, resolvePublic } from './safeFetch.mjs';
 import { isGooglePhotoHost } from '../../../../src/server/urlRules.js';
 import { readPicture } from '../../../../src/shared/pictureFile.js';
@@ -41,8 +43,8 @@ const doc = (folder) => `${AREA}/${folder}.json`;
 async function stateOf(folder) {
   let was = [];
   try { const st = JSON.parse(await fs.promises.readFile(dataPath(doc(folder)), 'utf8')); if (st.v === 1) return st; if (Array.isArray(st.photos)) was = st.photos.filter((p) => typeof p?.sourceUrl === 'string' && typeof p.filename === 'string'); } catch { /* none yet */ }
-  // `old`: photos that came with a move from the school's own computer, where they had other names. Shown and kept until Google's list no longer has them.
-  const old = Object.fromEntries(was.map((p) => [hash(p.sourceUrl, 20), [p.filename, p.width, p.height]]));
+  // `old`: photos that came with a move from the school's own computer, where they had other names: the hash of the address -> [file, width, height, and Google's number once the page told it].
+  const old = Object.fromEntries(was.map((p) => [hash(baseUrl(p.sourceUrl), 20), [p.filename, p.width, p.height]]));
   return { v: 1, ...(was.length ? { old } : {}), key: null, status: 'new', photos: Object.keys(old), todo: null, found: 0, missed: 0, lastSync: null, listedAt: 0, doubt: null, error: null };
 }
 const most = (album) => { const n = Number(album.maxPhotos ?? DEFAULT_MOST); return n === 0 ? Infinity : n > 0 ? Math.floor(n) : DEFAULT_MOST; };
@@ -60,7 +62,11 @@ async function filesOf(folder, st) {
     byId.set(id, photo); if (number) byNumber.set(number, photo);
   }
   const there = new Set(all);
-  for (const [id, [name, width, height]] of Object.entries(st.old ?? {})) if (there.has(name) && !byId.has(id)) byId.set(id, { id, base: name.slice(0, name.lastIndexOf('.')), name, width, height });
+  for (const [id, [name, width, height, number]] of Object.entries(st.old ?? {})) {
+    if (!there.has(name) || byId.has(id)) continue;
+    const photo = { id, base: name.slice(0, name.lastIndexOf('.')), name, width, height, moved: true, number };
+    byId.set(id, photo); if (number && !byNumber.has(number)) byNumber.set(number, photo);
+  }
   return { byId, byNumber, tiny, all };
 }
 /** The photos that can be shown now, in the order of the album. */
@@ -88,15 +94,20 @@ async function look(album, folder, st) {
   const urls = seen.filter((u) => !isProfilePicUrl(u)); // the page also shows the faces of who shares it
   if (!urls.length) throw clientError('No photos found. The album may be empty, private, or the page format may have changed.');
   const all = urls.map((url) => ({ url, e: hash(url, 20) + (keys.has(url) ? `_${hash(keys.get(url), 10)}` : '') }));
+  for (const { e } of all) { const [id, number] = e.split('_'); if (number && st.old?.[id]) st.old[id][3] = number; } // so it is known again when its address changes
   const here = await filesOf(folder, st); const have = shown(st, here);
   const there = new Set(all.flatMap(({ e }) => e.split('_')));
-  const lost = have.filter((f) => !f.id.split('_').some((part) => there.has(part))).length;
+  const missing = have.filter((f) => ![...f.id.split('_'), f.number].some((part) => there.has(part)));
+  const kept = all.slice(0, most(album)); const moved = missing.filter((f) => f.moved).map((f) => f.id);
+  // Of a long album the page shows only the first part: a moved photo that is not on it may still be in the album, so it stays, after the others.
+  const stay = urls.length >= BROWSER_THRESHOLD ? moved.slice(0, most(album) - kept.length) : [];
+  const leaving = moved.slice(stay.length); // shown until all new ones are here
+  const calm = new Set([...stay, ...(st.leaving ?? [])]); const lost = missing.filter((f) => !calm.has(f.id)).length;
   if (lost > 5 && lost > have.length / 2) {
     st.doubt ??= Date.now();
     if (Date.now() - st.doubt < DOUBT_MS) throw clientError(`Google shows ${all.length} photos now, and ${lost} of ours are not among them. Nothing is removed before this was checked again in a few minutes.`);
   }
-  const kept = all.slice(0, most(album));
-  Object.assign(st, { doubt: null, listedAt: Date.now(), found: all.length, missed: 0, photos: kept.map((p) => p.e), todo: kept.filter((p) => !here.byId.has(p.e.split('_')[0])).map((p) => [p.e, p.url, 0]) });
+  Object.assign(st, { doubt: null, listedAt: Date.now(), found: all.length, missed: 0, stay: stay.length, leaving, photos: [...kept.map((p) => p.e), ...stay, ...leaving], todo: kept.filter((p) => !here.byId.has(p.e.split('_')[0])).map((p) => [p.e, p.url, 0]) });
 }
 
 /** One size of a photo. `own` on the error: it is this photo's fault, not Google's or the network's. */
@@ -145,8 +156,9 @@ export async function syncSlice(album) {
     } while (queue.length && asked < SLICE && !trouble && timeLeft() > ENOUGH_MS);
 
     const todo = [...queue, ...again.filter((p) => p[2] < TRIES)];
-    news += await tidy(folder, st);
     const missed = st.missed + again.length - again.filter((p) => p[2] < TRIES).length;
+    if (st.leaving?.length && !todo.length && !missed) { const gone = new Set(st.leaving); st.photos = st.photos.filter((e) => !gone.has(e)); st.leaving = []; }
+    news += await tidy(folder, st);
     if (trouble) { console.warn('[google-photos] fetching photos:', trouble.message); await save({ todo, missed, status: 'error', error: 'Google did not hand out all photos just now. The rest is fetched later, by itself.' }); return false; }
     if (todo.length) { await save({ todo, missed }); return 'more'; }
     if (!shown(st, await filesOf(folder, st)).length) throw clientError('Google did not hand out any photo of this album.');
@@ -185,6 +197,7 @@ export async function getAlbumStatus(albumUrl) {
     if (st.error && photoCount) note.push(`The ${photoCount} photos that are here stay on the screen.`);
     if (st.photos.length < st.found) note.push(`The album has ${st.found} photos; the first ${st.photos.length} are kept (Max photos to keep).`);
     if (st.missed) note.push(`${st.missed} ${st.missed === 1 ? 'photo' : 'photos'} could not be fetched. The next sync tries again.`);
+    if (st.stay) note.push(`${st.stay} ${st.stay === 1 ? 'photo' : 'photos'} from before the move ${st.stay === 1 ? 'is' : 'are'} not on Google's page now. Of a long album it shows only the first part, so they are kept and come after the others. To take them away, remove the album here and add it again.`);
     if (st.found >= BROWSER_THRESHOLD) note.push(`Google's page showed ${st.found} photos. Of a very long album it shows only the first part here: if photos are missing, split it into two albums.`);
   }
   return { status, photoCount, lastSync: st.lastSync, error: waiting ? null : st.error, progress: st.todo ? { phase: 'downloading', done: photoCount, total: st.photos.length } : null, note: note.join(' ') || null, albumId };

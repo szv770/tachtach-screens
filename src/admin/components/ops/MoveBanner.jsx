@@ -13,6 +13,7 @@ export default function MoveBanner() {
       <Icon name="external" size={18} style={{ color: colors.warn, flexShrink: 0 }} />
       {data.state === 'moved'
         ? <span>This school has moved to <a href={`https://${data.host}/admin`} style={{ color: 'inherit' }}>{data.host}</a>. Change it there.</span>
+        : data.state === 'finishing' ? <span>Read only: the move to {data.host} is not finished yet. An admin can press Finish again under Health.</span>
         : <span>Read only: a move is going on. Change the school on the old address until it is finished.</span>}
     </div>
   );

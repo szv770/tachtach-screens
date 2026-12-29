@@ -76,7 +76,7 @@ const makeGlobal = (own) => new Proxy(own, {
 /**
  * `line` = the app's side of src/lines.mjs. What it says while it starts goes nowhere: a wake is not news.
  * @param {{ dir: string, port: number, timezone: string, docs: Iterable<[string, string]>, previewKey: string,
- *   store: { put(name: string, json: string): Promise<void>, remove(name: string): Promise<void>, large(): object[], used(): object, timedWork(): Promise<object[]> }, line: { tell: Function, count: Function, tvSince: Function, tvSeen: Function, tvKeys: Function, tvSeenAll: Function }, files: object, videos: object, lobby: { look: Function, claim: Function }, school: { moving(): boolean, lastBackup(): object, backsUp(): boolean, backup(date: string): Promise<boolean> }, log: Function }} o
+ *   store: { put(name: string, json: string): Promise<void>, remove(name: string): Promise<void>, large(): object[], used(): object, timedWork(): Promise<object[]> }, line: { tell: Function, count: Function, tvSince: Function, tvSeen: Function, tvKeys: Function, tvSeenAll: Function }, files: object, videos: object, lobby: { look: Function, claim: Function }, school: { moving(): boolean, lastBackup(): object, backsUp(): boolean, backup(date: string): Promise<boolean>, keepsFiles(): boolean }, log: Function }} o
  */
 export async function startCopy({ dir, port, timezone, docs, previewKey, store, line, files, videos, lobby, school, log }) {
   const root = `${dir}/app`; // where the app believes it is installed: only the two page shells are really there

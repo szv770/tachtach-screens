@@ -88,6 +88,60 @@ test('the whole database lost: the copy brings the school back, with the same lo
   await b.login('editor'); assert.ok((await ids()).includes('keep-me'));
 });
 
+/** A school with an AI key, a live word, a picture, an album of ten photos, and helpers to look at them. */
+async function living(host) {
+  const x = await cloud.addSchool({ host, docs: { ...(await madeUpSchool({ adminToken: TOKEN })), 'slides.json': [SLIDE], 'settings.json': { location: { timezone: 'America/New_York' }, aiAccess: { enabled: true } }, 'live.json': { enabled: true, word: 'made-up-old-word-11', secret: 'x'.repeat(64) } } });
+  const a = x.browser({ jar: signed() }); await a.get('/api/state');
+  const file = async (area, name) => { await bucket.put(`${x.id}/${area}/${name}`, 'made up'); const [doc, key] = area === 'google-photos' ? [`files-album-${name.split('/')[0]}.json`, name.split('/')[1]] : [`files-${area}.json`, name]; assert.ok((await x.app({ what: 'write', name: doc, value: { ...(await x.app({ what: 'read', name: doc })), [key]: [7, 1000, 640, 480] } })).ok); };
+  const key = async (label) => { const r = await a.post('/api/ai/connections', { label, mode: 'read' }); assert.ok(r.body.key, r.text); return r.body; };
+  const works = async (k) => (await x.browser().post('/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/list' }, { headers: { authorization: `Bearer ${k.key}`, accept: 'application/json, text/event-stream', origin: null } })).status;
+  const word = async (w) => (await x.browser().get(`/live/${w}`)).status;
+  const list = (doc) => x.app({ what: 'read', name: doc }); const inBucket = async (area) => (await keys(`${x.id}/${area}/`)).map((k) => k.slice(`${x.id}/${area}/`.length));
+  return { x, a, file, key, works, word, list, inBucket };
+}
+
+for (const way of ['restore', 'rewind']) test(`${way}: what was taken away since stays away, and no picture gets lost`, async () => {
+  const { x, a, file, key, works, word, list, inBucket } = await living(`${way}.test`);
+  const [leaked, good] = [await key('Leaked'), await key('Good')]; assert.equal(await works(leaked), 200);
+  await file('uploads', 'old.jpg'); await file('uploads', 'gone.jpg'); for (let i = 0; i < 3; i++) await file('google-photos', `Album1/p${i}.jpg`);
+  await x.app({ what: 'write', name: 'oauth-codes.json', value: { old: 1 } }); await x.app({ what: 'write', name: 'screens.json', value: { screens: [], mark: 'then' } });
+  const copy = (await x.probe('backupNow')).date; await x.probe('keepDay'); const to = Date.now(); await new Promise((r) => { setTimeout(r, 1100); }); // the next copy has a name of its own
+
+  const id = (await a.get('/api/ai/connections')).body; const mine = JSON.stringify(id); assert.ok(mine.includes('Leaked'));
+  assert.ok((await a.del(`/api/ai/connections/${leaked.connection?.id ?? leaked.id}`)).status < 300); assert.equal(await works(leaked), 401);
+  const next = (await a.post('/api/system/live/new-word', {})).body.word; assert.ok(next); assert.equal(await word('made-up-old-word-11'), 404);
+  await file('uploads', 'new.jpg'); await file('fonts', 'new.ttf'); await bucket.delete([`${x.id}/uploads/gone.jpg`, ...[0, 1, 2].map((i) => `${x.id}/google-photos/Album1/p${i}.jpg`)]); await file('google-photos', 'Album2/q.jpg');
+  await x.app({ what: 'write', name: 'oauth-codes.json', value: { used: 1 } }); await x.app({ what: 'write', name: 'screens.json', value: { screens: [], mark: 'now' } }); await a.del('/api/slides/keep-me');
+
+  let before;
+  if (way === 'restore') ({ before } = await x.probe('restore', { name: copy })); else { await x.probe('fakeTime'); ({ before } = await x.probe('rewind', { to })); await new Promise((r) => { setTimeout(r, 1500); }); }
+  assert.ok((await list('slides.json')).some((sl) => sl.id === 'keep-me'), 'it is that day again');
+  assert.equal(await works(leaked), 401, 'a key that was taken away'); assert.equal(await works(good), 200); assert.equal(await word('made-up-old-word-11'), 404); assert.ok([200, 302].includes(await word(next)));
+  assert.equal((await a.get('/api/slides')).status, 401, 'signed out'); assert.deepEqual([(await list('screens.json')).mark, await list('oauth-codes.json')], ['now', { used: 1 }]);
+  const up = await list('files-uploads.json'); assert.deepEqual(Object.keys(up).sort(), ['new.jpg', 'old.jpg']); assert.deepEqual(up['old.jpg'], [7, 1000, 640, 480]);
+  assert.deepEqual(Object.keys(await list('files-fonts.json')), ['new.ttf']); assert.deepEqual([await list('files-album-Album1.json'), Object.keys(await list('files-album-Album2.json'))], [{}, ['q.jpg']]);
+  assert.deepEqual(await keys(`${x.id}/backup/rewind`), []);
+
+  const all = [await inBucket('uploads'), await inBucket('fonts'), await inBucket('google-photos')];
+  const later = async (days) => { await x.probe('clock', { skew: days * 24 * HOUR }); await x.app({ what: 'cleanFiles' }); };
+  await later(29); assert.deepEqual([await inBucket('uploads'), await inBucket('fonts'), await inBucket('google-photos')], all, 'the state before may still be wanted');
+  await x.probe('clock', { skew: 0 }); await x.nap(); assert.ok((await list('slides.json')).some((sl) => sl.id === 'keep-me')); assert.equal((await list('screens.json')).mark, 'now');
+  await x.probe('restore', { name: before }); assert.ok(!(await list('slides.json')).some((sl) => sl.id === 'keep-me')); assert.ok((await list('files-uploads.json'))['new.jpg']); assert.equal(await works(leaked), 401);
+  await later(31); assert.deepEqual(await inBucket('uploads'), [], 'after that the clean-up works as always: no slide shows them');
+});
+
+test('the lists of more files than one page of the bucket', async () => {
+  const { x, file, list } = await living('many.test'); await file('uploads', 'a.jpg'); const copy = (await x.probe('backupNow')).date;
+  await Promise.all(Array.from({ length: 1100 }, (_, i) => bucket.put(`${x.id}/uploads/m${i}.jpg`, 'x'))); await x.probe('restore', { name: copy, only: ['slides.json'] });
+  assert.equal(Object.keys(await list('files-uploads.json')).length, 1101);
+});
+
+test('a rewind that stops half way does not leave its note behind, and a school whose bucket has a false one goes on', async () => {
+  const { x, a } = await living('note.test'); await assert.rejects(x.probe('rewind', { to: Date.now() - HOUR })); // the engine here has no such thing
+  assert.deepEqual(await keys(`${x.id}/backup/rewind`), []);
+  await bucket.put(`${x.id}/backup/rewind`, 'not ours'); await x.nap(); assert.equal((await a.get('/login')).status < 500, true); assert.deepEqual(await keys(`${x.id}/backup/rewind`), []);
+});
+
 test('back in time: only the last 30 days, with a copy first (the engine here can not really do it: what is asked of it is checked)', async () => {
   await s.probe('fakeTime');
   for (const to of [Date.now() + 1e6, Date.now() - 31 * 24 * HOUR, 'x']) await assert.rejects(s.probe('rewind', { to }));

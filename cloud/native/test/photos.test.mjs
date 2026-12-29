@@ -150,6 +150,48 @@ test('off or removed: the files go, also when it happens while photos are coming
   assert.ok(!(await s.probe('logs')).some((l) => l.includes(token) && l.startsWith('error')));
 });
 
+/** An album that came with a move: the Pi's list, with addresses as the Pi writes them (they end in the size), and its two files per photo. */
+async function movedAlbum(token, n) {
+  const s = await school(); const all = Array.from({ length: n }, (_, i) => `pi-${String(i).padStart(4, '0')}`); const files = all.flatMap((f) => [`${f}.jpg`, `${f}-blur.jpg`]);
+  for (const f of files) await bucket.put(`${s.id}/google-photos/${token}/${f}`, 'made up');
+  await s.probe('save', { name: `google-photos/${token}.json`, json: JSON.stringify({ photos: all.map((f, i) => ({ filename: `${f}.jpg`, blurFilename: `${f}-blur.jpg`, width: 1600, height: 1200, sourceUrl: `${address(token, i)}=w1920-h1080` })) }) });
+  await s.probe('save', { name: `files-album-${token}.json`, json: JSON.stringify(Object.fromEntries(files.map((f) => [f, [7, Date.now()]]))) });
+  await s.nap(); s.shown = async (id) => (await s.photos(id)).map((p) => p.url.split('/').at(-1)); s.was = all.map((f) => `${f}.jpg`);
+  return s;
+}
+/** Google shows the album otherwise than we have it: the ten minutes of doubt are over. */
+async function sure(s, id, token) {
+  await until(s, id, (x) => /Nothing is removed before/.test(x.error)); const name = `google-photos/${token}.json`; const doc = JSON.parse(await s.app({ what: 'file', name })); doc.doubt -= 11 * MIN;
+  await s.probe('save', { name, json: JSON.stringify(doc) }); await s.nap(); await sync(s, id);
+}
+
+test('moved photos are known again: nothing is deleted and nothing fetched; a new address later replaces the one photo', async () => {
+  const token = 'MOVEDALBUM000001'; const url = make(token, 30); const a = albums.get(token); const s = await movedAlbum(token, 30); asked.length = 0;
+  const id = await add(s, url); await until(s, id, ready(30)); assert.deepEqual(await s.shown(id), s.was); assert.equal((await s.keys()).length, 60); assert.ok(!asked.some((u) => u.startsWith(LH3)));
+  a.photos[4] = [address(token, 4, 'new'), a.photos[4][1]]; await sync(s, id); await until(s, id, (x) => x.status === 'ready'); await ring(s);
+  const list = await s.shown(id); assert.equal(list.length, 30); assert.ok(list[4].startsWith(idOf(a.photos[4][0]))); assert.ok(!list.includes(s.was[4])); assert.equal((await s.keys()).length, 60);
+});
+
+test('moved photos whose addresses are all new stay on the screen until every new one is here', async () => {
+  const token = 'MOVEDALBUM000002'; const url = make(token, 20); const a = albums.get(token); a.photos = a.photos.map(([, k], i) => [address(token, i, 'new'), k]); const s = await movedAlbum(token, 20);
+  const id = await add(s, url); down = 503;
+  try { await sure(s, id, token); await until(s, id, (x) => /did not hand out/.test(x.error)); assert.deepEqual(await s.shown(id), s.was); } finally { down = 0; }
+  bad.set(a.photos[7][0], 403); await sync(s, id); await until(s, id, (x) => x.photoCount === 39); await ring(s); await ring(s); assert.equal((await s.status(id)).status, 'ready'); // one is refused: which of the old ones it is, nobody knows
+  assert.equal((await s.shown(id)).filter((f) => f.startsWith('pi-')).length, 20);
+  bad.clear(); await sync(s, id); await until(s, id, ready(20)); assert.deepEqual(order(await s.photos(id)), a.photos.map(([u]) => idOf(u))); assert.equal((await s.keys()).length, 40);
+});
+
+test('a moved album longer than the first page of Google keeps its other photos, after the listed ones; a short one lets go of what left', async () => {
+  const token = 'MOVEDALBUM000003'; const url = make(token, 120); const a = albums.get(token); a.photos = a.photos.slice(50); const s = await movedAlbum(token, 120);
+  const id = await add(s, url); let st = await until(s, id, ready(120)); assert.match(st.note, /50 photos from before the move are not on Google's page now/); assert.doesNotMatch(st.note, /computer|Pi\b/);
+  const want = [...s.was.slice(50), ...s.was.slice(0, 50)]; assert.deepEqual(await s.shown(id), want); await sync(s, id); await tick(300); await until(s, id, ready(120)); assert.deepEqual(await s.shown(id), want); assert.equal((await s.keys()).length, 240);
+  assert.equal((await s.admin.put(`/api/google-album/${id}`, { maxPhotos: 100 })).status, 200); await until(s, id, ready(100)); assert.deepEqual(await s.shown(id), want.slice(0, 100));
+  assert.equal((await s.admin.put(`/api/google-album/${id}`, { enabled: false })).status, 200); assert.deepEqual(await s.keys(), [], 'the way to get rid of them');
+
+  const two = 'MOVEDALBUM000004'; const t = await movedAlbum(two, 20); const short = make(two, 20); albums.get(two).photos.splice(3, 1);
+  const other = await add(t, short); st = await until(t, other, ready(19)); assert.equal(st.note, null); assert.ok(!(await t.keys()).some((k) => k.includes('pi-0003')));
+});
+
 test('another school with the same album has its own; a visitor sees only an album the TV can show; a stranger nothing', async () => {
   const url = make('SHAREDALBUM00001', 8); const [one, two] = [await school(), await school()]; const [a, b] = [await add(one, url), await add(two, url)];
   await until(one, a, ready(8)); await until(two, b, ready(8)); assert.equal((await one.keys()).length, 16);

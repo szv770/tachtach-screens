@@ -12,10 +12,13 @@ import { forgetFiles } from './move.mjs';
 const SHA = /^[0-9a-f]{64}$/;
 const DAY = 864e5;
 const LONGEST = 7 * DAY;
+const REMEMBERED = 30 * DAY; // how long the old computer can still ask if its Finish worked
 const hex = async (b) => Buffer.from(await crypto.subtle.digest('SHA-256', b)).toString('hex');
 const equal = (a, b) => crypto.subtle.timingSafeEqual(Buffer.from(a, 'hex'), Buffer.from(b, 'hex'));
 const ok = (body) => ({ status: 200, body });
 const no = (error, status = 400) => ({ status, body: { error } });
+/** Also for a step that waited behind the Finish: a plain 404 would leave the old computer in the dark. */
+export const FINISHED = { status: 410, body: { finished: true, error: 'This move is finished.' } };
 const plainMap = (m, most) => m && typeof m === 'object' && !Array.isArray(m) && Object.keys(m).length <= most && Object.values(m).every((v) => typeof v === 'string' && SHA.test(v));
 
 export class Moving {
@@ -39,18 +42,18 @@ export class Moving {
     return { until };
   }
 
-  /** 'ok', 'done' (this code did its work, for a day: a lost answer can be asked again), or null */
+  /** 'ok', 'done' (this code did its work: a lost answer can be asked again), or null */
   may(hash) {
     if (typeof hash !== 'string' || !SHA.test(hash)) return null;
     const now = this.#s.now(); const m = this.#state;
     if (m) return equal(m.hash, hash) && now < m.until ? 'ok' : null;
-    try { const d = JSON.parse(this.#s.meta('moved') ?? 'null'); return d && equal(d.hash, hash) && now - d.at < DAY ? 'done' : null; } catch { return null; }
+    try { const d = JSON.parse(this.#s.meta('moved') ?? 'null'); return d && equal(d.hash, hash) && now - d.at < REMEMBERED ? 'done' : null; } catch { return null; }
   }
 
   /** One after the other, each with a fresh look at the code: it can end or be renewed in between. */
   step(what, hash, o = {}) {
     if (what === 'may') return this.may(hash);
-    const run = this.#turn.then(() => { const may = this.may(hash); return may === 'ok' ? this[`_${what}`](o, hash) : null; });
+    const run = this.#turn.then(() => { const may = this.may(hash); return may === 'ok' ? this[`_${what}`](o, hash) : may === 'done' ? FINISHED : null; });
     this.#turn = run.catch(() => {});
     return run;
   }

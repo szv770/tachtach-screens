@@ -4,6 +4,7 @@
  * also when no move is going on. A browser never gets in: a request with an Origin or a cookie is refused. What the school does with
  * it: moving.mjs. Pictures go from here straight to the bucket, past the school's memory.
  */
+import { FINISHED } from './moving.mjs';
 import { MAX_DOC, MAX_FILE, PART, bytesFit, fileNameOk, fileType } from '../../../src/shared/moveSchool.js';
 
 const headers = { 'cache-control': 'no-store' };
@@ -37,7 +38,7 @@ export async function moveDoor(request, url, id, env) {
   const school = env.SCHOOL.getByName(id);
   const may = await school.move('may', hash);
   if (!may) return nothing();
-  if (may === 'done') return answer(410, { finished: true, error: 'This move is finished.' });
+  if (may === 'done') return answer(FINISHED.status, FINISHED.body);
 
   const length = Number(request.headers.get('content-length') ?? NaN);
   const most = step === 'doc' ? MAX_DOC : step === 'file' ? PART : 5_000_000;
