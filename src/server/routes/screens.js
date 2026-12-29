@@ -7,9 +7,8 @@
  */
 import { Router } from 'express';
 import { lobby } from '../lobby.js';
-import { screensStore, idOfKey, MAX_SCREENS } from '../screensStore.js';
-import { screenStatus } from '../health.js';
-import { getOnlineScreens, getScreenSeen } from '../sse.js';
+import { screensStore, MAX_SCREENS } from '../screensStore.js';
+import { screenStatus, cloudScreens } from '../health.js';
 import { cleanCode } from '../../shared/screenCode.js';
 import { publicErrorMessage } from '../safeError.js';
 
@@ -26,8 +25,8 @@ const cloudOnly = (_req, res, next) => (lobby ? next() : res.status(501).json({ 
 
 router.get('/screens', wrap(async (_req, res) => {
   if (!lobby) { const s = screenStatus(); return res.json({ canConnect: false, screens: [{ id: 'box', name: null, connected: true, online: s.online, lastSeenAt: s.lastSeenAt, joinedAt: null }] }); }
-  const online = new Set(getOnlineScreens().map(idOfKey)); const seen = getScreenSeen();
-  const screens = (await screensStore.list()).map((s) => ({ ...s, online: online.has(s.id), lastSeenAt: seen[s.id] ? new Date(seen[s.id]).toISOString() : null }));
+  const now = Object.fromEntries((await cloudScreens()).screens.map((s) => [s.id, s]));
+  const screens = (await screensStore.list()).map((s) => ({ ...s, online: false, lastSeenAt: null, ...now[s.id] }));
   res.json({ canConnect: true, most: MAX_SCREENS, screens });
 }));
 

@@ -16,8 +16,8 @@ export const opsApi = {
   updateStatus: () => apiFetch('/api/system/update/status'),
   /** action is exactly 'update' or 'rollback'; the server re-checks the password (+ 2-step code). */
   requestUpdate: ({ action, password, code }) => apiFetch('/api/system/update', { method: 'POST', body: JSON.stringify({ action, password, code }) }),
-  /** level 'page' = reload the TV's page; 'screen' = restart its browser (screen.control). */
-  restartScreen: (level) => apiFetch('/api/screen/restart', { method: 'POST', body: JSON.stringify({ level }) }),
+  /** level 'page' = reload the TV's page; 'screen' = restart its browser (screen.control). `id`: only this TV (cloud version). */
+  restartScreen: (level, id) => apiFetch('/api/screen/restart', { method: 'POST', body: JSON.stringify({ level, id }) }),
   /** The TVs of this school (screens.manage). look: the pairs of words to choose from; connect: { code, words, name } or { code, words, id } for another TV in the same place. */
   screens: () => apiFetch('/api/screens'),
   lookScreen: (code) => apiFetch('/api/screens/look', { method: 'POST', body: JSON.stringify({ code }) }),
@@ -34,6 +34,7 @@ export const opsApi = {
     switch (fix.action) {
       case 'refresh-data': return post('/api/refresh');
       case 'restart-screen': return apiFetch('/api/screen/restart', { method: 'POST', body: JSON.stringify({ level: 'screen' }) });
+      case 'reload-tv': return apiFetch('/api/screen/restart', { method: 'POST', body: JSON.stringify({ level: 'page', id: fix.id }) });
       case 'sync-album': return post(`/api/google-album/${encodeURIComponent(fix.id)}/sync`);
       case 'sync-feed': return post(`/api/rss/feeds/${encodeURIComponent(fix.id)}/sync`);
       case 'cleanup': return post('/api/cleanup');

@@ -10,11 +10,14 @@ import { areaOfSection, areaInfo, sectionInfo } from '../nav.js';
 import { TOPICS, GLOSSARY } from '../help/helpContent.js';
 import { status as announcementStatus } from '../../shared/announcements.js';
 import { postSearchText, postStatus, kindOf, KIND_LABEL } from '../../shared/postList.js';
+import { hasLine } from '../../shared/liveLine.js';
 import { slideLabel, announcementTitle, formatTime12 } from './labels.js';
 
 const S = (section, title, keywords, extra = {}) => ({ section, title, keywords, ...extra });
+/** About the box itself (disk, updates): not in the cloud version. */
+const notInCloud = (list) => list.filter((x) => !(hasLine() && x.box));
 
-export const SETTINGS_INDEX = [
+export const SETTINGS_INDEX = notInCloud([
   // Look & Settings > Look. `anchor` = the id of the closed Collapsible (jump opens it); `match` = text inside to flash.
   S('themes', 'Screen theme (light / dark colours)', 'colours colors dark light look appearance swatch family', { anchor: 'look-theme' }),
   S('themes', 'Automatic day / night theme (two themes + switch times)', 'auto automatic dark light sunrise sunset shkia netz alos tzeis switch zmanim', { anchor: 'look-theme', match: 'Switch light' }),
@@ -58,16 +61,16 @@ export const SETTINGS_INDEX = [
   S('ai', 'Connect an AI (Claude, MCP)', 'ai claude mcp connector assistant key chatgpt', { anchor: 'ai-new' }),
   S('security', 'Trusted devices (2-step)', 'security remember device forget totp', { anchor: 'set-security' }),
   S('health', 'System health (is everything working?)', 'health check status online offline screen connected zmanim fresh stale disk space storage clock time fix errors feeds albums certificate poppler pdf backups uptime', { match: 'System health' }),
-  S('health', 'Is the screen online? (last seen)', 'online offline connected tv last seen reconnect', { match: 'Screen connected' }),
+  S('health', 'Is the screen online? (last seen)', 'online offline connected tv last seen reconnect', { match: hasLine() ? 'Your TVs' : 'Screen connected' }),
   // admin-only: `needs` = the section whose access decides who sees this result (Team is admin-only)
-  S('health', 'Update the screen software (Software update)', 'update upgrade new version latest code pi raspberry run update.sh roll back rollback previous version restart', { anchor: 'update-card', match: 'Software update', needs: 'team' }),
+  S('health', 'Update the screen software (Software update)', 'update upgrade new version latest code pi raspberry run update.sh roll back rollback previous version restart', { anchor: 'update-card', match: 'Software update', needs: 'team', box: true }),
   S('health', 'Live link (share a view-only copy of the screen)', 'live live link share screen watch view public link phone word', { anchor: 'live-card', match: 'Live link', needs: 'team' }),
-  S('health', 'Disk space left', 'storage full space uploads size clear cleanup', { match: 'Disk space' }),
+  S('health', 'Disk space left', 'storage full space uploads size clear cleanup', { match: 'Disk space', box: true }),
   S('history', 'Recent changes and Undo (who changed what)', 'history undo log activity revert restore mistake who changed deleted edited paused', { match: 'Recent changes' }),
   S('screens', 'Connect a screen (new TV or stick)', 'connect pair add tv stick qr code onn hallway second screen', { match: 'Connect a screen' }),
   S('screens', 'My TVs: on or off, rename, disconnect', 'screens list online offline last seen rename disconnect remove replace', { match: 'Every TV' }),
   S('this-screen', 'Name of the school', 'site name school title sidebar home screen name', { anchor: 'look-site-name' }),
-  S('this-screen', 'Storage cleanup', 'disk space delete old uploads cache', { anchor: 'set-storage' }),
+  S('this-screen', 'Storage cleanup', 'disk space delete old uploads cache', { anchor: 'set-storage', box: true }),
   // Look & Settings > Team
   S('team', 'Invite someone', 'add person editor admin invite link new user', { match: 'Invite' }),
   S('team', 'People who can sign in', 'team users roles admin editor remove sign-in link', { match: 'People' }),
@@ -167,9 +170,9 @@ export const SETTINGS_INDEX = [
   S('announcements', 'Posting options: where new message slides go, start as draft, default length and seconds, show ended posts', 'insert start end top bottom rotation order draft default expiry length hours seconds duration ended hide show posting defaults', { tab: 'posts', anchor: 'announce-posting-options', needs: 'settings' }),
   S('announcements', 'Find a post (search, Live / Scheduled / Paused / Drafts / Ended, kind, mine, date)', 'find lost message where is my post filter search status mine everyone ended draft restore repost again', { tab: 'posts', match: 'Announcements' }),
   S('announcements', 'Announcements (slide, banner, side note, takeover)', 'message post live scheduled drafts paused', { match: 'Announcements' }),
-];
+]);
 
-export const QUICK_ACTIONS = [
+export const QUICK_ACTIONS = notInCloud([
   { id: 'qa-new', title: 'New announcement', keywords: 'post message add create slide', action: { type: 'new', kind: 'slide' }, icon: 'message', needs: 'announcements' },
   { id: 'qa-quick', title: 'Quick message', keywords: 'post big words fast two taps call home', action: { type: 'quick' }, icon: 'bolt', needs: 'announcements' },
   { id: 'qa-lost-found', title: 'Lost or found message', keywords: 'lost found money wallet phone keys glasses hat aveida hashavas aveidah missing', action: { type: 'lost-found' }, icon: 'search', needs: 'announcements' },
@@ -179,7 +182,7 @@ export const QUICK_ACTIONS = [
   { id: 'qa-change-today', title: 'Change today\'s schedule', keywords: 'one day override cancel move time add one-off special schedule today', action: { type: 'change-day', when: 'today' }, icon: 'calendar', needs: 'schedule' },
   { id: 'qa-history', title: 'Recent changes (Undo)', keywords: 'history undo who changed what revert mistake', action: { type: 'go', section: 'history' }, icon: 'history', needs: 'history' },
   { id: 'qa-health', title: 'System health check', keywords: 'status working online offline disk zmanim fresh fix problems', action: { type: 'go', section: 'health' }, icon: 'pulse', needs: 'health' },
-  { id: 'qa-update', title: 'Update the screen software', keywords: 'upgrade new version latest pi run update.sh roll back rollback', action: { type: 'go', section: 'health', match: 'Software update' }, icon: 'refresh', needs: 'team' },
+  { id: 'qa-update', title: 'Update the screen software', keywords: 'upgrade new version latest pi run update.sh roll back rollback', action: { type: 'go', section: 'health', match: 'Software update' }, icon: 'refresh', needs: 'team', box: true },
   { id: 'qa-pause', title: 'Pause the screen', keywords: 'stop rotation hold freeze', action: { type: 'command', name: 'pause' }, icon: 'pause', needs: 'slides' },
   { id: 'qa-resume', title: 'Resume the screen', keywords: 'play continue unpause', action: { type: 'command', name: 'resume' }, icon: 'play', needs: 'slides' },
   { id: 'qa-blank', title: 'Blank the screen', keywords: 'black off hide', action: { type: 'command', name: 'blank' }, icon: 'close', needs: 'slides' },
@@ -191,7 +194,7 @@ export const QUICK_ACTIONS = [
   { id: 'qa-ai-unlock', title: 'Unlock AI: turn AI connections back on', keywords: 'ai unlock mcp claude muse meta chatgpt connector assistant on enable allow turn on', action: { type: 'ai-lock', on: true }, icon: 'lock', needs: 'team', when: (s) => s?.settings?.aiAccess?.enabled !== true },
   { id: 'qa-ai-cutoff', title: 'Cut off every AI connection (everyone signs in again)', keywords: 'ai mcp claude muse revoke cut off all disconnect keys sign out lock', action: { type: 'ai-revoke-all' }, icon: 'close', needs: 'team' },
   { id: 'qa-help', title: 'Open Help', keywords: 'how to guide tour', action: { type: 'go', section: 'help' }, icon: 'help', needs: 'help' },
-];
+]);
 
 // ---------------------------------------------------------------- matching
 function lev1(a, b) {

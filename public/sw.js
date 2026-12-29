@@ -1,3 +1,4 @@
+const CLOUD = false; // cloud/native/build.mjs makes it true: no box and no server room there, so other words
 // Admin PWA service worker. Deliberately caches no app code — the admin always
 // needs live data, and a stale cached build is worse than none. Its one
 // fetch job: when the page itself cannot be reached (Pi off, Wi-Fi down, or
@@ -54,7 +55,8 @@ async function offlinePage(reason) {
     snap.next && `Next on the schedule: ${snap.next}`,
     snap.live && `Messages that were live: ${snap.live}`,
   ].filter(Boolean) : [];
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Can't reach the screen box</title>
+  const name = CLOUD ? 'your screens\' website' : 'the screen box';
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Can't reach ${name}</title>
 <style>
 :root{color-scheme:light dark;--bg:#faf7f1;--card:#fff;--ink:#1d1a14;--dim:#6b6558;--line:#e6e0d2;--accent:#8a5a12}
 @media(prefers-color-scheme:dark){:root{--bg:#12100c;--card:#1c1914;--ink:#f3eee2;--dim:#a39b8a;--line:#2e2a21;--accent:#e0b055}}
@@ -65,13 +67,13 @@ main{max-width:520px;margin:0 auto}h1{font-size:24px;margin:8px 0 6px}p{margin:0
 button{width:100%;min-height:52px;border-radius:14px;border:0;background:var(--accent);color:#fff;font:700 17px system-ui;cursor:pointer}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#c0392b;margin-right:8px}small{color:var(--dim)}
 </style></head><body><main>
-<h1><span class="dot"></span>Can't reach the screen box</h1>
-<p>${reason === 'device' ? 'This phone has no internet right now.' : 'The TachTach server isn\'t answering. The TV may be showing its last screen, or be off.'}</p>
+<h1><span class="dot"></span>Can't reach ${name}</h1>
+<p>${reason === 'device' ? 'This phone has no internet right now.' : CLOUD ? 'It is not answering right now. The TVs go on with what they have.' : 'The TachTach server isn\'t answering. The TV may be showing its last screen, or be off.'}</p>
 <button id="retry">Try again</button>
 <p style="margin-top:8px"><small id="st">Checking again every few seconds.</small></p>
 <div class="card"><h2>What to check</h2><ol>
-${reason === 'device' ? '<li>Turn on Wi-Fi or mobile data on this phone.</li>' : '<li>Is the screen box plugged in and the TV on? Try unplugging the box for 10 seconds.</li><li>Is the Wi-Fi / internet up? (The server needs it for this link.)</li><li>Give it 2–3 minutes after a power cut. It starts by itself.</li>'}
-<li>Still nothing after 10 minutes? Ask whoever set up the server.</li></ol></div>
+${reason === 'device' ? '<li>Turn on Wi-Fi or mobile data on this phone.</li>' : CLOUD ? '<li>Is the Wi-Fi or mobile data of this phone working? Try another website.</li><li>Wait a minute. This page looks again by itself.</li>' : '<li>Is the screen box plugged in and the TV on? Try unplugging the box for 10 seconds.</li><li>Is the Wi-Fi / internet up? (The server needs it for this link.)</li><li>Give it 2–3 minutes after a power cut. It starts by itself.</li>'}
+<li>Still nothing after 10 minutes? Ask whoever set up ${CLOUD ? 'TachTach for you' : 'the server'}.</li></ol></div>
 ${snap ? `<div class="card"><h2>Last known${when ? ` (${esc(when)})` : ''}</h2>${facts.length ? '<ol style="list-style:none;padding:0">' + facts.map((f) => '<li>' + esc(f) + '</li>').join('') + '</ol>' : '<p>Nothing saved.</p>'}</div>` : ''}
 </main><script>
 async function ping(){try{const r=await fetch('/admin/?ping='+Date.now(),{cache:'no-store'});if(r.ok&&!/Cloudflare Tunnel error/.test(await r.clone().text()))location.reload();else throw 0}catch(e){document.getElementById('st').textContent='Still cannot reach it. Checked '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit',second:'2-digit'})}}

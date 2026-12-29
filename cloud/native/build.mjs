@@ -129,6 +129,9 @@ export async function buildAll({ test = false } = {}) {
 
   const files = listFiles(DIST).filter((f) => !f.startsWith('src/'));
   for (const f of files) { fs.mkdirSync(path.dirname(path.join(OUT, 'assets', f)), { recursive: true }); fs.copyFileSync(path.join(DIST, f), path.join(OUT, 'assets', f)); }
+  const sw = path.join(OUT, 'assets/sw.js'); const words = fs.readFileSync(sw, 'utf8');
+  if (!words.includes('const CLOUD = false;')) throw new Error('public/sw.js has no CLOUD switch');
+  fs.writeFileSync(sw, words.replace('const CLOUD = false;', 'const CLOUD = true;'));
   const pages = Object.fromEntries(['src/admin/index.html', 'src/screen/index.html'].map((f) => [f, fs.readFileSync(path.join(DIST, f), 'utf8')]));
 
   const tvPage = await buildTvPage(files); const clock = await buildClock(files);

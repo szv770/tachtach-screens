@@ -74,7 +74,7 @@ import { startVitals } from './vitals.js';
 import { fetchAll, fetchZmanimOnly } from '../fetchers/index.js';
 import { readJSON } from './storage.js';
 import { dataPath } from './dataDir.js';
-import { broadcastToPreview, broadcast, getKioskClientCount } from './sse.js';
+import { broadcastToPreview, broadcast, getKioskClientCount, noteScreen } from './sse.js';
 import { getScreenState, setScreenState, setAlive, getAlive, getWatchdogStatus, getScreenDisplay, followPayload } from './screenState.js';
 import { initGooglePhotosSync, isUnsafeAlbumPath } from './google-photos.js';
 import { initCountdowns, scheduleMidnightReset, getActiveCountdown } from './countdown.js';
@@ -517,10 +517,11 @@ export function createApp() {
   });
 
   // The page's "I am painting" note (src/shared/kioskAlive.js): the freeze watchdog reads it. Same localhost-only gate as the report.
-  app.post('/api/screen/alive', tvOr(localhostOnly), oneSpeaks, (req, res) => {
+  // Cloud version: every TV is listened to, and its note outlives a nap (cloud/native/src/lines.mjs tvNote).
+  app.post('/api/screen/alive', tvOr(localhostOnly), (req, res) => {
     const note = sanitizeAlive(req.body);
     if (!note) return res.status(400).json({ error: 'Not an alive note.' });
-    setAlive(note);
+    if (req.tv) noteScreen(req.tv, { at: Date.now(), frameAgeMs: note.frameAgeMs, visible: note.visible }); else setAlive(note);
     res.json({ success: true });
   });
 

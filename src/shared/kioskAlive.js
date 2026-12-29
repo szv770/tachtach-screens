@@ -9,8 +9,8 @@ export const ALIVE_EVERY_MS = 20_000;
 export const NO_ALIVE_MS = 90_000;      // no note for this long = the page is not running
 export const FRAME_STALL_MS = 45_000;   // last painted frame older than this = the page is not painting
 export const CONNECT_GRACE_MS = 3 * 60_000; // a screen that just (re)connected gets this long to send its first note
-/** Cloud version: the page sends its note every five minutes, and a nap forgets the last one. So no note proves nothing, and one is old only after two missed ones. */
-export const CLOUD_LIMITS = { noAliveMs: 11 * 60_000, graceMs: Infinity };
+/** Cloud version: the page sends its note every five minutes, and the last one is kept on the TV's own line. One is old after two missed ones; a line without any gets three. */
+export const CLOUD_LIMITS = { noAliveMs: 11 * 60_000, graceMs: 16 * 60_000 };
 export const CLOCK_SKEW_WARN_MS = 2 * 60_000;
 
 const num = (v, min, max) => (Number.isFinite(Number(v)) && Number(v) >= min && Number(v) <= max ? Math.round(Number(v)) : null);

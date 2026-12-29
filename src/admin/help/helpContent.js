@@ -4,6 +4,8 @@
  * Keep it true to docs/ADMIN_GUIDE.md.
  */
 
+import { hasLine } from '../../shared/liveLine.js';
+
 export const TOUR_KEY = 'tachtach-tour-v1';
 
 /** What you are looking at on the TV. */
@@ -40,8 +42,18 @@ export const START_STEPS = [
     text: 'The preview on the right of this page is the live TV. Use Pause, Next and Blank there, and the date box to see another day.' },
 ];
 
-/** Questions people actually ask. */
-export const TOPICS = [
+/** Questions people actually ask. In the cloud version some have another answer, and those about the box are left out (null). */
+const IN_THE_CLOUD = {
+  health: { body: ['Home → System health. Green means fine, amber means keep an eye on it, red means do something.', 'It checks that your TVs are on and their picture moves, that the zmanim and other data are fresh, that news feeds came in, and more, with a plain-English fix. Buttons only appear for fixes you are allowed to run.'] },
+  'update-screen': null,
+  update: { title: 'How do I get the newest version?', go: 'health', body: ['You do not have to do anything. New versions are put online for you, and the TVs load them by themselves within a few minutes.', 'A page of the admin that was open for days: reload it once.'] },
+  'connect-tv': { body: ['Plug in the stick, or open the address of your admin followed by /tv in the browser of any TV. The TV shows a square and a code.', 'Point your phone\'s camera at the square (or go to Look & Settings → Screens → Connect a screen and type the code). Give the TV a name and tap the two words you see on it.', 'The TV remembers it, also after a power cut. Disconnect a lost or broken one under Screens.'] },
+  phone: { go: 'account', body: ['Open the same web address on your phone and sign in. It works from anywhere, not only at school.', 'In the menu of your phone\'s browser choose "Add to Home screen": then it opens like an app.'] },
+  'tv-wrong': { go: 'screens', body: ['Open Home. The card with your TVs says for each one whether it is on and whether its picture moves.', 'The TV is off: check that the TV and its stick have power and Wi-Fi. It comes back by itself.', 'The picture stands still: press "Load the TV page again". If that does not help, unplug the stick for ten seconds.', 'Only the times or texts look old: press "Refresh zmanim & data".'] },
+  password: { body: ['If another admin can still sign in, they can use Team → Manage → Sign-in link / Reset 2-step for you. Editors: ask an admin.', 'If nobody can get in, ask whoever set up TachTach for you. Nothing is lost.'] },
+};
+const forHere = (topics) => (hasLine() ? topics.filter((t) => IN_THE_CLOUD[t.id] !== null).map((t) => ({ ...t, ...IN_THE_CLOUD[t.id] })) : topics);
+export const TOPICS = forHere([
   { id: 'tonight', title: 'Put something up for tonight only', go: 'announcements',
     body: ['Announcements → + New announcement.', 'Type it, choose Slide (or Banner for a quiet one), then under When choose End → "End of day" (or "Until end of Shabbos").', 'It leaves the screen by itself and moves to Archived (deleted after 30 days; use Again… to bring it back).'] },
   { id: 'urgent', title: 'Show something urgent on the whole screen', go: 'announcements',
@@ -90,7 +102,7 @@ export const TOPICS = [
     body: ['On the server run: bash ~/tachtach-screens/deploy/update.sh. Your messages, schedule and settings are kept.'] },
   { id: 'password', title: 'I forgot the password or lost my authenticator', go: 'team',
     body: ['If you are an admin and another admin is still signed in, they can use Team → Manage → Sign-in link / Reset 2-step for you. Editors: ask an admin.', 'If nobody can get in, on the server run: npm run reset-admin (inside the tachtach-screens folder). It resets the password and 2-step code without erasing anything.', 'Never run setup.js again: it wipes your data.'] },
-];
+]);
 
 /** First-visit tour: short, with a button that jumps to each place. */
 export const TOUR = [

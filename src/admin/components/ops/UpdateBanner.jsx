@@ -4,11 +4,12 @@ import { can, effectiveCaps } from '../../../shared/permissions.js';
 import { opsApi } from '../../api/ops.js';
 import usePolled from '../../hooks/usePolled.js';
 import Icon from '../ui/Icon.jsx';
+import { hasLine } from '../../../shared/liveLine.js'; // the cloud version is updated for you
 
 /** Bar at the top of every admin page (admins only) while a software update is running. */
 export default function UpdateBanner({ me, onOpen }) {
   const allowed = !!me && can(me.caps || effectiveCaps(me), 'system.update');
-  const { data } = usePolled(opsApi.updateStatus, 8000, { enabled: allowed });
+  const { data } = usePolled(opsApi.updateStatus, 8000, { enabled: allowed && !hasLine() });
   if (!allowed || !data || !(data.pending || data.state === 'running')) return null;
   return (
     <div role="status" data-testid="update-banner" style={{

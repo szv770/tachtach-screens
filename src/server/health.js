@@ -10,12 +10,16 @@ import { promisify } from 'util';
 import { X509Certificate } from 'crypto';
 import { readJSON } from './storage.js';
 import { dataDir } from './dataDir.js';
-import { largeDocuments } from './cloudStore.js';
+import { largeDocuments, storageUsed, timedWork } from './cloudStore.js';
 import { getScreenState, getAlive, getWatchdogStatus } from './screenState.js';
 import { kioskRestartState } from './kioskRestart.js';
 import { judgeAlive, CLOUD_LIMITS } from '../shared/kioskAlive.js';
 import { cloudNative } from './cloudNative.js';
-import { getKioskClientCount, getKioskLastSeenAt, getKioskConnectedSince } from './sse.js';
+import { getKioskClientCount, getKioskLastSeenAt, getKioskConnectedSince, getOnlineScreens, getScreenSeen, getScreenNotes } from './sse.js';
+import { screensStore, idOfKey } from './screensStore.js';
+import { goneTvs } from '../shared/cloudHealth.js';
+import { resolveFreeze, sanitizeConfig, coversScreen } from '../shared/freeze.js';
+import { screenModeFor } from '../shared/shabbosPage.js';
 import { getAlbumStatus } from './google-photos.js';
 import { pdfToolsAvailable } from './pdf.js';
 import { isLocalTlsEnabled } from './localTls.js';
@@ -31,9 +35,12 @@ const DATA = dataDir();
 export function screenStatus() {
   const s = getScreenState();
   const clients = getKioskClientCount();
-  const a = getAlive();
   const now = Date.now();
-  const verdict = judgeAlive({ connected: clients > 0, connectedSince: getKioskConnectedSince(), aliveAt: a.at, frameAgeMs: a.frameAgeMs, visible: a.visible, now }, cloudNative() ? CLOUD_LIMITS : undefined);
+  const tvs = cloudNative() ? Object.values(cloudPictures(now)) : null;
+  const a = tvs ? { at: null, frameAgeMs: null, skewMs: null } : getAlive();
+  const verdict = tvs ? tvs.find((t) => t.status === 'frozen') ?? tvs.find((t) => t.status === 'ok') ?? { status: 'unknown', reason: '' } // several TVs: one that stands still counts
+    : judgeAlive({ connected: clients > 0, connectedSince: getKioskConnectedSince(), aliveAt: a.at, frameAgeMs: a.frameAgeMs, visible: a.visible, now });
+  if (tvs && verdict.note) { a.at = verdict.note.at; a.frameAgeMs = verdict.note.frameAgeMs; }
   const dog = getWatchdogStatus();
   const restart = kioskRestartState();
   return {
@@ -60,6 +67,26 @@ export function screenStatus() {
     overlay: s.overlay || null,
     display: s.display ? { width: s.display.width, height: s.display.height, orientation: s.display.orientation } : null,
   };
+}
+
+/** Cloud version: is each TV that is on really painting? By its id, from the note on its line (cloud/native/src/lines.mjs tvNotes). */
+function cloudPictures(now) {
+  return Object.fromEntries(Object.entries(getScreenNotes()).map(([id, { since, note }]) => [id, { ...judgeAlive({ connected: true, connectedSince: since, aliveAt: note?.at ?? null, frameAgeMs: note?.frameAgeMs ?? null, visible: note?.visible, now }, CLOUD_LIMITS), note }]));
+}
+/**
+ * Cloud version: every TV of the school, and which are missing while the screen should be on. Names of TVs, never of people.
+ * @returns {Promise<{ screens: { id: string, name: string, online: boolean, lastSeenAt: string|null, joinedAt: string|null, picture: 'ok'|'frozen'|'unknown', pictureAt: number|null }[], gone: string[] }>}
+ */
+export async function cloudScreens(now = Date.now()) {
+  const [list, freeze, settings, cache] = await Promise.all([screensStore.list(), ...['freeze.json', 'settings.json', 'cache.json'].map((f) => readJSON(f).catch(() => null))]);
+  const online = new Set(getOnlineScreens().map(idOfKey)); const seen = getScreenSeen(); const pictures = cloudPictures(now);
+  const screens = list.filter((s) => s.connected).map((s) => ({
+    id: s.id, name: s.name, online: online.has(s.id), lastSeenAt: seen[s.id] ? new Date(seen[s.id]).toISOString() : null, joinedAt: s.joinedAt,
+    picture: pictures[s.id]?.status ?? 'unknown', pictureAt: pictures[s.id]?.note?.at ?? null,
+  }));
+  const config = sanitizeConfig(freeze); const tz = settings?.location?.timezone;
+  const resting = (ms) => { const f = resolveFreeze(config, ms, tz); return (!!f && coversScreen(f.mode)) || screenModeFor(new Date(ms), cache?.zmanim?.today, settings) === 'off'; };
+  return { screens, gone: goneTvs(screens, resting, now) };
 }
 
 let dirMemo = { mtime: null, v: null };
@@ -131,6 +158,7 @@ export async function collectHealth({ userId, clientNow } = {}) {
     userId ? subscriptionCount(userId).catch(() => 0) : 0,
   ]);
   const c = cache || {};
+  const cloud = cloudNative() ? { ...(await cloudScreens(now)), storage: storageUsed(), jobs: await timedWork().catch(() => null) } : {};
   const albumRows = await Promise.all((Array.isArray(albums) ? albums : []).map(async (a) => {
     const st = await getAlbumStatus(a.url).catch(() => ({}));
     return { id: a.id, name: a.name || a.title || '', status: st.status || 'not_synced', photoCount: st.photoCount || 0, lastSync: st.lastSync || null, error: st.error || null };
@@ -160,7 +188,7 @@ export async function collectHealth({ userId, clientNow } = {}) {
     poppler,
     clock: { skewMs: skew, ntpSynced: ntp },
     platform: process.platform, cloud: cloudNative(),
-    largeDocuments: largeDocuments(),
+    largeDocuments: largeDocuments(), ...cloud,
   };
   return buildHealth(facts, now);
 }

@@ -4,6 +4,7 @@ import { deepMerge } from '../../shared/settingsMerge.js';
 import { csrfFromCookies } from '../../shared/csrfCookie.js';
 import { openPost } from '../components/announcements/postOpen.js';
 import { learnServerTime } from '../../shared/serverClock.js';
+import { hasLine } from '../../shared/liveLine.js';
 
 const getCsrfToken = () => csrfFromCookies(document.cookie);
 
@@ -30,6 +31,7 @@ function parseErrorMessage(err) {
 
 /** Plain-English text for "the server behind the tunnel did not answer". */
 export function friendlyGatewayError(status) {
+  if (hasLine()) return `The website is not answering right now (error ${status}). Wait a minute and try again. The TVs go on with what they have.`;
   return `The screen's server is not answering right now (error ${status}). If it was just updated or restarted, wait a minute and try again. If it keeps happening, check the Pi is on and run: sudo systemctl status tachtach-server`;
 }
 

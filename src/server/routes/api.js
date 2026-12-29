@@ -1,5 +1,5 @@
 import { isRealISODate, daysFromToday, boundedText, MAX_DATE_DAYS } from '../../shared/readBounds.js';
-import { clientError, isClientError, networkReason } from '../safeError.js';
+import { clientError, isClientError, networkReason, publicErrorMessage } from '../safeError.js';
 import express, { Router } from 'express';
 import { v4 as uuidv4 } from 'uuid';
 import path from 'path';
@@ -23,6 +23,7 @@ import { normalizeTefilaTag } from '../../shared/chazan.js';
 import { readForKiosk as readChazanForKiosk } from '../chazanStore.js';
 import { forKiosk as rosterForKiosk } from '../../shared/roster.js';
 import { broadcast, broadcastToAll } from '../sse.js';
+import { screensStore } from '../screensStore.js';
 import { SCREEN_COMMANDS } from '../../shared/screenCommands.js';
 import { getScreenState, setScreenState, getScreenDisplay } from '../screenState.js';
 import { requestKioskRestart } from '../kioskRestart.js';
@@ -748,7 +749,24 @@ for (const action of SCREEN_COMMANDS) {
 // 'screen' = restart the Chromium kiosk (a frozen browser does not hear the first). Needs screen.control (the /api/screen rule).
 // At most one ask per 30 s so a nervous double tap cannot restart it twice.
 let lastScreenRestartAsk = 0;
+const lastPageAsk = new Map(); // cloud: per TV, '' = all
+/** Cloud version: there is no box to restart, only pages to load again: of one TV (`id` from Screens), or of all. */
+async function loadTvPages(req, res) {
+  const { level, id = '' } = req.body || {};
+  if (level !== 'page') return res.status(409).json({ error: 'Load the TV page again instead. If that does not help, unplug the stick for ten seconds.', code: 'cloud' });
+  try {
+    const tv = id === '' ? null : (await screensStore.list()).find((s) => s.connected && s.id === id);
+    if (id !== '' && !tv) return res.status(404).json({ error: 'That screen is not in the list any more.' });
+    const t = Date.now();
+    if (t - (lastPageAsk.get(id) ?? 0) < 30_000) return res.status(429).json({ error: 'It was just asked. Give it half a minute.' });
+    lastPageAsk.set(id, t);
+    broadcast('kiosk-reload', tv ? { only: tv.id } : {});
+    activity.record({ user: req.user, action: tv ? `Loaded the page of the TV "${tv.name}" again` : 'Loaded the TV page again', area: 'screen' }).catch(() => {});
+    res.json({ success: true, level, message: tv ? `${tv.name} is loading its page again. It is back in a few seconds.` : 'The TVs are loading their page again. They are back in a few seconds.' });
+  } catch (e) { console.error('[screens]', e.message); res.status(500).json({ error: publicErrorMessage(500) }); }
+}
 router.post('/screen/restart', (req, res) => {
+  if (cloudNative()) return loadTvPages(req, res);
   const level = (req.body || {}).level;
   if (level !== 'page' && level !== 'screen') return res.status(400).json({ error: 'Choose "page" or "screen".' });
   const t = Date.now();

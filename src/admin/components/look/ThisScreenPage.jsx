@@ -11,7 +11,7 @@ import { Page, Field, Hint, useSettingsForm, fieldStyle, getCsrfToken } from './
 /** The school's name (sidebar + Home) and the storage clean-up (not in the cloud version: it has no disk). */
 export default function ThisScreenPage({ settings = {}, onSave, me }) {
   const sys = useSystemInfo(!!me && me.role === 'admin');
-  const form = useSettingsForm(settings, ['siteName'], onSave, 'Name & storage');
+  const form = useSettingsForm(settings, ['siteName'], onSave, hasLine() ? 'Name' : 'Name & storage');
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState(null);
   const name = form.values.siteName || '';
@@ -31,7 +31,7 @@ export default function ThisScreenPage({ settings = {}, onSave, me }) {
   const freedMB = result?.freedBytes ? (result.freedBytes / (1024 * 1024)).toFixed(2) : null;
 
   return (
-    <Page intro={sys ? `Runs on: ${oneLine(sys)}` : undefined}>
+    <Page intro={sys && !hasLine() ? `Runs on: ${oneLine(sys)}` : undefined}>
       <Collapsible id="look-site-name" title="Name" icon="home" edited={form.count > 0} summary={name ? name : 'Not set - shows "My school"'}>
         <Field label="Name" htmlFor="tt-site-name" hint="The name of your school or place. Shown at the top of the menu and on Home. The names of your TVs are under Screens.">
           <input id="tt-site-name" style={fieldStyle} maxLength={60} placeholder="My school" value={name} onChange={(e) => form.set('siteName', e.target.value)} />
