@@ -155,6 +155,9 @@ const MATRIX = {
   '/api/system/update':                   [1, 0, 0, 0],
   '/api/system/update/status':            [1, 0, 0, 0],
   '/api/system/data-pack':                [1, 0, 0, 0],
+  '/api/system/move':                     [1, 0, 0, 0],
+  '/api/system/backup':                   [1, 0, 0, 0],
+  '/api/move-note':                       [1, 1, 1, 1],
   '/api/system/data-pack/download':       [1, 0, 0, 0],
 };
 

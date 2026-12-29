@@ -12,7 +12,7 @@ import { madeUpSchool, startCloud } from './lib.mjs';
 const ZONE = 'Asia/Jerusalem'; // the test machine is not there
 const TOKEN = 'made-up-session-token-for-the-admin';
 /** These describe the machine, the clock or the network, so only the status is compared. */
-const STATUS_ONLY = new Set(['/api/videos' /* the room left is this disk's on a Pi, the school's share of the bucket here */, '/api/screens' /* here the TVs that were connected, on a Pi the one that is plugged in */, '/api/health', '/api/system/info', '/api/system/update', '/api/system/update/status', '/api/ai/status', '/api/activity', '/api/push/status', '/api/system/data-pack', '/api/chazan/calendar', '/api/team', '/api/screen/status', '/api/system/live' /* a random word per school */]);
+const STATUS_ONLY = new Set(['/api/system/move', '/api/system/backup' /* the one is only on a Pi, the other only here */, '/api/videos' /* the room left is this disk's on a Pi, the school's share of the bucket here */, '/api/screens' /* here the TVs that were connected, on a Pi the one that is plugged in */, '/api/health', '/api/system/info', '/api/system/update', '/api/system/update/status', '/api/ai/status', '/api/activity', '/api/push/status', '/api/system/data-pack', '/api/chazan/calendar', '/api/team', '/api/screen/status', '/api/system/live' /* a random word per school */]);
 let cloud; let node; let port; let b; let dir;
 
 before(async () => {

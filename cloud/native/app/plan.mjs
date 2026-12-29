@@ -27,8 +27,9 @@ const albumTimes = (minutes) => (minutes >= 1440 ? FEED_TIMES.daily : minutes >=
 /** Another link or number of photos, or somebody pressed "Sync now" (syncAsked): due at once. */
 export const albumKey = (a) => JSON.stringify([a.url, a.maxPhotos ?? null, a.syncAsked ?? null]);
 
-/** @returns {{ id: string, times?: string[], moments?: number[], key: string, cap: number, done?: number }[]} in the order they must run; done = the last time it worked according to the document itself, so also when a person did it */
-export function jobsFor({ settings, cache, feeds, averages, albums }, now) {
+/** moving = the school is still coming in: its files belong to the move, nobody else touches them.
+ * @returns {{ id: string, times?: string[], moments?: number[], key: string, cap: number, done?: number }[]} in the order they must run; done = the last time it worked according to the document itself, so also when a person did it */
+export function jobsFor({ settings, cache, feeds, averages, albums, backup, moving }, now) {
   const s = settings || {}; const place = s.location || {}; const wx = s.weather || {};
   const zip = wx.zip || place.zip;
   const own = /^([01]\d|2[0-3]):[0-5]\d$/.test(s.scheduler?.trackBTime ?? '') ? [s.scheduler.trackBTime] : [];
@@ -46,12 +47,13 @@ export function jobsFor({ settings, cache, feeds, averages, albums }, now) {
   for (const f of Array.isArray(feeds) ? feeds : []) {
     if (f?.id && f.url) jobs.push({ id: `feed:${f.id}`, times: FEED_TIMES[f.refreshInterval] || FEED_TIMES.daily, cap: f.refreshInterval === 'hourly' ? 60 : 360, key: f.url, done: Date.parse(f.lastFetched) });
   }
-  for (const a of Array.isArray(albums) ? albums : []) if (a?.id && a.url && a.enabled !== false) jobs.push({ id: `album:${a.id}`, times: albumTimes(Number(a.refreshInterval)), cap: 180, key: albumKey(a) });
+  for (const a of Array.isArray(albums) && !moving ? albums : []) if (a?.id && a.url && a.enabled !== false) jobs.push({ id: `album:${a.id}`, times: albumTimes(Number(a.refreshInterval)), cap: 180, key: albumKey(a) });
   if (normalizeKlSettings(s.kiddushLevana).enabled) {
     const kl = kiddushLevanaState(new Date(now), locationFrom(s, cache), s.kiddushLevana);
     jobs.push({ id: 'kiddushLevana', moments: [kl.firstEvening?.start, kl.lastNight?.start].filter(Number.isFinite), key: '', cap: 60 });
   }
-  jobs.push({ id: 'cleanup', times: ['03:00'], key: '', cap: 360 });
+  if (backup) jobs.push({ id: 'backup', times: ['02:00'], key: '', cap: 360 }); // an encrypted copy of all documents (src/backup.mjs), when there is a bucket
+  if (!moving) jobs.push({ id: 'cleanup', times: ['03:00'], key: '', cap: 360 });
   // Two feeds with one id (only a file edited by hand can have that) would share one mark and make each other due for ever: the first counts.
   const seen = new Set();
   return jobs.filter((j) => !seen.has(j.id) && seen.add(j.id));

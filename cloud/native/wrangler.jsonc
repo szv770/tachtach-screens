@@ -24,7 +24,7 @@
     { "name": "LIMIT_TV", "namespace_id": "7308", "simple": { "limit": 30, "period": 60 } },
     { "name": "LIMIT_TV_ALL", "namespace_id": "7309", "simple": { "limit": 600, "period": 60 } }
   ],
-  // Pictures, fonts, GIFs and short videos of all schools (src/files.mjs): private, no public address. The bucket must exist before the first
+  // Pictures, fonts, GIFs, short videos and the nightly encrypted copy (src/backup.mjs) of all schools (src/files.mjs): private, no public address. The bucket must exist before the first
   // deploy. Our own long videos would lie there too, but stay OFF until the owner says yes: "vars": { "OWN_VIDEOS": "1" } (src/videos.mjs).
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "tachtach-files" }],
   "services": [{ "binding": "VAULT", "service": "tachtach-vault" }],

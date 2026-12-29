@@ -9,6 +9,7 @@ import { simpleSections, SIMPLE_LABEL } from '../../shared/simpleMode.js';
 import ThemeSwitch from './ThemeSwitch.jsx';
 import FreezeBanner from './FreezeBanner.jsx';
 import UpdateBanner from './ops/UpdateBanner.jsx';
+import MoveBanner from './ops/MoveBanner.jsx';
 import useSystemInfo from '../hooks/useSystemInfo.js';
 import { subtitleFor } from '../../shared/systemInfoUi.js';
 import { lockScroll } from './ui/scrollLock.js';
@@ -248,6 +249,7 @@ export default function AdminLayout({
 
         <main style={{ flex: 1, minWidth: 0, padding: `4px 16px calc(var(--tt-tabbar-h) + 32px + env(safe-area-inset-bottom))` }}>
           <FreezeBanner me={me} />
+          <MoveBanner />
           <UpdateBanner me={me} onOpen={() => go('health')} />
           {heading}
           {subNav}
@@ -414,6 +416,7 @@ export default function AdminLayout({
 
         <main style={{ padding: '24px 32px calc(96px + env(safe-area-inset-bottom))', minWidth: 0 }}>
           <FreezeBanner me={me} />
+          <MoveBanner />
           <UpdateBanner me={me} onOpen={() => go('health')} />
           {heading}
           {subNav}

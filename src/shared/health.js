@@ -267,6 +267,13 @@ export function buildHealth(f = {}, now = Date.now()) {
 
   // A cloud school has no computer of its own: nobody there can look at its backups or its programs. Its TVs and lists instead; `disk` is the room for its files there.
   if (f.cloud) checks.splice(0, checks.length, ...grouped([...cloudRows(f, now), ...checks.filter((k) => k.id !== 'audit' && k.group !== 'Screen' && (k.group !== 'This computer' || ['disk', 'uploads'].includes(k.id))).map((k) => (k.group === 'This computer' ? { ...k, group: 'Storage' } : k))]));
+  if (f.cloud && f.nightly) {
+    const { ready, at } = f.nightly; const days = at ? (now - at) / 864e5 : Infinity;
+    const when = days < 1.2 ? 'last night' : `${Math.round(days)} days ago`;
+    checks.push(!ready ? row('backup', 'Storage', 'Backup', 'info', 'There is no nightly backup yet: the developer has to switch it on. You can download everything yourself below.')
+      : !at ? row('backup', 'Storage', 'Backup', 'info', 'The first backup is made tonight.')
+        : row('backup', 'Storage', 'Backup', days > 2.5 ? 'warn' : 'ok', `Last backup: ${when}. ${days > 2.5 ? 'It should be made every night. Tell the developer.' : 'Every night, kept for 14 days. Pictures are not in it.'}`));
+  }
 
   const counts = { ok: 0, warn: 0, bad: 0, info: 0 };
   for (const k of checks) counts[k.status]++;

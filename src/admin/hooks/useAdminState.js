@@ -72,6 +72,7 @@ export async function apiFetch(path, options = {}, _retried = false) {
     }
     throw new Error(errorMsg || `${res.status} ${res.statusText}`);
   }
+  if (options.asFile) return res.blob();
   const text = await res.text();
   return text ? JSON.parse(text) : null;
 }

@@ -39,23 +39,28 @@ const DEFAULT_MOST = 1000;
 const hash = (s, n) => crypto.createHash('sha256').update(s).digest('hex').slice(0, n);
 const doc = (folder) => `${AREA}/${folder}.json`;
 async function stateOf(folder) {
-  try { const st = JSON.parse(await fs.promises.readFile(dataPath(doc(folder)), 'utf8')); if (st.v === 1) return st; } catch { /* none yet, or one of the Pi */ }
-  return { v: 1, key: null, status: 'new', photos: [], todo: null, found: 0, missed: 0, lastSync: null, listedAt: 0, doubt: null, error: null };
+  let was = [];
+  try { const st = JSON.parse(await fs.promises.readFile(dataPath(doc(folder)), 'utf8')); if (st.v === 1) return st; if (Array.isArray(st.photos)) was = st.photos.filter((p) => typeof p?.sourceUrl === 'string' && typeof p.filename === 'string'); } catch { /* none yet */ }
+  // `old`: photos that came with a move from the school's own computer, where they had other names. Shown and kept until Google's list no longer has them.
+  const old = Object.fromEntries(was.map((p) => [hash(p.sourceUrl, 20), [p.filename, p.width, p.height]]));
+  return { v: 1, ...(was.length ? { old } : {}), key: null, status: 'new', photos: Object.keys(old), todo: null, found: 0, missed: 0, lastSync: null, listedAt: 0, doubt: null, error: null };
 }
 const most = (album) => { const n = Number(album.maxPhotos ?? DEFAULT_MOST); return n === 0 ? Infinity : n > 0 ? Math.floor(n) : DEFAULT_MOST; };
 
 // ── What is here ────────────────────────────────────────────────────────────
 const NAME = /^([0-9a-f]{20})(?:_([0-9a-f]{10}))?\.(?:jpg|png|webp)$/;
 /** The files of an album: found by the photo's address, by Google's number, and the small ones by the name of the big one. */
-async function filesOf(folder) {
+async function filesOf(folder, st) {
   const byId = new Map(); const byNumber = new Map(); const tiny = new Map(); const all = [];
   for (const f of await files.list(AREA, folder)) {
     const name = f.name.slice(folder.length + 1); all.push(name);
-    const small = /^(.+)-tiny\.\w+$/.exec(name); if (small) { tiny.set(small[1], name); continue; }
+    const small = /^(.+)-(?:tiny|blur)\.\w+$/.exec(name); if (small) { tiny.set(small[1], name); continue; }
     const [, id, number] = NAME.exec(name) ?? []; if (!id) continue;
-    const photo = { id: name.slice(0, name.lastIndexOf('.')), name, width: f.width, height: f.height };
+    const base = name.slice(0, name.lastIndexOf('.')); const photo = { id: base, base, name, width: f.width, height: f.height };
     byId.set(id, photo); if (number) byNumber.set(number, photo);
   }
+  const there = new Set(all);
+  for (const [id, [name, width, height]] of Object.entries(st.old ?? {})) if (there.has(name) && !byId.has(id)) byId.set(id, { id, base: name.slice(0, name.lastIndexOf('.')), name, width, height });
   return { byId, byNumber, tiny, all };
 }
 /** The photos that can be shown now, in the order of the album. */
@@ -66,7 +71,7 @@ function shown(st, here) {
 }
 /** Deletes what the album does not show (any more). */
 async function tidy(folder, st) {
-  const here = await filesOf(folder); const keep = new Set(shown(st, here).flatMap((f) => [f.name, here.tiny.get(f.id)]));
+  const here = await filesOf(folder, st); const keep = new Set(shown(st, here).flatMap((f) => [f.name, here.tiny.get(f.base)]));
   const old = here.all.filter((n) => !keep.has(n));
   if (old.length) await files.remove(AREA, old.map((n) => `${folder}/${n}`));
   return old.length;
@@ -83,7 +88,7 @@ async function look(album, folder, st) {
   const urls = seen.filter((u) => !isProfilePicUrl(u)); // the page also shows the faces of who shares it
   if (!urls.length) throw clientError('No photos found. The album may be empty, private, or the page format may have changed.');
   const all = urls.map((url) => ({ url, e: hash(url, 20) + (keys.has(url) ? `_${hash(keys.get(url), 10)}` : '') }));
-  const here = await filesOf(folder); const have = shown(st, here);
+  const here = await filesOf(folder, st); const have = shown(st, here);
   const there = new Set(all.flatMap(({ e }) => e.split('_')));
   const lost = have.filter((f) => !f.id.split('_').some((part) => there.has(part))).length;
   if (lost > 5 && lost > have.length / 2) {
@@ -124,7 +129,7 @@ export async function syncSlice(album) {
 
     const found = new Map(); // where Google's picture machine is: asked once per slice, not four times per photo
     const resolve = (host) => { if (!found.has(host)) found.set(host, resolvePublic(host).catch((e) => { found.delete(host); throw e; })); return found.get(host); };
-    const { byId } = await filesOf(folder);
+    const { byId } = await filesOf(folder, st);
     let queue = st.todo.filter(([e]) => !byId.has(e.split('_')[0])); const again = []; let asked = 0; let trouble = null;
     do {
       const group = queue.slice(0, Math.min(GROUP, SLICE - asked)); queue = queue.slice(group.length); asked += group.length;
@@ -144,7 +149,7 @@ export async function syncSlice(album) {
     const missed = st.missed + again.length - again.filter((p) => p[2] < TRIES).length;
     if (trouble) { console.warn('[google-photos] fetching photos:', trouble.message); await save({ todo, missed, status: 'error', error: 'Google did not hand out all photos just now. The rest is fetched later, by itself.' }); return false; }
     if (todo.length) { await save({ todo, missed }); return 'more'; }
-    if (!shown(st, await filesOf(folder)).length) throw clientError('Google did not hand out any photo of this album.');
+    if (!shown(st, await filesOf(folder, st)).length) throw clientError('Google did not hand out any photo of this album.');
     await save({ todo: null, missed, status: 'ready', lastSync: new Date().toISOString() });
     return true;
   } catch (e) {
@@ -171,7 +176,7 @@ export async function deleteAlbumCache(albumUrl) {
 export async function getAlbumStatus(albumUrl) {
   const albumId = extractAlbumId(albumUrl); const st = await stateOf(albumId);
   const album = ((await readJSON('google-albums.json')) ?? []).find((a) => a.url && a.enabled !== false && extractAlbumId(a.url) === albumId);
-  const photoCount = shown(st, await filesOf(albumId)).length;
+  const photoCount = shown(st, await filesOf(albumId, st)).length;
   if (!album) return { status: 'not_synced', photoCount, albumId };
   const waiting = st.key !== albumKey(album); // new, or somebody pressed Sync: the alarm is about to ring
   const status = waiting ? 'syncing' : st.status; const note = [];
@@ -187,8 +192,8 @@ export async function getAlbumStatus(albumUrl) {
 
 /** No dominantColor: nobody here can look at pixels, and the screen has a calm colour of its own for the moment before a photo is there. */
 export async function getAlbumPhotos(albumUrl) {
-  const folder = extractAlbumId(albumUrl); const here = await filesOf(folder);
-  return shown(await stateOf(folder), here).map((f) => ({ id: f.id, url: `/${AREA}/${folder}/${f.name}`, blurUrl: here.tiny.has(f.id) ? `/${AREA}/${folder}/${here.tiny.get(f.id)}` : undefined, width: f.width, height: f.height }));
+  const folder = extractAlbumId(albumUrl); const st = await stateOf(folder); const here = await filesOf(folder, st);
+  return shown(st, here).map((f) => ({ id: f.id, url: `/${AREA}/${folder}/${f.name}`, blurUrl: here.tiny.has(f.base) ? `/${AREA}/${folder}/${here.tiny.get(f.base)}` : undefined, width: f.width, height: f.height }));
 }
 
 /** Nothing to start: a new or changed album is due by itself (albumKey in ../plan.mjs), and there are no timers. */

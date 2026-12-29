@@ -16,8 +16,8 @@ export const PASSWORD = 'Made-Up-Password-12';
 const HASH = bcrypt.hashSync(PASSWORD, 4);
 export const tick = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** `out`: another build than the one in out/. `outside(request)` answers every fetch a school makes to the internet; without it such a fetch fails and is counted. `alarms`: let the schools' alarms really ring. */
-export async function startCloud({ dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tt-native-')), masterKey = randomBytes(32).toString('base64'), extraEnv = {}, outside, inspectorPort, port, https = false, alarms = false, limits = {}, out = OUT } = {}) {
+/** `out`: another build than the one in out/. `outside(request)` answers every fetch a school makes to the internet; without it such a fetch fails and is counted. `alarms`: let the schools' alarms really ring. `files: false`: no bucket. */
+export async function startCloud({ dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tt-native-')), masterKey = randomBytes(32).toString('base64'), extraEnv = {}, outside, inspectorPort, port, https = false, alarms = false, files = true, limits = {}, out = OUT } = {}) {
   const school = config('wrangler.jsonc'); const vault = config('wrangler.vault.jsonc');
   const outsideCalls = [];
   const mf = new Miniflare(convertV4MiniflareOptions({
@@ -26,7 +26,7 @@ export async function startCloud({ dir = fs.mkdtempSync(path.join(os.tmpdir(), '
       {
         name: school.name, modules: [{ type: 'ESModule', path: path.join(out, 'test/harness.js') }], modulesRoot: out,
         compatibilityDate: school.compatibility_date, compatibilityFlags: school.compatibility_flags,
-        durableObjects: { SCHOOL: { className: 'School', useSQLite: true }, LOBBY: { className: 'Lobby', useSQLite: true } }, kvNamespaces: { REGISTRY: 'registry' }, r2Buckets: Object.fromEntries(school.r2_buckets.map((b) => [b.binding, b.bucket_name])), serviceBindings: { VAULT: { name: vault.name } },
+        durableObjects: { SCHOOL: { className: 'School', useSQLite: true }, LOBBY: { className: 'Lobby', useSQLite: true } }, kvNamespaces: { REGISTRY: 'registry' }, r2Buckets: files ? Object.fromEntries(school.r2_buckets.map((b) => [b.binding, b.bucket_name])) : {}, serviceBindings: { VAULT: { name: vault.name } },
         assets: { directory: path.join(out, 'assets'), binding: 'ASSETS', routerConfig: { has_user_worker: true, invoke_user_worker_ahead_of_assets: true }, assetConfig: { html_handling: 'none', not_found_handling: 'none' } },
         ratelimits: Object.fromEntries(school.ratelimits.map((l) => [l.name, { namespace_id: l.namespace_id, simple: { ...l.simple, ...(limits[l.name] ? { limit: limits[l.name] } : {}) } }])),
         bindings: { ...(alarms ? { ALARMS: 'on' } : {}), ...extraEnv },

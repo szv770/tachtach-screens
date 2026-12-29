@@ -45,7 +45,7 @@ const read = (s, name) => s.app({ what: 'read', name });
 test('a new school fills itself: the alarm rings alone, brings everything, sets itself again, and leaves no timer', async () => {
   const s = await cloud.addSchool({ host: 'one.test', docs: { 'settings.json': settings(), 'rss-feeds.json': feeds('one.feeds.test'), 'daily-stories.json': { stories: [{ id: 'l1', kind: 'letter', title: 'Made-up letter', text: 'Made up.' }] } } });
   const a = await rung(s);
-  assert.deepEqual(Object.keys(a.marks).sort(), ['cleanup', 'dayData', 'feed:f0', 'newDay', 'weather', 'zmanim']);
+  assert.deepEqual(Object.keys(a.marks).sort(), ['backup', 'cleanup', 'dayData', 'feed:f0', 'newDay', 'weather', 'zmanim']);
   for (const [id, m] of Object.entries(a.marks)) assert.ok(m.ok && !m.fails, `${id} worked: ${JSON.stringify(m)}\n${(await s.probe('logs')).join('\n')}`);
   assert.ok(a.at > Date.now() + 30_000 && a.at <= Date.now() + 61 * MIN, 'the next one is set');
   const cache = await read(s, 'cache.json');
