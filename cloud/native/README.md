@@ -1,7 +1,7 @@
 # TachTach inside a Cloudflare Worker (no server)
 
 Steps 1 to 3 of `docs/saas/NO-SERVER-PLAN.md`: the real app from `src/server`, one Durable Object with its own database per school.
-**Runs on this computer only. Nothing here deploys, and no Cloudflare account is needed.** What is and is not proven: section 7 of the plan.
+**The tests run on this computer only and need no Cloudflare account. Online since 2026-12-28 with a made-up school: `wrangler deploy -c wrangler.jsonc` after `node build.mjs`; new schools with `setup/`.** What is and is not proven: section 7 of the plan.
 
 ```
 npm ci --prefix cloud/native     # once

@@ -198,11 +198,13 @@ This replaces the earlier "30 schools, then 20 cents each" estimate: with sleepi
 
 **The move:** copy the data up, compare both sides item by item. One spare screen shows the cloud for a week while the hallway TV stays on the Pi. Then point the TV at the cloud on a quiet day (not Friday, not before Yom Tov). The Pi's own app stays installed and untouched for two weeks; going back = one setting on the Pi. During the week with two copies only **one** may be edited, the other says "read only", so nothing gets lost. When our web address moves to the cloud, logins, live links, notifications and AI connections keep the same address.
 
-**Step 4, next up (2026-12-28).** The owner said yes to a test copy with a **made-up school** on their Cloudflare account. No real names or data. Nothing is online yet. In this order:
+**Step 4, next up (2026-12-28).** The owner said yes to a test copy with a **made-up school** on their Cloudflare account. No real names or data. Done, in this order:
 1. Limits at the front door (`cloud/native/src/front.mjs`): Cloudflare's rate limit binding, keyed by school + address (IPv6 per /48): all requests, opening a line, sign-in tries. The tests need a stand-in in `test/lib.mjs`.
 2. One independent break-in test of everything so far, then fix.
 3. Deploy: vault first with a new master key (tell the owner to keep it in their password manager), then a KV registry, then the school Worker on a workers.dev address. The other Workers on the account belong to other projects: never touch them. The account's plan could not be read with the key we have (no billing right); ask before any charge.
 4. Measure: speed, whether it really sleeps, the bill after a few days.
+
+**State of step 4 (2026-12-28): online, made-up school only.** Break-in test and two reviewers done, findings fixed. Measured from a data centre, not from Florida: /api/state 0.3-0.8 s, a post on the screen 0.27-0.40 s later, 1.1 s when the school slept; Chabad.org and the weather answer a Worker (weather only came after "Refresh", watch it). For minutes after the first deploy the new address gave a 404 of Cloudflare's own now and then. **Not known yet:** the account's plan and the bill, whether it really sleeps for days, a real stick. **Found:** a page shows the clock of the device, not of the school (a phone in another time zone sees its own hour): fix with step 5. "Linux computer" and "TV offline" in the admin are Pi wording. Request logs are off on purpose (links stand in the addresses).
 
 **Step 5, connecting a screen (owner's words, 2026-12-28: every stick gets the same link, a welcome page with a big QR code or a code, the phone does the rest). Design, not built:**
 - **One address for every stick**, built into the kit: nobody types a link any more. A TV that belongs to no school shows **Welcome**, a big QR code, and an 8-character code under it (no look-alike letters). The code lives 10 minutes and renews itself while the page is open.
