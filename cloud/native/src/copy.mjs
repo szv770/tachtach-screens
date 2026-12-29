@@ -81,7 +81,7 @@ const makeGlobal = (own) => new Proxy(own, {
 export async function startCopy({ dir, port, timezone, docs, previewKey, store, line, videos, lobby, log }) {
   const root = `${dir}/app`; // where the app believes it is installed: only the two page shells are really there
   const data = `${dir}/data`;
-  for (const [file, html] of Object.entries(SHELLS)) { fs.mkdirSync(`${root}/dist/${file.slice(0, file.lastIndexOf('/'))}`, { recursive: true }); fs.writeFileSync(`${root}/dist/${file}`, html); }
+  for (const [file, html] of Object.entries(SHELLS)) { fs.mkdirSync(`${root}/dist/${file.slice(0, file.lastIndexOf('/'))}`, { recursive: true }); fs.writeFileSync(`${root}/dist/${file}`, html.replace('data-zone=""', `data-zone="${timezone}"`)); } // the page knows the school's zone before it paints anything (page/clock.js)
   fs.mkdirSync(data, { recursive: true });
   for (const [name, json] of docs) {
     if (name.includes('/')) fs.mkdirSync(`${data}/${name.slice(0, name.lastIndexOf('/'))}`, { recursive: true });

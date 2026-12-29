@@ -3,6 +3,7 @@ import { SCREEN_COMMAND_DONE } from '../../shared/screenCommands.js';
 import { deepMerge } from '../../shared/settingsMerge.js';
 import { csrfFromCookies } from '../../shared/csrfCookie.js';
 import { openPost } from '../components/announcements/postOpen.js';
+import { learnServerTime } from '../../shared/serverClock.js';
 
 const getCsrfToken = () => csrfFromCookies(document.cookie);
 
@@ -44,6 +45,7 @@ export async function apiFetch(path, options = {}, _retried = false) {
   } catch (networkErr) {
     throw new Error('Cannot reach the server. Check your connection.');
   }
+  learnServerTime(res); // cloud version: the school's clock and zone come with /api/state
   // The server refreshes the _csrf cookie on every response, including a 403
   // CSRF failure — so a single retry with the fresh cookie always recovers
   // (e.g. cookie was missing/stale after a long-idle tab). Retry once only.

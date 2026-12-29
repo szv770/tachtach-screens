@@ -452,7 +452,7 @@ export function createApp() {
         // Video layout: only WHETHER a video link is saved and what kind it is. The address itself is never in here.
         videoLink: await videoLinkStore.status().then(({ set, kind }) => ({ set, kind })).catch(() => ({ set: false, kind: null })),
       };
-      if (cloudNative()) res.set('x-tt-now', String(Date.now())); // a TV can have a wrong clock (src/shared/serverClock.js); on the Pi it is the same clock
+      if (cloudNative()) res.set({ 'x-tt-now': String(Date.now()), 'x-tt-zone': process.env.TZ }); // a TV can have a wrong clock or another zone (src/shared/serverClock.js); on the Pi it is the same machine
       res.json(req.liveViewer ? viewerState(body) : body); // live viewers get the allow-listed copy (src/server/live.js)
     } catch (err) {
       res.status(500).json({ error: 'Failed to read state' });

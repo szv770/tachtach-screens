@@ -1,6 +1,7 @@
 /**
  * A Date and an Intl that live in ONE school's time zone. A Worker always runs in UTC and has no TZ setting, and several schools
- * can share one process, so each copy of the app gets its own pair instead of changing the global ones.
+ * can share one process, so each copy of the app gets its own pair instead of changing the global ones. The pages of the cloud
+ * version use the same pair in the browser (page/clock.js): there the machine can have any zone, and `clock` puts its time right.
  */
 export const DEFAULT_ZONE = 'America/New_York';
 /** An unknown zone must not stop a school from starting. */
@@ -14,7 +15,7 @@ const ISO_DAY = /^\s*(?:\d{4}|[+-]\d{6})(?:-\d\d(?:-\d\d)?)?\s*$/;
 const HAS_ZONE = /(?:Z|UTC?|GMT|\d:\d\d.*[+-]\d{2}:?\d{2}|\b[ECMP][SD]T)\s*(?:\(.*\))?\s*$/i; // an offset only counts after a time: '01-15-2026' ends in a year
 const QUARTER = 15 * 60 * 1000; // offsets only change on quarter hours
 
-export function makeSchoolDate(tz, D = Date) {
+export function makeSchoolDate(tz, D = Date, clock = () => D.now()) {
   const fmt = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', era: 'short', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' });
   const memo = new Map();
   const offset = (ms) => {
@@ -38,20 +39,22 @@ export function makeSchoolDate(tz, D = Date) {
     if (offset(wall - after) === after) return wall - after;
     return wall - before;
   };
-  const parse = (s) => { // the machine is UTC, so D.parse read a text without a zone as UTC wall time
-    const t = D.parse(s); const str = String(s);
-    if (Number.isNaN(t) || ISO_DAY.test(str) || (!ISO_LOCAL.test(str) && HAS_ZONE.test(str))) return t;
-    return wallToUtc(t);
+  const parse = (s) => { // a text without a zone is the school's wall time; read as UTC first, because the machine's own zone may skip that hour
+    const t = D.parse(s); const str = String(s); const local = ISO_LOCAL.test(str);
+    if (Number.isNaN(t) || ISO_DAY.test(str) || (!local && HAS_ZONE.test(str))) return t;
+    const wall = D.parse(local ? `${str.trim()}Z` : `${str} UTC`);
+    return wallToUtc(Number.isNaN(wall) ? t : wall);
   };
   const pad = (n) => String(n).padStart(2, '0');
 
   class SchoolDate extends D {
     constructor(...a) {
-      if (a.length === 0) super();
+      if (a.length === 0) super(clock());
       else if (a.length === 1) super(typeof a[0] === 'string' ? parse(a[0]) : a[0]);
       else super(wallToUtc(D.UTC(...a)));
     }
     static parse(s) { return parse(s); }
+    static now() { return clock(); }
     static [Symbol.hasInstance](x) { return x instanceof D; } // file times and the like are made by the engine
     getTimezoneOffset() { const t = this.getTime(); return Number.isNaN(t) ? NaN : -offset(t) / 6e4; }
     toString() {
