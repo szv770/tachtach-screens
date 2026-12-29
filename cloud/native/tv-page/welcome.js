@@ -23,13 +23,14 @@ function qr(text) {
 
 async function join(ticket) {
   state('wait', 'Connected. Opening the screen…');
-  for (let i = 0; i < 5; i++) { // the ticket is good for minutes: a hiccup of the internet does not lose it
+  const proof = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(24)))).replace(/\+/g, '-').replace(/\//g, '_'); const until = Date.now() + 4 * 60_000;
+  for (let i = 0; Date.now() < until; i++) { // the ticket is good for minutes: a hiccup of the internet does not lose it
     try {
-      const r = await fetch('/tv/join', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ticket }) });
+      const r = await fetch('/tv/join', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ticket, proof }), signal: AbortSignal.timeout?.(15_000) });
       if (r.ok) { location.replace('/screen'); return; }
       if (r.status === 404) break;
     } catch { /* no internet for a moment */ }
-    await new Promise((f) => setTimeout(f, 1500 * (i + 1)));
+    await new Promise((f) => setTimeout(f, Math.min(15_000, 1500 * (i + 1))));
   }
   connect();
 }
@@ -43,6 +44,7 @@ function connect() {
   drop(); clearTimeout(again);
   let mine; try { mine = new WebSocket(`wss://${location.host}/tv-line`); } catch { return retry(); }
   ws = mine;
+  beat = setTimeout(() => { if (mine === ws) { state('wait', 'No connection right now. It goes on by itself.'); retry(); } }, 15_000); // a socket that hangs while it opens tells nobody
   mine.onclose = () => { if (mine !== ws) return; state('wait', 'No connection right now. It goes on by itself.'); retry(); };
   mine.onmessage = (e) => {
     if (mine !== ws) return;

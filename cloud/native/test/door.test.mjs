@@ -25,6 +25,7 @@ test('nobody outside is "the TV on this machine", whatever the request says', as
   for (const headers of LOOK_LOCAL) {
     for (const [method, url] of TV_ONLY) {
       const r = await school.browser().go(method, url, { headers: { ...headers }, body: method === 'POST' ? {} : undefined });
+      if (/^\/screen\/?$/i.test(url)) assert.equal(r.headers.get('location'), '/tv'); else // the welcome page of a new TV, no school data (its two pages: screens.test.mjs)
       assert.equal(r.status, 404, `${method} ${url} with ${JSON.stringify(headers)} gave ${r.status}`);
     }
   }

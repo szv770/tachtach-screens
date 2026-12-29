@@ -5,8 +5,15 @@ import { learnServerTime } from '../../shared/serverClock.js';
 const isPreviewPage = () => new URLSearchParams(window.location.search).get('preview') === 'true' || /^\/live(\/|$)/.test(window.location.pathname);
 
 /** At most every ten minutes, so a page that stays old for whatever reason does not reload for ever. */
-function mayReload() {
-  try { const k = 'tt.reloaded'; if (Date.now() - Number(sessionStorage.getItem(k) || 0) < 10 * 60_000) return false; sessionStorage.setItem(k, String(Date.now())); return true; } catch { return false; }
+const RELOAD_MS = 10 * 60_000;
+/** How long until this page may load itself again (0: now). Without a memory it never may. */
+function reloadIn() { try { return Math.max(0, RELOAD_MS - Math.abs(Date.now() - Number(sessionStorage.getItem('tt.reloaded') || 0))); } catch { return null; } }
+/** Leaves the page only when the next one is there: nobody stands by a TV to press reload on an error page. */
+async function goWhenThere(url, go) {
+  for (;;) {
+    if (await fetch(url, { cache: 'no-store' }).then((r) => r.ok, () => false)) return go();
+    await new Promise((f) => setTimeout(f, 20_000 + Math.random() * 20_000));
+  }
 }
 
 /**
@@ -60,7 +67,13 @@ export function useSSE(onEvent, onFullState, { enabled = true } = {}) {
     if (hasLine()) {
       const tv = !isPreviewPage(); // the page on a TV asks as a TV (src/server/lineGate.js)
       const line = pageLine(tv ? { always: true, url: `wss://${window.location.host}/live-line?tv=1`, probeUrl: '/stream?tv=1' } : {});
-      let asked = 0; let shown = 0;
+      let asked = 0; let shown = 0; let leaving = false; let renew = null;
+      const leave = (url, go) => { if (!leaving) { leaving = true; goWhenThere(url, go); } };
+      const newBuild = () => { // not all TVs in the same second, and at most every ten minutes
+        const wait = reloadIn(); if (wait === null) return;
+        clearTimeout(renew);
+        renew = setTimeout(() => leave('/screen', () => { try { sessionStorage.setItem('tt.reloaded', String(Date.now())); } catch { return; } window.location.reload(); }), wait + Math.random() * 20_000);
+      };
       const load = () => {
         const mine = ++asked;
         return fetch('/api/state').then((r) => { learnServerTime(r); return r.ok ? r.json() : null; })
@@ -71,14 +84,14 @@ export function useSSE(onEvent, onFullState, { enabled = true } = {}) {
       const off = line.subscribe((m) => {
         if (m.type === 'line-up') { clearTimeout(downTimer.current); downTimer.current = null; setStatus('connected'); }
         else if (m.type === 'line-down') markDown('reconnecting');
-        else if (m.type === 'line-refused') { if (tv) window.location.replace('/tv'); } // disconnected in the admin: back to the welcome page
+        else if (m.type === 'line-refused') { if (tv) leave('/tv', () => window.location.replace('/tv')); } // disconnected in the admin: back to the welcome page
         else if (m.type === 'connected') {
-          // A new version was put online while this page stood open: a TV has nobody who presses reload. Not all of them in the same second.
-          if (tv && m.data?.build && document.documentElement.dataset.build !== m.data.build && mayReload()) setTimeout(() => window.location.reload(), Math.random() * 20_000);
+          // A new version was put online while this page stood open: a TV has nobody who presses reload.
+          if (tv && m.data?.build && document.documentElement.dataset.build !== m.data.build) newBuild();
         } else if (m.type !== 'changed') onEventRef.current(m);
       });
       const stop = pollEvery(load, 5000);
-      return () => { off(); stop(); clearTimeout(downTimer.current); };
+      return () => { off(); stop(); clearTimeout(renew); clearTimeout(downTimer.current); };
     }
 
     function connect() {

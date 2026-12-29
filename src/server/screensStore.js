@@ -28,6 +28,7 @@ export function createScreensStore({ read = () => readJSON(FILE), update = (fn) 
   const open = (s) => !!s.ticket && s.ticket.until > now();
   /** An entry that never got a TV and whose ticket ran out is nothing. */
   const real = (s) => !!s.hash || open(s);
+  const PROOF = /^[A-Za-z0-9_-]{20,64}$/;
   const change = (fn) => update((doc) => { const screens = listOf(doc).filter(real); const out = fn(screens); return out === SKIP ? SKIP : { version: 1, screens: out }; });
 
   return {
@@ -49,11 +50,13 @@ export function createScreensStore({ read = () => readJSON(FILE), update = (fn) 
         if (id !== null) {
           if (!screens.some((s) => s.id === id)) throw refuse('That screen is not in the list any more.', 404);
           made = id;
-          return screens.map((s) => (s.id === id ? { ...s, ticket, by } : s));
+          return screens.map((s) => (s.id === id ? { ...s, ticket, by, used: null } : s));
         }
         if (!clean) throw refuse('Give the screen a name, for example Hallway.');
+        const lower = clean.toLowerCase();
+        screens = screens.filter((s) => s.hash || s.name.toLowerCase() !== lower); // a try that never got its TV does not keep the name
         if (screens.length >= MAX_SCREENS) throw refuse(`A school can have ${MAX_SCREENS} screens. Disconnect one first.`);
-        if (screens.some((s) => s.name.toLowerCase() === clean.toLowerCase())) throw refuse('Another screen already has this name.');
+        if (screens.some((s) => s.name.toLowerCase() === lower)) throw refuse('Another screen already has this name.');
         made = crypto.randomBytes(8).toString('hex');
         return [...screens, { id: made, name: clean, hash: null, joinedAt: null, by, ticket }];
       });
@@ -61,14 +64,20 @@ export function createScreensStore({ read = () => readJSON(FILE), update = (fn) 
     },
     /** The TV was not there after all. */
     async giveUp(id) { await change((screens) => screens.filter((s) => s.hash || s.id !== id).map((s) => (s.id === id ? { ...s, ticket: null } : s))); },
-    /** The TV hands in its ticket. Its pass, or null. Two at the same moment: the store's lock lets one of them win. */
-    async join(ticket) {
+    /**
+     * The TV hands in its ticket. Its pass, or null. Two at the same moment: the store's lock lets one of them win. `proof`: a random value the
+     * TV made up; when the answer got lost on the way, the same ticket with the same proof gives a new pass while the ticket would still be good.
+     */
+    async join(ticket, proof) {
       const m = FORM.exec(String(ticket ?? '')); if (!m) return null;
       const plain = secret(); let done = false; const given = sha(m[2]);
       await change((screens) => {
-        if (!screens.some((s) => s.id === m[1] && open(s) && same(s.ticket.hash, given))) return SKIP;
-        done = true;
-        return screens.map((s) => (s.id === m[1] ? { ...s, hash: sha(plain), ticket: null, joinedAt: new Date(now()).toISOString() } : s));
+        const mine = PROOF.test(String(proof ?? '')) ? sha(`${m[2]}.${proof}`) : null;
+        const s0 = screens.find((s) => s.id === m[1]); if (!s0) return SKIP;
+        const first = open(s0) && same(s0.ticket.hash, given); const again = !first && !!mine && s0.used?.until > now() && same(s0.used.hash, mine);
+        if (!first && !again) return SKIP;
+        done = true; const used = first ? (mine ? { hash: mine, until: s0.ticket.until } : null) : s0.used;
+        return screens.map((s) => (s.id === m[1] ? { ...s, hash: sha(plain), ticket: null, used, joinedAt: new Date(now()).toISOString() } : s));
       });
       return done ? `${m[1]}.${plain}` : null;
     },

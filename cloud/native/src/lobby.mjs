@@ -1,5 +1,5 @@
 /**
- * The lobby: one small object for all TVs that belong to no school yet. A TV that waits is one WebSocket; its code, its two words and its
+ * The lobby: a small object for TVs that belong to no school yet (there are a few, see lobbyOf). A TV that waits is one WebSocket; its code, its two words and its
  * age are written on that socket and nowhere else, so there is no list to clean up: gone TV, gone code. It knows no school data.
  *
  * TV -> { type: 'code', code, words }. A signed-in person names the code to their own school, which asks here: look (three pairs of words to
@@ -8,7 +8,7 @@
  */
 import { DurableObject } from 'cloudflare:workers';
 import { EASY_WORDS } from '../../../src/shared/easyWords.js';
-import { CODE_CHARS, CODE_LENGTH } from '../../../src/shared/screenCode.js';
+import { CODE_CHARS, CODE_LENGTH, lobbyOf } from '../../../src/shared/screenCode.js';
 
 export const CODE_MS = 10 * 60_000;
 export const MOST = { all: 2000, address: 30 };
@@ -22,7 +22,6 @@ const newWords = () => { const a = pick(EASY_WORDS); let b; do b = pick(EASY_WOR
 const no = (status) => new Response(null, { status, headers: { 'cache-control': 'no-store' } });
 
 export class Lobby extends DurableObject {
-  #cutAt = 0;
   constructor(ctx, env) { super(ctx, env); ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong')); }
   now() { return Date.now(); }
 
@@ -38,7 +37,7 @@ export class Lobby extends DurableObject {
   #find(code) { return this.ctx.getWebSockets(`code:${code}`).find((ws) => this.#alive(ws)) ?? null; }
 
   /** Only the front door calls this (front.mjs); `x-tt-address` is its own header. */
-  fetch(request) {
+  async fetch(request) {
     if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') return no(404);
     const from = `from:${(request.headers.get('x-tt-address') ?? 'none').slice(0, 200)}`;
     const all = this.ctx.getWebSockets();
@@ -46,11 +45,17 @@ export class Lobby extends DurableObject {
     for (const ws of all) if (this.now() - this.#on(ws).at > CODE_MS && !this.#on(ws).done) this.#end(ws, { type: 'again' });
     if (all.length >= MOST.all) {
       // Sockets that ignore a close stay in the list for good; only a fresh start of this object ends them. The waiting TVs come back by themselves.
-      if (all.some((ws) => this.#on(ws).done) && this.now() - this.#cutAt > CUT_MS) { this.#cutAt = this.now(); this.ctx.abort('sockets that ignore a close'); }
+      // When that was is written down: a fresh start forgets everything else.
+      if (all.some((ws) => this.#on(ws).done) && Math.abs(this.now() - ((await this.ctx.storage.get('cut')) ?? 0)) > CUT_MS) {
+        await this.ctx.storage.put('cut', this.now()); await this.ctx.storage.sync(); this.ctx.abort('sockets that ignore a close');
+      }
       return no(503);
     }
-    if (this.ctx.getWebSockets(from).length >= MOST.address) return no(429);
-    let code; do code = newCode(); while (this.ctx.getWebSockets(`code:${code}`).length);
+    // Too many from one address: the one that waits longest makes room. A refusal would let one phone keep a school's new TVs out for good, and
+    // sockets that ignore a close must not count.
+    const same = this.ctx.getWebSockets(from).filter((ws) => ws.readyState === 1 && !this.#on(ws).done).sort((a, b) => this.#on(a).at - this.#on(b).at);
+    for (const ws of same.slice(0, Math.max(0, same.length - MOST.address + 1))) this.#end(ws, { type: 'again' });
+    let code; do code = newCode(); while (lobbyOf(code) !== this.ctx.id.name || this.ctx.getWebSockets(`code:${code}`).length);
     const words = newWords();
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server, [`code:${code}`, from]);

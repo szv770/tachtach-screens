@@ -2,6 +2,7 @@
  * One school: its database, its key, and the running copy of the app. Sleeps when nobody asks for anything; every wake starts a
  * fresh copy from the database. Reached only from this Worker (front.mjs, and later the developer dashboard), never from a request header.
  */
+import { lobbyOf } from '../../../src/shared/screenCode.js';
 import { DurableObject } from 'cloudflare:workers';
 import { keyFrom, seal, unseal, validKey } from '../../gateway.mjs';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -147,7 +148,7 @@ export class School extends DurableObject {
       dir: `/tmp/${crypto.randomUUID()}`, port: freePort(), timezone: this.#zoneOf(docs.get('settings.json')), docs, previewKey: JSON.parse(docs.get(KEYS)).previewKey,
       store: { put: (n, j) => this.putDocument(n, j), remove: (n) => this.removeDocument(n), large: () => this.#large() },
       line: this.#lines.forApp(),
-      lobby: { look: (code) => this.env.LOBBY.getByName('lobby').look(String(code)), claim: (code, { words, host, ticket }) => this.env.LOBBY.getByName('lobby').claim(String(code), { words: String(words), host: String(host), ticket: String(ticket) }) },
+      lobby: { look: (code) => this.env.LOBBY.getByName(lobbyOf(code)).look(String(code)), claim: (code, { words, host, ticket }) => this.env.LOBBY.getByName(lobbyOf(code)).claim(String(code), { words: String(words), host: String(host), ticket: String(ticket) }) },
       log: (level, args) => this.log(level, args),
     });
     try {

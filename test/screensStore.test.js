@@ -50,3 +50,12 @@ test('the code: typed any way, nothing else accepted', () => {
   for (const bad of ['', 'ABCD', `${code}A`, 'AAAA-AAA1', null, {}]) assert.equal(cleanCode(bad), null);
   assert.equal(CONNECT_HASH.exec(`#connect=${code}`)[1], code); assert.equal(CONNECT_HASH.exec(`#connect=${code}x`), null);
 });
+
+test('a try that never got its TV does not keep the name; a repeated ticket needs the proof and its time', async () => {
+  const s = made(); const first = await s.store.prepare({ name: 'Hall' }); const second = await s.store.prepare({ name: 'hall' });
+  assert.equal(await s.store.join(first.ticket), null); const proof = 'p'.repeat(32); const a = await s.store.join(second.ticket, proof); assert.ok(a);
+  assert.equal(await s.store.join(second.ticket), null); assert.equal(await s.store.join(second.ticket, 'q'.repeat(32)), null);
+  const b = await s.store.join(second.ticket, proof); assert.ok(await s.store.find(b)); assert.equal(await s.store.find(a), null);
+  s.later(TICKET_MS + 1); assert.equal(await s.store.join(second.ticket, proof), null);
+  await assert.rejects(s.store.prepare({ name: 'Hall' }), /already/);
+});

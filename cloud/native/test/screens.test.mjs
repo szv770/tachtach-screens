@@ -10,9 +10,9 @@ let cloud; let hosts = 0;
 before(async () => { cloud = await startCloud({ limits: { LIMIT_TV: 500, LIMIT_GET_IN: 500 } }); });
 after(async () => { await cloud.stop(); cloud.remove(); });
 
-async function school() {
+async function school(docs = {}) {
   const token = randomBytes(32).toString('hex'); const host = `tv${++hosts}.test`;
-  const s = await cloud.addSchool({ host, docs: await madeUpSchool({ adminToken: token }) });
+  const s = await cloud.addSchool({ host, docs: { ...(await madeUpSchool({ adminToken: token })), ...docs } });
   const admin = s.browser({ jar: new Map([['__Host-tachtach_session', token]]) }); await admin.get('/api/state');
   return { ...s, admin };
 }
@@ -91,7 +91,7 @@ test('the lobby: gone TV, gone code; it answers a ping; one address can not fill
   tv.ws.close(1000); await tick(200); assert.equal((await s.admin.post('/api/screens/look', { code: tv.code })).status, 404);
   const loud = await waiting(s.host); loud.ws.send('hello'); await tick(200); assert.equal((await s.admin.post('/api/screens/look', { code: loud.code })).status, 404, 'a TV has nothing to say');
   const ip = '192.0.2.7'; const all = []; for (let i = 0; i < PER_ADDRESS; i++) all.push(await waiting(s.host, { ip }));
-  assert.equal((await waiting(s.host, { ip })).status, 429); assert.ok((await waiting(s.host)).code, 'another address still can'); for (const l of all) l.ws.close(1000);
+  assert.ok((await waiting(s.host, { ip })).code, 'the newest gets in'); await all[0].wait('again'); assert.equal((await s.admin.post('/api/screens/look', { code: all[0].code })).status, 404, 'the oldest made room'); assert.equal((await s.admin.post('/api/screens/look', { code: all[1].code })).status, 200); assert.ok((await waiting(s.host)).code, 'another address still can'); for (const l of all) l.ws.close(1000);
   assert.ok((await waiting(s.host, { headers: { origin: 'https://evil.test' } })).status >= 400); assert.equal((await waiting('nobody.test')).status, 404);
 });
 
@@ -100,4 +100,20 @@ test('another TV in the same place: the old one goes, the place and its name sta
   assert.equal((await one.b.get('/api/state')).status, 404); assert.equal((await two.b.get('/api/state')).status, 200);
   const list = (await s.admin.get('/api/screens')).body.screens; assert.equal(list.length, 1); assert.equal(list[0].name, 'Hallway');
   assert.equal((await s.admin.patch(`/api/screens/${one.id}`, { name: 'Lobby' })).status, 200); assert.equal((await s.admin.get('/api/screens')).body.screens[0].name, 'Lobby');
+});
+
+test('nobody stands by a TV: its two pages never end on an error, and "disconnected" counts also with an old live cookie', async () => {
+  const live = 'made-up-lake-7731'; const s = await school({ 'live.json': { enabled: true, word: live, secret: randomBytes(32).toString('hex'), touchScreen: true, touchLive: true } });
+  const lost = await s.browser().get('/screen'); assert.equal(lost.status, 302); assert.equal(lost.headers.get('location'), '/tv');
+  const { b, id } = await connected(s); assert.equal((await b.get('/stream?tv=1')).status, 204);
+  await s.admin.go('DELETE', `/api/screens/${id}`); const visitor = s.browser(); await visitor.get(`/live/${live}`); const seen = visitor.jar.get('__Host-tt_live'); assert.ok(seen);
+  assert.equal((await visitor.get('/stream')).status, 204, 'a real one'); b.jar.set('__Host-tt_live', seen);
+  assert.equal((await b.get('/stream?tv=1')).status, 404);
+});
+
+test('the answer to the ticket got lost: the same TV asks again and gets a pass, nobody else does', async () => {
+  const s = await school(); const tv = await waiting(s.host); assert.equal((await connect(s.admin, tv)).status, 201); const { ticket } = await tv.wait('go'); const proof = randomBytes(24).toString('base64url');
+  assert.equal((await s.browser().post('/tv/join', { ticket, proof })).status, 200); // this answer never came
+  const b = s.browser(); assert.equal((await b.post('/tv/join', { ticket, proof })).status, 200); assert.equal((await b.get('/screen')).status, 200);
+  for (const body of [{ ticket }, { ticket, proof: 'x' }, { ticket, proof: randomBytes(24).toString('base64url') }]) assert.equal((await s.browser().post('/tv/join', body)).status, 404);
 });

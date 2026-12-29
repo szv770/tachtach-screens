@@ -635,7 +635,7 @@ function Write-Report {
     $b = New-Object Text.StringBuilder
     $part = { param($Title, $Text) [void]$b.AppendLine("=== $Title ==="); [void]$b.AppendLine("$Text".Trim()); [void]$b.AppendLine('') }
     $tests = '(not run this time)'; if ($script:Results.Count) { $tests = $script:Results -join "`r`n" }
-    & $part 'TachTach stick report' "$(Get-Date -Format 'yyyy-MM-dd HH:mm')  kit 7, PowerShell $($PSVersionTable.PSVersion), $([Environment]::OSVersion.VersionString)`r`nconnected by $(if ($script:Serial -match ':\d+$|\._adb') { 'Wi-Fi' } else { 'USB cable' }), adb $(if ((Invoke-Adb @('version')) -cmatch 'Version (\S+)') { $Matches[1] })"
+    & $part 'TachTach stick report' "$(Get-Date -Format 'yyyy-MM-dd HH:mm')  kit 8, PowerShell $($PSVersionTable.PSVersion), $([Environment]::OSVersion.VersionString)`r`nconnected by $(if ($script:Serial -match ':\d+$|\._adb') { 'Wi-Fi' } else { 'USB cable' }), adb $(if ((Invoke-Adb @('version')) -cmatch 'Version (\S+)') { $Matches[1] })"
     & $part 'Tests' $tests
     # The report matters most when the stick is in trouble, so no question to it may stop the report.
     $alive = $false

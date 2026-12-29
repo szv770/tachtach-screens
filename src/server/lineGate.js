@@ -21,7 +21,15 @@ export const orTv = (gate, { personFirst = false } = {}) => async (req, res, nex
   return gate(req, res, next);
 };
 /** The live line of a page on a TV asks as a TV (`?tv=1`). Without it a computer that was once connected as a screen would count as one while somebody works in its admin. */
-export const orTvLine = (gate) => (req, res, next) => (req.query.tv === '1' ? orTv(gate) : gate)(req, res, next);
+export const orTvLine = (gate) => async (req, res, next) => {
+  if (req.query.tv !== '1') return gate(req, res, next);
+  let tv; try { tv = await pairing.find(req); } catch { return res.status(503).end(); } // the list can not be read right now: that is not "disconnected"
+  if (tv) { req.tv = tv; return next(); }
+  if (!req.cookies?.[TV_COOKIE]) return gate(req, res, next);
+  // Disconnected means off the screen, also for a browser that once opened the live link and still has that cookie.
+  if (await users.getSession(req.cookies?.tachtach_session).catch(() => null)) return gate(req, res, next);
+  res.status(404).end();
+};
 
 /** A browser forgets a cookie after 400 days at most; each opening of the screen starts them again. */
 export const givePass = (res, pass) => res.cookie(TV_COOKIE, pass, { httpOnly: true, sameSite: 'lax', maxAge: 400 * 24 * 3600 * 1000 });
@@ -31,7 +39,11 @@ export const givePass = (res, pass) => res.cookie(TV_COOKIE, pass, { httpOnly: t
  */
 export const screenDoor = (gate) => async (req, res, next) => {
   const pass = req.cookies?.[TV_COOKIE];
-  if (!pass) return gate(req, res, next);
+  // A TV that lost its pass (its browser was cleaned) must not stand before an empty page: the welcome page is open to everybody anyway.
+  if (!pass) {
+    const person = await users.getSession(req.cookies?.tachtach_session).catch(() => null);
+    return person || req.method !== 'GET' || req.path !== '/' || Object.keys(req.query).length ? gate(req, res, next) : res.set('Cache-Control', 'no-store').redirect(302, '/tv');
+  }
   try {
     if (await pairing.find(req)) { givePass(res, pass); res.set('Cache-Control', 'no-store'); return next(); }
     if (await users.getSession(req.cookies?.tachtach_session)) return next();
@@ -39,13 +51,13 @@ export const screenDoor = (gate) => async (req, res, next) => {
   res.clearCookie(TV_COOKIE);
   res.set('Cache-Control', 'no-store').redirect(302, '/tv');
 };
-/** POST /tv/join { ticket }: the TV that was just chosen hands in its one-time ticket and gets its own pass (routes/screens.js). Open to a stranger: the ticket is the key. */
+/** POST /tv/join { ticket, proof }: the TV that was just chosen hands in its one-time ticket and gets its own pass (routes/screens.js). Open to a stranger: the ticket is the key. */
 export async function joinAsTv(req, res) {
   res.set('Cache-Control', 'no-store');
   try {
-    const pass = await screensStore.join(req.body?.ticket);
+    const pass = await screensStore.join(req.body?.ticket, req.body?.proof);
     if (!pass) return res.status(404).json({ error: 'Not found' });
-    givePass(res, pass);
+    givePass(res, pass); res.clearCookie('tt_live'); // it is a TV now, not a visitor
     res.json({ success: true });
   } catch (e) { console.error('[screens] join:', e.message); res.status(500).json({ error: 'That did not work. Please try again.' }); }
 }

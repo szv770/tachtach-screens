@@ -5,6 +5,7 @@
 import { FILES, TV_PAGE } from '../out/meta.mjs';
 import { SCHOOL_ID } from './ids.mjs';
 import { cleanHeaders } from './headers.mjs';
+import { LOBBIES } from '../../../src/shared/screenCode.js';
 
 const files = new Set(FILES);
 const notFound = () => new Response('Not found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
@@ -101,14 +102,22 @@ function tvPage(request, url) {
 }
 async function tvLine(request, env) {
   const address = addressGroup(request.headers.get('cf-connecting-ip'));
-  for (const [limiter, key] of [[env.LIMIT_TV, address], [env.LIMIT_TV_ALL, 'all']]) {
+  let n = 7; for (const c of address) n = (n * 31 + c.charCodeAt(0)) >>> 0;
+  const lobby = `lobby-${n % LOBBIES}`;
+  for (const [limiter, key] of [[env.LIMIT_TV, address], [env.LIMIT_TV_ALL, lobby]]) {
     if (typeof limiter?.limit !== 'function') throw new Error('A front door limiter is missing');
     try { if (!(await limiter.limit({ key })).success) return new Response(null, { status: 429 }); } catch { /* let through: the lobby counts too */ }
   }
-  return env.LOBBY.getByName('lobby').fetch(new Request('https://lobby/', { headers: { upgrade: 'websocket', 'x-tt-address': address } }));
+  return env.LOBBY.getByName(lobby).fetch(new Request('https://lobby/', { headers: { upgrade: 'websocket', 'x-tt-address': address } }));
 }
 
+/** Nobody stands by a TV: whatever goes wrong with one of its two pages, it asks again by itself. */
 export async function handle(request, env) {
+  const r = await answer(request, env).catch((e) => { if (!/^\/(tv|screen)\/?$/i.test(new URL(request.url).pathname)) throw e; console.error('[front]', e); return new Response('One moment, please.', { status: 503, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } }); });
+  if (r.status < 400 || request.method !== 'GET' || !/^\/(tv|screen)\/?$/i.test(new URL(request.url).pathname)) return r;
+  const out = new Response(r.body, r); out.headers.set('refresh', '30'); return out;
+}
+async function answer(request, env) {
   const url = new URL(request.url);
   const id = await schoolFor(url, env);
   if (!id) return notFound();
