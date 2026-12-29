@@ -111,11 +111,11 @@ test('wrong passwords lock the address Cloudflare saw, not one the visitor made 
 
 test('what is not there yet says so, and only to someone who may use it', async () => {
   const b = school.browser(); await b.login();
-  const r = await b.post('/api/google-album', 'x', { headers: { 'content-type': 'text/plain' } });
+  const r = await b.post('/api/screen/restart', 'x', { headers: { 'content-type': 'text/plain' } });
   assert.equal(r.status, 501); assert.match(r.body.error, /not available in the cloud version yet/);
-  assert.equal((await b.post('/API/Google-Album/', {})).status, 501, 'spelling does not get around it');
+  assert.equal((await b.post('/API/Screen/Restart/', {})).status, 501, 'spelling does not get around it');
   assert.equal((await b.post('/api/system/update', {})).status, 403, 'an editor may not, cloud or not');
-  assert.equal((await school.browser().post('/api/google-album', {})).status, 401);
+  assert.equal((await school.browser().post('/api/screen/restart', {})).status, 401);
 });
 
 test('the app can not see our secrets', async () => {

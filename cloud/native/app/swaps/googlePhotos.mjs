@@ -10,7 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { fetchAlbumPlain, extractAlbumId, BROWSER_THRESHOLD } from '../../../../src/fetchers/google-photos.js';
+import { fetchAlbumPlain, extractAlbumId, isProfilePicUrl, BROWSER_THRESHOLD } from '../../../../src/fetchers/google-photos.js';
 import { safeFetch, resolvePublic } from './safeFetch.mjs';
 import { isGooglePhotoHost } from '../../../../src/server/urlRules.js';
 import { readPicture } from '../../../../src/shared/pictureFile.js';
@@ -78,8 +78,9 @@ const albumNow = async (id) => ((await readJSON('google-albums.json')) ?? []).fi
 
 /** Asks for the page of the album and works out what is new. Everything odd is an error, and then nothing is deleted. */
 async function look(album, folder, st) {
-  const { urls, keys, finalUrl } = await fetchAlbumPlain(album.url, { maxBytes: PAGE_BYTES, withKeys: true });
+  const { urls: seen, keys, finalUrl } = await fetchAlbumPlain(album.url, { maxBytes: PAGE_BYTES, withKeys: true });
   if (new URL(finalUrl).hostname !== 'photos.google.com') throw clientError('Google asked for a login. Make sure link sharing is enabled for this album.');
+  const urls = seen.filter((u) => !isProfilePicUrl(u)); // the page also shows the faces of who shares it
   if (!urls.length) throw clientError('No photos found. The album may be empty, private, or the page format may have changed.');
   const all = urls.map((url) => ({ url, e: hash(url, 20) + (keys.has(url) ? `_${hash(keys.get(url), 10)}` : '') }));
   const here = await filesOf(folder); const have = shown(st, here);
