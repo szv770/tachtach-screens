@@ -53,3 +53,4 @@ The Onn can be cast to. Under our lock it should not work, because only our app 
 - Admin > Screens, per TV: "Let people cast for an hour" (also 15 min / until I stop it), "Stop casting"; closes by itself, never on Shabbos or Yom Tov, only for `screens.manage`, a line in History. The app adds Google's cast app to the allowed ones for that time (its package name still to be read on the real stick) and comes back in front afterwards.
 - Volume: the remote's buttons work, and a slider + mute per TV in the admin. To find out on the stick: `isVolumeFixed`, and whether the remote drives the TV itself (infrared or HDMI-CEC); if so the admin can only set the sound of our page.
 - Both need a way for the page to give the app a few fixed orders, taken only from our own address.
+- The owner's remote: volume buttons "work", but no volume bar is seen (the lock hides Android's own bar, probably). The new app version draws one itself.
