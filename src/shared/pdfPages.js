@@ -11,7 +11,7 @@ export const PAGE_SECONDS_MAX = 300;
 /** True when the bytes really start like a PDF ("%PDF-" within the first KB). */
 export function isPdfBuffer(buf) {
   if (!buf || typeof buf.length !== 'number' || buf.length < 8) return false;
-  const head = Buffer.isBuffer(buf) ? buf.subarray(0, 1024).toString('latin1') : String.fromCharCode(...buf.slice(0, 1024));
+  const head = typeof Buffer !== 'undefined' && Buffer.isBuffer(buf) ? buf.subarray(0, 1024).toString('latin1') : String.fromCharCode(...buf.slice(0, 1024));
   return head.includes('%PDF-');
 }
 

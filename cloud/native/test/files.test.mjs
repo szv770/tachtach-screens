@@ -182,6 +182,19 @@ test('own long videos stay off', async () => {
   assert.equal((await s.admin.post('/api/videos/uploads', { name: 'x', bytes: 100, seconds: 5 })).status, 501);
 });
 
+test('own long videos, once the owner switches them on, lie in the same bucket', async () => {
+  const c = await startCloud({ extraEnv: { OWN_VIDEOS: '1' } });
+  try {
+    const token = randomBytes(32).toString('hex'); const s = await c.addSchool({ host: 'own.test', docs: await madeUpSchool({ adminToken: token }) }); const b = s.browser({ jar: new Map([['__Host-tachtach_session', token]]) }); await b.get('/api/state');
+    const film = mp4(33 * 1024 * 1024); const { id, parts } = (await b.post('/api/videos/uploads', { name: 'Made up', bytes: film.length, seconds: 5 })).body; assert.equal(parts, 2); const tags = [];
+    for (let i = 0; i < parts; i++) { const r = await b.put(`/api/videos/uploads/${id}/parts/${i + 1}`, film.subarray(i * 32 * 1024 * 1024, (i + 1) * 32 * 1024 * 1024), { headers: { 'content-type': 'application/octet-stream' } }); assert.equal(r.status, 200, r.text); tags.push(r.body.tag); }
+    assert.equal((await b.post(`/api/videos/uploads/${id}/finish`, { tags })).status, 201); await s.nap();
+    const got = await file(b, `/api/videos/${id}/file`, { headers: { range: 'bytes=4-7' } }); assert.deepEqual([got.status, got.bytes.toString(), got.headers.get('cache-control')], [206, 'ftyp', 'no-store']); nothingInside(got);
+    assert.deepEqual((await (await c.mf.getR2Bucket('FILES', 'tachtach')).list()).objects.map((o) => o.key), [`${s.id}/videos/${id}.mp4`]);
+    assert.equal((await s.browser().get(`/api/screen/videos/${id}`)).status, 404); assert.equal((await b.del(`/api/videos/${id}`)).status, 200);
+  } finally { await c.stop(); c.remove(); }
+});
+
 test('the daily clean-up: what nothing shows goes after a day, what was lost on the way after two', async () => {
   const s = await school(); const [keep, loose] = [(await picture(s.admin)).body, (await picture(s.admin)).body]; await s.admin.put('/api/slides', [slide(keep)]);
   await bucket.put(`${s.id}/uploads/${randomUUID()}.mp4`, 'never finished'); await bucket.put(`${s.id}/videos/${'a'.repeat(16)}.mp4`, 'not ours to clean');
