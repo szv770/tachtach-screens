@@ -26,6 +26,7 @@ test('on the Pi: paste, copy, compare, finish; then every page says where the sc
   try {
     const page = await browser.newPage(); await page.setViewport({ width: 420, height: 900 }); const problems = []; page.on('pageerror', (e) => problems.push(e.message)); page.setDefaultTimeout(12_000);
     await page.setExtraHTTPHeaders({ 'x-forwarded-for': '10.9.9.9' });
+    await page.setRequestInterception(true); page.on('request', (r) => (/\/api\/system\/update/.test(r.url()) ? r.respond({ status: 503, body: '{}' }) : r.continue())); // that card would ask the code host on the internet
     const at = `http://127.0.0.1:${pi.port}`; await page.setCookie({ name: 'tachtach_session', value: admin.token, url: at });
     await page.goto(`${at}/admin/health`, { waitUntil: 'load' }); await page.waitForSelector('[data-testid=move-link]');
     await page.type('[data-testid=move-link]', `https://cloud.example/move#mv_${'A'.repeat(43)}`);
