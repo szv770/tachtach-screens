@@ -4,7 +4,6 @@ import express, { Router } from 'express';
 import { v4 as uuidv4 } from 'uuid';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { mkdir, unlink, readdir } from 'fs/promises';
 import multer from 'multer';
 import { readJSON, writeJSON, updateJSON, SKIP } from '../storage.js';
 import { forgetDocument } from '../cloudStore.js';
@@ -39,6 +38,8 @@ import { runCleanup } from '../cleanup.js';
 import { fetchRSSFeed, RSS_FIELDS } from '../../fetchers/rss.js';
 import { parseFeedUrl, isGoogleAlbumUrl } from '../urlRules.js';
 import { sniffLogoType, LOGO_EXTS } from '../logoType.js';
+import * as files from '../fileStore.js';
+import { cloudUploads } from '../cloudUploads.js';
 import { refreshRSSFeed, refreshAllRSSFeeds, startRSSScheduler, stopRSSTimer } from '../rss-scheduler.js';
 import users from '../users.js';
 import { normalizeSettings } from '../settings-migrate.js';
@@ -56,8 +57,6 @@ import { describeWeather } from '../../shared/weatherCodes.js';
 import { dataPath } from '../dataDir.js';
 const __apiFilename = fileURLToPath(import.meta.url);
 const __apiDirname = path.dirname(__apiFilename);
-const FONTS_DIR = dataPath('fonts');
-await mkdir(FONTS_DIR, { recursive: true });
 
 // Font upload multer instance
 const FONT_TYPES = [
@@ -786,6 +785,8 @@ const logoUpload = multer({
   },
 });
 
+const removeLogos = async () => files.remove('uploads', (await files.names('uploads')).filter((f) => f.startsWith('logo-')));
+
 router.post('/logo', (req, res, next) => {
   logoUpload.single('logo')(req, res, (err) => {
     if (err) {
@@ -800,7 +801,6 @@ router.post('/logo', (req, res, next) => {
   try {
     if (!req.file) return res.status(400).json({ error: 'No logo file provided.' });
 
-    const { writeFile: wf } = await import('fs/promises');
     // The type comes from the bytes (not the file name or the declared Content-Type); the stored extension is the sniffed one.
     const sniffed = sniffLogoType(req.file.buffer);
     if (!sniffed || !LOGO_EXTS.includes(sniffed.ext) || sniffed.mime !== req.file.mimetype) {
@@ -809,24 +809,15 @@ router.post('/logo', (req, res, next) => {
     const ext = sniffed.ext;
     const id = uuidv4();
     const filename = `logo-${id}${ext}`;
-    const uploadsDir = dataPath('uploads');
+    const bytes = cloudUploads && ext !== '.svg' ? cloudUploads.cleanLogo(req.file.buffer) : req.file.buffer;
 
-    // Delete any previous logo files
-    try {
-      const existing = await readdir(uploadsDir);
-      for (const f of existing) {
-        if (f.startsWith('logo-')) {
-          await unlink(path.join(uploadsDir, f)).catch(() => {});
-        }
-      }
-    } catch { /* uploads dir may not exist yet */ }
-
-    await mkdir(uploadsDir, { recursive: true });
-    await wf(path.join(uploadsDir, filename), req.file.buffer);
+    await removeLogos().catch(() => {});
+    await files.put('uploads', filename, bytes);
 
     const url = `/uploads/${filename}`;
     res.status(201).json({ url, filename });
   } catch (err) {
+    if (isClientError(err)) return res.status(err.status || 400).json({ error: err.message });
     console.error('[api] POST /logo error:', err.message, err.stack);
     res.status(500).json({ error: 'Failed to save logo.' });
   }
@@ -834,13 +825,7 @@ router.post('/logo', (req, res, next) => {
 
 router.delete('/logo', async (req, res) => {
   try {
-    const uploadsDir = dataPath('uploads');
-    const existing = await readdir(uploadsDir);
-    for (const f of existing) {
-      if (f.startsWith('logo-')) {
-        await unlink(path.join(uploadsDir, f)).catch(() => {});
-      }
-    }
+    await removeLogos();
     res.json({ success: true });
   } catch (err) {
     console.error('[api] DELETE /logo error:', err.message);
@@ -850,6 +835,7 @@ router.delete('/logo', async (req, res) => {
 
 // ── Image upload ──────────────────────────────────────────────────────────
 
+if (cloudUploads) router.use('/upload', cloudUploads.router); // the cloud version: pictures come ready made, big files pass the app by
 router.post('/upload', (req, res, next) => {
   // Wrap multer to catch file-size and file-type errors gracefully
   upload.single('media')(req, res, (err) => {
@@ -1032,6 +1018,10 @@ router.post('/google-album/:id/sync', async (req, res) => {
     if (!album) {
       return res.status(404).json({ error: 'Album not found.' });
     }
+    if (cloudNative()) { // the album is due with a new syncAsked, and saving that rings the alarm in a second (cloud/native/app/plan.mjs)
+      await updateJSON('google-albums.json', (list) => list.map((a) => (a.id === album.id ? { ...a, syncAsked: new Date().toISOString() } : a)), () => []);
+      return res.json({ success: true, message: 'Sync started' });
+    }
     // Sync in background
     syncAlbum(album).catch(err => {
       console.error(`[api] Manual sync failed:`, err.message);
@@ -1052,10 +1042,12 @@ router.put('/google-album/:id', async (req, res) => {
       idx = list.findIndex(a => a.id === req.params.id);
       if (idx === -1) return SKIP;
       prevMax = list[idx].maxPhotos;
-      list[idx] = { ...list[idx], ...updates, id: req.params.id };
+      const back = cloudNative() && list[idx].enabled === false && updates.enabled === true; // its photos are gone there: fetch them now
+      list[idx] = { ...list[idx], ...updates, id: req.params.id, ...(back ? { syncAsked: new Date().toISOString() } : {}) };
       return list;
     }, () => []);
     if (albums === SKIP) return res.status(404).json({ error: 'Album not found.' });
+    if (cloudNative() && albums[idx].enabled === false) await deleteAlbumCache(albums[idx].url); // every file costs there
 
     // A new photo cap takes effect now, not at the next timed sync.
     if ('maxPhotos' in updates && updates.maxPhotos !== prevMax && albums[idx].enabled !== false) {
@@ -1138,8 +1130,7 @@ router.post('/fonts', (req, res, next) => {
       || 'Custom Font';
 
     // Write font file to disk
-    const { writeFile } = await import('fs/promises');
-    await writeFile(path.join(FONTS_DIR, filename), req.file.buffer);
+    await files.put('fonts', filename, req.file.buffer);
 
     // Update fonts.json
     const entry = { id, name, filename, format };
@@ -1148,6 +1139,7 @@ router.post('/fonts', (req, res, next) => {
 
     res.status(201).json(entry);
   } catch (err) {
+    if (isClientError(err)) return res.status(err.status || 400).json({ error: err.message });
     console.error('[api] POST /fonts error:', err.message, err.stack);
     res.status(500).json({ error: 'Failed to save font file.' });
   }
@@ -1162,11 +1154,9 @@ router.delete('/fonts/:id', async (req, res) => {
 
     // Delete file from disk
     try {
-      await unlink(path.join(FONTS_DIR, font.filename));
+      await files.remove('fonts', font.filename);
     } catch (e) {
-      if (e.code !== 'ENOENT') {
-        console.error('[api] Font file delete error:', e.message);
-      }
+      console.error('[api] Font file delete error:', e.message);
     }
 
     const fonts = await updateJSON('fonts.json', (list) => list.filter(f => f.id !== req.params.id), () => []);

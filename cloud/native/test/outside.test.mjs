@@ -124,11 +124,11 @@ test('preview proofs are per school', async () => {
   assert.equal((await other.app({ what: 'previewCheck', id, call })).ok, false);
 });
 
-test('an album brought over from a Pi: changing it is refused, removing it stays removed', async () => {
+test('an album brought over from a Pi: changing it asks nobody anything by itself (the alarm does), removing it stays removed', async () => {
   const s = await cloud.addSchool({ host: 'album.test', docs: { 'google-albums.json': [{ id: 'g1', url: 'https://photos.google.com/share/madeup1', title: 'Made up', enabled: true }] } });
   const b = s.browser(); await b.login(); asked.length = 0;
   const r = await b.put('/api/google-album/g1', { maxPhotos: 5 });
-  assert.equal(r.status, 501, r.text); assert.match(r.body.error, /not available in the cloud version yet/);
+  assert.equal(r.status, 200, r.text); assert.equal((await b.get('/api/google-album/g1/status')).body.status, 'syncing');
   assert.deepEqual(asked, []); assert.equal((await s.probe('timers')).open, 0);
   assert.equal((await b.del('/api/google-album/g1')).status, 200);
 });

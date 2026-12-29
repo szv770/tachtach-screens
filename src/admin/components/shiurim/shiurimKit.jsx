@@ -6,6 +6,7 @@ import { getCsrfToken, Field, Hint, fieldStyle } from '../look/kit.jsx';
 import { btn, small, Chip } from '../menu/menuKit.jsx';
 import { DAYS, DAY_EN, DAY_EN_SHORT } from '../../../shared/shiurimCopy.js';
 import { photoUrl, monogram, personName } from '../../../shared/shiurim.js';
+import { uploadSpeakerPhoto } from '../../uploads.js';
 
 export { btn, iconBtn, card, h3, small, Chip } from '../menu/menuKit.jsx';
 
@@ -81,11 +82,7 @@ export function PhotoField({ photo, onChange, onRemoveSaved, name, canUpload = t
     if (f.size > 10 * 1024 * 1024) { setErr('That picture is too big. Pick one under 10 MB.'); return; }
     setBusy(true);
     try {
-      const fd = new FormData();
-      fd.append('photo', f);
-      const res = await fetch('/api/shiurim/photo', { method: 'POST', headers: { 'X-CSRF-Token': getCsrfToken() }, credentials: 'same-origin', body: fd });
-      const j = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(j.error || 'The picture could not be added.');
+      const j = await uploadSpeakerPhoto(f);
       onChange({ id: j.id, focus: photo?.focus || 'top' });
     } catch (e) { setErr(e.message); } finally { setBusy(false); if (ref.current) ref.current.value = ''; }
   };

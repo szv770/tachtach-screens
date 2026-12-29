@@ -63,6 +63,13 @@ export function extractPhotoUrls(text, knownProfilePics = new Set()) {
   return { photos, profilePics };
 }
 
+/** Google's own number of each photo, as the page's data has it: ["AF1Qip...",["https://lh3...". Base URL -> number; empty when the page looks different. */
+export function mediaKeys(text) {
+  const out = new Map();
+  for (const [, key, url] of text.matchAll(/"(AF1Qip[\w-]{10,200})",\["(https:\/\/lh3\.googleusercontent\.com\/[\w\-/=]+)"/g)) out.set(baseUrl(url), key);
+  return out;
+}
+
 /** Browser result first (album order), then any plain-only URLs. */
 export function mergeBaseUrls(primary, secondary) {
   const seen = new Set(primary);
@@ -87,12 +94,12 @@ function checkAlbumUrl(albumUrl, allowLocal) {
  */
 export async function fetchAlbumPlain(albumUrl, opts = {}) {
   checkAlbumUrl(albumUrl, opts.allowLocal);
-  let html;
+  let html; let finalUrl;
   try {
     const local = opts.allowLocal === true;
     const res = await safeFetch(albumUrl, {
       headers: { 'User-Agent': UA, 'Accept': 'text/html,application/xhtml+xml', 'Accept-Language': 'en-US,en;q=0.9' },
-      timeoutMs: 15000, maxBytes: 20 * 1024 * 1024,
+      timeoutMs: 15000, maxBytes: opts.maxBytes ?? 20 * 1024 * 1024,
       // Every redirect hop must stay on Google's hosts and a public address (test servers on loopback only when allowLocal).
       ...(local && /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(albumUrl)
         ? { isPrivate: () => false }
@@ -103,13 +110,13 @@ export async function fetchAlbumPlain(albumUrl, opts = {}) {
       if (res.status === 403) throw new Error('Album is private. Make sure link sharing is enabled.');
       throw new Error(`Google Photos returned status ${res.status}`);
     }
-    html = await res.text();
+    html = await res.text(); finalUrl = res.url;
   } catch (err) {
     if (err.message.includes('Album')) { err.fatal = true; throw err; }
     throw new Error(`Failed to fetch album: ${err.message}`);
   }
   const { photos, profilePics } = extractPhotoUrls(html);
-  return { urls: photos, profilePics };
+  return { urls: photos, profilePics, finalUrl, ...(opts.withKeys ? { keys: mediaKeys(html) } : {}) };
 }
 
 // ── Strategy 2: headless browser, scroll to the end ───────────────────────

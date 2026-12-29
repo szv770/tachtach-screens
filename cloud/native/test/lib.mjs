@@ -26,7 +26,7 @@ export async function startCloud({ dir = fs.mkdtempSync(path.join(os.tmpdir(), '
       {
         name: school.name, modules: [{ type: 'ESModule', path: path.join(OUT, 'test/harness.js') }], modulesRoot: OUT,
         compatibilityDate: school.compatibility_date, compatibilityFlags: school.compatibility_flags,
-        durableObjects: { SCHOOL: { className: 'School', useSQLite: true }, LOBBY: { className: 'Lobby', useSQLite: true } }, kvNamespaces: { REGISTRY: 'registry' }, r2Buckets: { VIDEOS: 'videos' }, serviceBindings: { VAULT: { name: vault.name } },
+        durableObjects: { SCHOOL: { className: 'School', useSQLite: true }, LOBBY: { className: 'Lobby', useSQLite: true } }, kvNamespaces: { REGISTRY: 'registry' }, r2Buckets: Object.fromEntries(school.r2_buckets.map((b) => [b.binding, b.bucket_name])), serviceBindings: { VAULT: { name: vault.name } },
         assets: { directory: path.join(OUT, 'assets'), binding: 'ASSETS', routerConfig: { has_user_worker: true, invoke_user_worker_ahead_of_assets: true }, assetConfig: { html_handling: 'none', not_found_handling: 'none' } },
         ratelimits: Object.fromEntries(school.ratelimits.map((l) => [l.name, { namespace_id: l.namespace_id, simple: { ...l.simple, ...(limits[l.name] ? { limit: limits[l.name] } : {}) } }])),
         bindings: { ...(alarms ? { ALARMS: 'on' } : {}), ...extraEnv },
@@ -53,6 +53,9 @@ export async function startCloud({ dir = fs.mkdtempSync(path.join(os.tmpdir(), '
   return { mf, dir, masterKey, probe, post, nap, addSchool, registry, outsideCalls, stop: () => mf.dispose(), remove: () => fs.rmSync(dir, { recursive: true, force: true }) };
 }
 
+/** Everything that is not text, bytes, a stream or a form goes as JSON. */
+const plain = (b) => typeof b !== 'string' && !ArrayBuffer.isView(b) && !(b instanceof ArrayBuffer) && !(b instanceof ReadableStream) && !(b instanceof Response) && b?.constructor?.name !== 'FormData';
+
 let people = 0;
 /** settings + one admin + one editor, both with PASSWORD. */
 export async function madeUpSchool({ timezone = 'America/New_York', adminToken } = {}) {
@@ -76,10 +79,10 @@ export function browser(mf, host, { ip = `203.0.113.${1 + Math.floor(Math.random
     if (!['GET', 'HEAD'].includes(method)) {
       h.origin ??= `https://${host}`;
       if (jar.has('__Host-_csrf')) h['x-csrf-token'] ??= decodeURIComponent(jar.get('__Host-_csrf'));
-      if (body !== undefined) h['content-type'] ??= 'application/json';
+      if (body !== undefined && (typeof body === 'string' || plain(body))) h['content-type'] ??= 'application/json';
     }
     for (const k of Object.keys(h)) if (h[k] === null) delete h[k];
-    const r = await mf.dispatchFetch(`https://${host}${url}`, { method, headers: h, redirect: 'manual', body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body) });
+    const r = await mf.dispatchFetch(`https://${host}${url}`, { method, headers: h, redirect: 'manual', body: body === undefined ? undefined : plain(body) ? JSON.stringify(body) : body });
     const setCookies = r.headers.getSetCookie();
     for (const c of setCookies) {
       const [pair] = c.split(';'); const i = pair.indexOf('='); const name = pair.slice(0, i);

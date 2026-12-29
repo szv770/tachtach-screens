@@ -5,7 +5,8 @@
 import { FILES, TV_PAGE } from '../out/meta.mjs';
 import { SCHOOL_ID } from './ids.mjs';
 import { cleanHeaders } from './headers.mjs';
-import { PART, withVideo } from './videos.mjs';
+import { PART_IN } from './videos.mjs';
+import { FILE_IN, withFile } from './files.mjs';
 import { LOBBIES } from '../../../src/shared/screenCode.js';
 
 const files = new Set(FILES);
@@ -140,10 +141,10 @@ async function answer(request, env) {
     return Response.json({ error: 'Too many requests. Please wait a minute.' }, { status: 429, headers });
   }
   const headers = cleanHeaders(request, url); const school = env.SCHOOL.getByName(id);
-  // A piece of a video is up to 32 MB: the school only says whether it may come (src/videos.mjs).
-  if (request.method === 'PUT' && PART.test(url.pathname)) {
+  // A GIF or a short video, or a piece of a long one: up to 50 MB. The school only says whether it may come (src/files.mjs).
+  if (request.method === 'PUT' && (FILE_IN.test(url.pathname) || PART_IN.test(url.pathname))) {
     for (const h of ['content-length', 'content-type', 'transfer-encoding']) headers.delete(h);
-    return withVideo(request, await school.fetch(new Request(url, { method: 'PUT', headers, redirect: 'manual' })), env.VIDEOS, id);
+    return withFile(request, await school.fetch(new Request(url, { method: 'PUT', headers, redirect: 'manual' })), env.FILES, id);
   }
-  return withVideo(request, await school.fetch(new Request(request, { headers, redirect: 'manual' })), env.VIDEOS, id);
+  return withFile(request, await school.fetch(new Request(request, { headers, redirect: 'manual' })), env.FILES, id);
 }

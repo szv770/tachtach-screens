@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { Field, Hint, Choices, getCsrfToken } from '../look/kit.jsx';
+import { uploadMedia } from '../../uploads.js';
 import { BUILTIN_FONTS } from '../../../shared/fontRoles.js';
 import { RANGES, LOOK_DEFAULTS, PHOTO_URL, DISPLAYS, DISPLAY_LABEL, STAGE_STYLE_LIST, HYPES, HYPE_LABEL, HYPE_HINT } from '../../../shared/occasions.js';
 import { withLook } from './occHelpers.js';
@@ -15,11 +16,7 @@ export function PhotoField({ url, onChange, disabled, ariaLabel = 'Background ph
     if (!file) return;
     setErr(''); setBusy(true);
     try {
-      const fd = new FormData(); fd.append('media', file);
-      const res = await fetch('/api/upload', { method: 'POST', headers: { 'X-CSRF-Token': getCsrfToken() }, body: fd, credentials: 'same-origin' });
-      const data = await res.json().catch(() => ({}));
-      if (res.status === 403) throw new Error('You need the "Add pictures" permission to upload here.');
-      if (!res.ok) throw new Error(data.error || `Upload failed (${res.status})`);
+      const data = await uploadMedia(file).catch((x) => { throw x.status === 403 ? new Error('You need the "Add pictures" permission to upload here.') : x; });
       const u = data.filename ? `/uploads/${data.filename}` : '';
       if (data.mediaType !== 'image' || !PHOTO_URL.test(u)) {
         if (data.id) fetch(`/api/media/${data.id}`, { method: 'DELETE', headers: { 'X-CSRF-Token': getCsrfToken() }, credentials: 'same-origin' }).catch(() => {});

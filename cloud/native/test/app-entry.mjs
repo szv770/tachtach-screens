@@ -5,6 +5,8 @@ import { internalHeaders, isLocalRequest } from '../../../src/server/middleware.
 import { safeFetch } from '../../../src/server/safeFetch.js';
 import { previewSigner } from '../../../src/server/mcp/previewToken.js';
 import { pairing } from '../../../src/server/lineGate.js';
+import * as files from '../../../src/server/fileStore.js';
+import { cleanFiles } from '../../../src/server/cleanup.js';
 import fs from 'node:fs';
 import bcrypt from 'bcrypt';
 
@@ -69,6 +71,13 @@ export async function inspect({ what, ...a }) {
   if (what === 'polluted') return { object: ({}).pollutedBy ?? null, array: [].pollutedBy ?? null };
   if (what === 'chain') { let n = 0; await new Promise((done) => { const again = async () => { n++; await null; setTimeout(again, 1); }; again(); setTimeout(done, 300); }); return n; }
   if (what === 'unpair') { fs.writeFileSync(`${process.env.TACHTACH_DATA_DIR}/unpaired-${a.id}`, ''); return null; }
+  if (what === 'cleanFiles') { await cleanFiles(); return null; }
+  if (what === 'later') { const { now } = Date; Date.now = () => now() + a.ms; try { await files.sweep(); } finally { Date.now = now; } return null; }
+  if (what === 'files') {
+    if (a.do === 'album') { const all = Array.from({ length: a.many }, (_, i) => ({ name: `${a.album}/${i}.jpg`, bytes: Buffer.from(`made up ${i}`), width: 1920, height: 1080 })); await files.putAll('google-photos', all); const list = await files.list('google-photos'); return { count: list.length, first: '0.jpg', folders: await files.folders('google-photos') }; }
+    if (a.do === 'gone') { await files.removeFolder('google-photos', a.album); return (await files.list('google-photos')).length; }
+    try { await files.put('google-photos', a.name, Buffer.from('x')); return 'taken'; } catch (e) { return e.message; }
+  }
   if (what === 'read') return storage.readJSON(a.name);
   if (what === 'file') return fs.readFileSync(`${process.env.TACHTACH_DATA_DIR}/${a.name}`, 'utf8');
   if (what === 'write') { try { await storage.writeJSON(a.name, a.bytes ? { filler: 'x'.repeat(a.bytes) } : a.value); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; } }

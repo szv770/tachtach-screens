@@ -10,6 +10,7 @@ import { ensureMigrated, purgeArchived } from '../../../src/server/announcements
 import { migrateSettingsKeys } from '../../../src/server/settings-migrate.js';
 import { ensureBuiltinSlides } from '../../../src/server/builtin-slides.js';
 import { ensureDefaultCategories, ensureCategoryDefaultAlerts, ensureCategoryKinds } from '../../../src/server/scheduleStore.js';
+import { cleanFiles } from '../../../src/server/cleanup.js';
 import { freeze } from '../../../src/server/freeze.js';
 import { initCountdowns, countdownEdge, tellCountdownEdges } from '../../../src/server/countdown.js';
 import { fetchAll, fetchZmanimOnly } from '../../../src/fetchers/index.js';
@@ -22,6 +23,7 @@ import { recordTodaysStory } from '../../../src/server/routes/daily-stories.js';
 import { recordTodaysLetter, moveLettersOutOfStories } from '../../../src/server/routes/daily-letters.js';
 import { tick as recordKiddushLevana } from '../../../src/server/kiddush-levana.js';
 import { storedCodes } from '../../../src/server/oauth/codes.js';
+import * as photos from '../../../src/server/google-photos.js'; // syncSlice is only in what replaces it (swaps/googlePhotos.mjs)
 import { planJobs, PLAN_DOCS } from './plan.mjs';
 import { withinTime } from './outsideTime.mjs';
 
@@ -58,8 +60,8 @@ export async function tellEdges(since, now) {
 
 /** What is due and when the alarm must ring next, from the documents as they are now. `Date` here is the school's own. */
 export async function plan({ marks, now, spread }) {
-  const [settings, cache, feeds, averages] = await Promise.all(PLAN_DOCS.map((name) => readJSON(name).catch(() => null))); // one damaged document must not stop the rest
-  return planJobs({ docs: { settings, cache, feeds, averages }, marks, now, spread });
+  const [settings, cache, feeds, averages, albums] = await Promise.all(PLAN_DOCS.map((name) => readJSON(name).catch(() => null))); // one damaged document must not stop the rest
+  return planJobs({ docs: { settings, cache, feeds, averages, albums }, marks, now, spread });
 }
 
 /** The fetchers keep the old value and never throw, so each job looks at what really arrived. */
@@ -106,11 +108,12 @@ const JOBS = {
   },
   averagesSheet: async () => { await syncSheet(); return true; },
   kiddushLevana: async () => { await recordKiddushLevana(); return true; },
-  cleanup: async () => { await purgeArchived(); await storedCodes().sweep(); return true; },
+  cleanup: async () => { await cleanFiles(); await purgeArchived(); await storedCodes().sweep(); return true; },
 };
-/** True only when it really worked. `ms` = how long it may wait for other sites. */
+/** True only when it really worked; 'more' = a part of it, go on at the next alarm. `ms` = how long it may wait for other sites. */
 export async function runJob(id, ms) {
   return withinTime(ms, async () => {
+    if (id.startsWith('album:')) { const album = ((await readJSON('google-albums.json')) ?? []).find((a) => a?.url && `album:${a.id}` === id); return album ? photos.syncSlice(album) : true; }
     if (!id.startsWith('feed:')) return JOBS[id]();
     const feed = ((await readJSON('rss-feeds.json')) ?? []).find((f) => f?.url && `feed:${f.id}` === id); // the same one the planner took
     if (feed) await refreshRSSFeed(feed);

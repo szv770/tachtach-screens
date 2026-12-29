@@ -1,0 +1,198 @@
+/**
+ * Instead of src/server/google-photos.js. Google itself makes the sizes (a photo's address ends in the size one wants), so no picture
+ * program is needed; and instead of a timer there is one job per album in the alarm plan (../plan.mjs), which does a slice at a time.
+ *
+ * Kept per album, google-photos/<album>.json: the order of the photos, what is still to be fetched, how it went. A photo is an "entry":
+ * the hash of its address, and when the page says it, the hash of Google's own number of the photo: "<20 hex>_<10 hex>". The files are
+ * called after it (<entry>.jpg, <entry>-tiny.jpg), so the list of files alone says what is here: a slice that dies half way loses nothing.
+ * Google sometimes gives a photo a new address, also after it was edited: the old file is shown until the new one has come.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { fetchAlbumPlain, extractAlbumId, isProfilePicUrl, BROWSER_THRESHOLD } from '../../../../src/fetchers/google-photos.js';
+import { safeFetch, resolvePublic } from './safeFetch.mjs';
+import { isGooglePhotoHost } from '../../../../src/server/urlRules.js';
+import { readPicture } from '../../../../src/shared/pictureFile.js';
+import * as files from '../../../../src/server/fileStore.js';
+import { readJSON, writeFileAtomic } from '../../../../src/server/storage.js';
+import { forgetDocument } from '../../../../src/server/cloudStore.js';
+import { broadcast } from '../../../../src/server/sse.js';
+import { dataPath } from '../../../../src/server/dataDir.js';
+import { clientError } from '../../../../src/server/safeError.js';
+import { albumKey } from '../plan.mjs';
+import { timeLeft } from '../outsideTime.mjs';
+
+export { viewerAlbumDirs, viewerAlbumDirsCached, forgetViewerAlbumDirs, isUnsafeAlbumPath, VIEWER_DIRS_TTL_MS } from '../../../../src/server/google-photos.js?real';
+
+const AREA = 'google-photos';
+const MIN = 60_000;
+/** Of one slice: photos, and photos held in memory together (at most 4 MB each). Each photo is two questions to Google and two files. */
+const SLICE = 60; const GROUP = 6; const AT_ONCE = 3; const MOST_BYTES = 4_000_000;
+const ENOUGH_MS = 10_000; // with less time than this left, no new group is started
+const TRIES = 3; // a photo Google does not hand out is left for the next sync
+const DOUBT_MS = 10 * MIN; // most of the album gone: believed when it still is after this long
+const LIST_AGE = 60 * MIN; // addresses older than this are asked for again
+const PAGE_BYTES = 8_000_000; // the page of an album; the Worker has 128 MB for everything
+const DEFAULT_MOST = 1000;
+
+const hash = (s, n) => crypto.createHash('sha256').update(s).digest('hex').slice(0, n);
+const doc = (folder) => `${AREA}/${folder}.json`;
+async function stateOf(folder) {
+  try { const st = JSON.parse(await fs.promises.readFile(dataPath(doc(folder)), 'utf8')); if (st.v === 1) return st; } catch { /* none yet, or one of the Pi */ }
+  return { v: 1, key: null, status: 'new', photos: [], todo: null, found: 0, missed: 0, lastSync: null, listedAt: 0, doubt: null, error: null };
+}
+const most = (album) => { const n = Number(album.maxPhotos ?? DEFAULT_MOST); return n === 0 ? Infinity : n > 0 ? Math.floor(n) : DEFAULT_MOST; };
+
+// ── What is here ────────────────────────────────────────────────────────────
+const NAME = /^([0-9a-f]{20})(?:_([0-9a-f]{10}))?\.(?:jpg|png|webp)$/;
+/** The files of an album: found by the photo's address, by Google's number, and the small ones by the name of the big one. */
+async function filesOf(folder) {
+  const byId = new Map(); const byNumber = new Map(); const tiny = new Map(); const all = [];
+  for (const f of await files.list(AREA, folder)) {
+    const name = f.name.slice(folder.length + 1); all.push(name);
+    const small = /^(.+)-tiny\.\w+$/.exec(name); if (small) { tiny.set(small[1], name); continue; }
+    const [, id, number] = NAME.exec(name) ?? []; if (!id) continue;
+    const photo = { id: name.slice(0, name.lastIndexOf('.')), name, width: f.width, height: f.height };
+    byId.set(id, photo); if (number) byNumber.set(number, photo);
+  }
+  return { byId, byNumber, tiny, all };
+}
+/** The photos that can be shown now, in the order of the album. */
+function shown(st, here) {
+  const out = new Set();
+  for (const e of st.photos) { const [id, number] = e.split('_'); const f = here.byId.get(id) ?? here.byNumber.get(number); if (f) out.add(f); }
+  return [...out];
+}
+/** Deletes what the album does not show (any more). */
+async function tidy(folder, st) {
+  const here = await filesOf(folder); const keep = new Set(shown(st, here).flatMap((f) => [f.name, here.tiny.get(f.id)]));
+  const old = here.all.filter((n) => !keep.has(n));
+  if (old.length) await files.remove(AREA, old.map((n) => `${folder}/${n}`));
+  return old.length;
+}
+
+// ── One slice of the work ───────────────────────────────────────────────────
+class Gone extends Error {} // removed or switched off while we were at work
+const albumNow = async (id) => ((await readJSON('google-albums.json')) ?? []).find((a) => a.id === id && a.enabled !== false);
+
+/** Asks for the page of the album and works out what is new. Everything odd is an error, and then nothing is deleted. */
+async function look(album, folder, st) {
+  const { urls: seen, keys, finalUrl } = await fetchAlbumPlain(album.url, { maxBytes: PAGE_BYTES, withKeys: true });
+  if (new URL(finalUrl).hostname !== 'photos.google.com') throw clientError('Google asked for a login. Make sure link sharing is enabled for this album.');
+  const urls = seen.filter((u) => !isProfilePicUrl(u)); // the page also shows the faces of who shares it
+  if (!urls.length) throw clientError('No photos found. The album may be empty, private, or the page format may have changed.');
+  const all = urls.map((url) => ({ url, e: hash(url, 20) + (keys.has(url) ? `_${hash(keys.get(url), 10)}` : '') }));
+  const here = await filesOf(folder); const have = shown(st, here);
+  const there = new Set(all.flatMap(({ e }) => e.split('_')));
+  const lost = have.filter((f) => !f.id.split('_').some((part) => there.has(part))).length;
+  if (lost > 5 && lost > have.length / 2) {
+    st.doubt ??= Date.now();
+    if (Date.now() - st.doubt < DOUBT_MS) throw clientError(`Google shows ${all.length} photos now, and ${lost} of ours are not among them. Nothing is removed before this was checked again in a few minutes.`);
+  }
+  const kept = all.slice(0, most(album));
+  Object.assign(st, { doubt: null, listedAt: Date.now(), found: all.length, missed: 0, photos: kept.map((p) => p.e), todo: kept.filter((p) => !here.byId.has(p.e.split('_')[0])).map((p) => [p.e, p.url, 0]) });
+}
+
+/** One size of a photo. `own` on the error: it is this photo's fault, not Google's or the network's. */
+async function ask(url, resolve) {
+  let r;
+  try { r = await safeFetch(url, { timeoutMs: 10_000, maxBytes: MOST_BYTES, httpsOnly: true, allowHost: isGooglePhotoHost, resolve }); } catch (e) { if (/too large/.test(e.message)) return null; throw e; }
+  if (!r.ok) throw Object.assign(new Error(`Google answered ${r.status}`), { own: r.status >= 400 && r.status < 500 && ![408, 429].includes(r.status) });
+  const p = readPicture(r.body); // and without what the camera wrote into it
+  return p && Math.max(p.width, p.height) <= 3840 ? p : null;
+}
+const EXT = { jpeg: 'jpg', png: 'png', webp: 'webp' };
+async function photo(folder, [e, url], resolve) {
+  // -rj asks for a JPEG: only for a moving picture, or one that is too heavy as it is
+  const big = await ask(`${url}=w1920-h1080`, resolve) ?? await ask(`${url}=w1920-h1080-rj`, resolve);
+  if (!big) throw Object.assign(new Error('not a picture'), { own: true });
+  const small = await ask(`${url}=w64-h64`, resolve).catch(() => null); // without it the photo itself is the background
+  const file = (p, more) => ({ name: `${folder}/${e}${more}.${EXT[p.type]}`, bytes: Buffer.from(p.clean), width: p.width, height: p.height }); // a copy: `clean` can hold on to more
+  return [file(big, ''), ...(small ? [file(small, '-tiny')] : [])];
+}
+
+/** true = the album is up to date; 'more' = go on in a minute; false = it did not work, try again later (what is here stays). */
+export async function syncSlice(album) {
+  const folder = extractAlbumId(album.url); const st = await stateOf(folder); const key = albumKey(album);
+  const save = async (more) => { if (!await albumNow(album.id)) throw new Gone(); Object.assign(st, more); await writeFileAtomic(dataPath(doc(folder)), JSON.stringify(st)); };
+  let news = 0;
+  try {
+    const listed = st.todo && st.key === key && Date.now() - st.listedAt < LIST_AGE;
+    await save({ status: 'syncing', key, error: null });
+    if (!listed) { await look(album, folder, st); await save(); news += await tidy(folder, st); }
+
+    const found = new Map(); // where Google's picture machine is: asked once per slice, not four times per photo
+    const resolve = (host) => { if (!found.has(host)) found.set(host, resolvePublic(host).catch((e) => { found.delete(host); throw e; })); return found.get(host); };
+    const { byId } = await filesOf(folder);
+    let queue = st.todo.filter(([e]) => !byId.has(e.split('_')[0])); const again = []; let asked = 0; let trouble = null;
+    do {
+      const group = queue.slice(0, Math.min(GROUP, SLICE - asked)); queue = queue.slice(group.length); asked += group.length;
+      const waiting = [...group]; const got = [];
+      await Promise.all(Array.from({ length: AT_ONCE }, async () => {
+        for (let p = waiting.shift(); p; p = waiting.shift()) {
+          if (trouble) { again.push(p); continue; }
+          try { got.push(...await photo(folder, p, resolve)); } catch (e) { if (!e.own) trouble = e; again.push([p[0], p[1], p[2] + (e.own ? 1 : 0)]); }
+        }
+      }));
+      if (!await albumNow(album.id)) throw new Gone();
+      if (got.length) { await files.putAll(AREA, got); news += got.length; }
+    } while (queue.length && asked < SLICE && !trouble && timeLeft() > ENOUGH_MS);
+
+    const todo = [...queue, ...again.filter((p) => p[2] < TRIES)];
+    news += await tidy(folder, st);
+    const missed = st.missed + again.length - again.filter((p) => p[2] < TRIES).length;
+    if (trouble) { console.warn('[google-photos] fetching photos:', trouble.message); await save({ todo, missed, status: 'error', error: 'Google did not hand out all photos just now. The rest is fetched later, by itself.' }); return false; }
+    if (todo.length) { await save({ todo, missed }); return 'more'; }
+    if (!shown(st, await filesOf(folder)).length) throw clientError('Google did not hand out any photo of this album.');
+    await save({ todo: null, missed, status: 'ready', lastSync: new Date().toISOString() });
+    return true;
+  } catch (e) {
+    if (e instanceof Gone) return true;
+    console.error('[google-photos] sync failed:', e.message);
+    await save({ status: 'error', error: e.clientSafe || /^Album /.test(e.message) ? e.message : 'The album could not be fetched. It is tried again later, by itself.' }).catch(() => {});
+    return false;
+  } finally {
+    if (!await albumNow(album.id)) await deleteAlbumCache(album.url);
+    else if (news) broadcast('google-photos-update', { configId: album.id });
+  }
+}
+
+// ── For the routes, as on the Pi ────────────────────────────────────────────
+export async function deleteAlbumCache(albumUrl) {
+  const folder = extractAlbumId(albumUrl);
+  await files.removeFolder(AREA, folder);
+  const file = dataPath(doc(folder));
+  await fs.promises.mkdir(path.dirname(file), { recursive: true }); await fs.promises.rm(file, { force: true });
+  await forgetDocument(doc(folder));
+}
+
+/** `note` is for the admin page: what a person should know that is no error. */
+export async function getAlbumStatus(albumUrl) {
+  const albumId = extractAlbumId(albumUrl); const st = await stateOf(albumId);
+  const album = ((await readJSON('google-albums.json')) ?? []).find((a) => a.url && a.enabled !== false && extractAlbumId(a.url) === albumId);
+  const photoCount = shown(st, await filesOf(albumId)).length;
+  if (!album) return { status: 'not_synced', photoCount, albumId };
+  const waiting = st.key !== albumKey(album); // new, or somebody pressed Sync: the alarm is about to ring
+  const status = waiting ? 'syncing' : st.status; const note = [];
+  if (status === 'syncing') note.push(st.todo && !waiting ? `${photoCount} of ${st.photos.length} photos are here. The rest comes by itself.` : 'Asking Google for the photos.');
+  else {
+    if (st.error && photoCount) note.push(`The ${photoCount} photos that are here stay on the screen.`);
+    if (st.photos.length < st.found) note.push(`The album has ${st.found} photos; the first ${st.photos.length} are kept (Max photos to keep).`);
+    if (st.missed) note.push(`${st.missed} ${st.missed === 1 ? 'photo' : 'photos'} could not be fetched. The next sync tries again.`);
+    if (st.found >= BROWSER_THRESHOLD) note.push(`Google's page showed ${st.found} photos. Of a very long album it shows only the first part here: if photos are missing, split it into two albums.`);
+  }
+  return { status, photoCount, lastSync: st.lastSync, error: waiting ? null : st.error, progress: st.todo ? { phase: 'downloading', done: photoCount, total: st.photos.length } : null, note: note.join(' ') || null, albumId };
+}
+
+/** No dominantColor: nobody here can look at pixels, and the screen has a calm colour of its own for the moment before a photo is there. */
+export async function getAlbumPhotos(albumUrl) {
+  const folder = extractAlbumId(albumUrl); const here = await filesOf(folder);
+  return shown(await stateOf(folder), here).map((f) => ({ id: f.id, url: `/${AREA}/${folder}/${f.name}`, blurUrl: here.tiny.has(f.id) ? `/${AREA}/${folder}/${here.tiny.get(f.id)}` : undefined, width: f.width, height: f.height }));
+}
+
+/** Nothing to start: a new or changed album is due by itself (albumKey in ../plan.mjs), and there are no timers. */
+export const syncAlbum = async () => null;
+export const startSyncTimer = () => {};
+export const stopSyncTimer = () => {};
+export const initGooglePhotosSync = async () => {};

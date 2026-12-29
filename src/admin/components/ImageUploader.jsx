@@ -3,7 +3,8 @@ import { colors, adminFonts, buttonPrimary, buttonSecondary, buttonDanger, alpha
 import { getCsrfToken } from './look/kit.jsx';
 import AddToScreenForm from './media/AddToScreenForm.jsx';
 import { defaultOptions, buildSlide } from './media/mediaOptions.js';
-import { imageAdvice, sizeText } from '../../shared/screenSize.js';
+import { imageAdvice, sizeText, uploadBox } from '../../shared/screenSize.js';
+import { uploadMedia } from '../uploads.js';
 import { PDF_MAX_BYTES, PDF_MAX_PAGES } from '../../shared/pdfPages.js';
 
 // SlideManager imports these two from here; they live in media/mediaOptions.js now.
@@ -32,14 +33,7 @@ export default function ImageUploader({ onSlideCreated, rec, canAdd = true, onUp
     if (isPdf && file.size > PDF_MAX_BYTES) { setError(`This PDF is too big. The limit is ${Math.round(PDF_MAX_BYTES / 1048576)} MB.`); return; }
     setUploading(isPdf ? 'pdf' : true);
     try {
-      const formData = new FormData();
-      formData.append('media', file);
-      const res = await fetch('/api/upload', { method: 'POST', headers: { 'X-CSRF-Token': getCsrfToken() }, body: formData, credentials: 'same-origin' });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.error || `Upload failed (${res.status})`);
-      }
-      const data = await res.json();
+      const data = await uploadMedia(file, uploadBox(rec));
       setResult(data);
       setOpts(defaultOptions(data));
       onUploaded?.();

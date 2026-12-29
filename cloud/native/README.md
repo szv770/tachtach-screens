@@ -57,12 +57,12 @@ In `src/server` everything cloud-only hangs on `TACHTACH_CLOUD_NATIVE=1` (`src/s
 | Countdown alerts worked out again at midnight | **Alarm** `newDay`, and at every wake. Start and end reach an open page by the live line, at the moment itself |
 | Kiddush Levana, every 30 s: writes down when the first and last night open | **Alarm** `kiddushLevana`: at those two moments |
 | Clean-up: archived messages deleted for good | **Alarm** `cleanup`: 3:00 (also used-up sign-in codes) |
-| Clean-up: unused uploads, old `.bak` and `.tmp` files | Not needed until uploads exist (step 6) |
+| Clean-up: unused uploads, old `.bak` and `.tmp` files | **Alarm** `cleanup`, the same rules as on the Pi, plus files in the bucket that no list knows (an upload that broke off), after two days. There are no `.bak` and `.tmp` files |
 | Freeze and off-hours (every 15 s) | Worked out when read; an open page is told at the moment it begins or ends |
 | Message start and end, repeats, boards, takeovers | Worked out when read (the TV does it, as today) |
 | Occasions, birthdays, moments; menu, shiurim, chazan and roster of the day | Worked out when read |
 | History, undo, logins, lockouts: old ones removed | At each save, as today |
-| Google Photos albums | Step 6 |
+| Google Photos albums, every 15 min to a day, each its own timer | **Alarm** `album:<id>`: every 3 hours (6 hours or daily if set so), a new album and "Sync now" at once; big albums in slices, one a minute (below) |
 | Phone alerts: screen offline, old zmanim | Step 6 (sending), step 5 (a TV that can be missed). Nothing is planned or sent |
 | Mivtzah leaderboard, every minute | Later: needs a setting per school. The embedded page works without it |
 | "Still there" messages to open screens, countdown ticks | Not needed: the engine answers the pages' own ping, and a page counts by itself |
@@ -87,6 +87,19 @@ An open page holds one WebSocket to `/live-line`. The engine keeps it open while
 - **In the page:** one module, `src/shared/liveLine.js`, used by the screen and the admin. `build.mjs` marks the pages with `data-live="line"`; without that mark (the Pi) it does nothing and `pollEvery` is `setInterval`. With it: ask at every news, after a reconnect, and every five minutes; a look that failed again after 2, 5, 15, 60 and 120 s; pauses of 1, 2, 4 ... 60 s between tries for the line; a hidden tab lets go after a minute.
 - **Step 5 (pairing) fills in one thing:** `pairing.find` and `pairing.valid` in `src/server/lineGate.js`, plus the TV's cookie in `MAY_ASK` (`src/front.mjs`). Until then no request is a TV and it gets 404. The tests use a made-up pairing (`test/app-entry.mjs`) that is never in `out/worker.js`.
 
+## Pictures and other files
+
+One private R2 bucket, binding `FILES` (`tachtach-files`), for all schools: `<schoolId>/uploads|fonts|google-photos|videos/<name>`. The app never sees a key: `src/files.mjs` puts the school in front and takes only checked names.
+
+- **Lists instead of looking.** `src/server/fileStore.js` is the one place that knows where files lie (disk on the Pi; `app/swaps/fileStore.mjs` here). What exists stands in the documents `files-uploads.json`, `files-fonts.json` and one `files-album-<album>.json` per album: name, bytes, time, width, height. The file goes in first and then the list; the list goes first when deleting. `putAll` writes the list once for many files. 5 GB per school.
+- **Out:** the school only says yes (204 and `x-tt-file`), the front door streams from the bucket: `private, immutable`, ETag, 304, Range. A name is never used twice. All `x-tt-*` headers except the clock are taken off every answer.
+- **Who may:** `src/server/filesGate.js`: a signed-in person or a TV everything; a visitor of the live view all fonts, and an upload only while its number stands in something the live view can show (settings, a slide that is on, a message, a shiur, an occasion). Everyone else 404. An AI key opens no file.
+- **In, small things** (picture, logo, font, speaker photo, one PDF page): through the app, at most two at once per school (`app/swaps/sent.mjs`). Judged by the bytes, never by the name; what the camera wrote is cut out here once more.
+- **In, big things** (GIF, MP4, WebM up to 50 MB): `POST /api/upload/begin`, then the front door streams the body into the bucket, then `/finish` looks at the first bytes. The size must be the one that was said. PDFs come as pages, six at a time (`/pages`).
+- **In the browser:** `src/admin/uploads.js`; pdf.js only when somebody picks a PDF.
+- **Google Photos** (`app/swaps/googlePhotos.mjs`): Google makes the sizes (1920x1080, and a tiny one that the page makes soft, `src/screen/softPhoto.js`). Up to 60 photos per alarm, shown as they come; a job that says `'more'` goes on a minute later. The names of the files say what is here, so a crash loses nothing. An error page, a login page or an empty list deletes nothing; when more than half of an album seems gone, that is believed only when it still is ten minutes later. `google-photos/<album>.json` keeps the order and what is still to be fetched. Off or removed = the files go. There is no helper browser, so of a very long album only what Google's first page shows is taken, and the admin page says how many that were.
+- **Own long videos** (`src/videos.mjs`) use the same bucket and are off until the Worker has the variable `OWN_VIDEOS` = `1`.
+
 ## Rules
 
 - The app gets a fixed environment (`envFor` in `src/copy.mjs`), never the Worker's. A new variable is a decision.
@@ -103,6 +116,7 @@ An open page holds one WebSocket to `/live-line`. The engine keeps it open while
 ## Known differences from the Pi
 
 - Checked outside fetches (`app/swaps/safeFetch.mjs`) keep all rules on every hop, but can not be pinned to the address that was checked. A Worker has no private network to reach.
+- Photo albums keep the order of the album (on the Pi new photos come last), and have no main colour per photo: the Video layout uses its calm default for the moment before a photo is there.
 - There is no helper browser: Chabad.org pages that need one (Hayom Yom, the Tanya words) stay empty unless a plain fetch works. The data pack is the answer; it can not be installed there yet.
 - Daily study comes from Chabad.org's feeds, which change day on their own clock. Outside New York the new day's text can come up to 3 hours after theirs (30 minutes on the Pi).
 - The sheet setting "look every 1, 2, 5 or 10 minutes" has no effect: it is every 30 minutes.
@@ -112,4 +126,5 @@ An open page holds one WebSocket to `/live-line`. The engine keeps it open while
 - The number of viewers on the Live link card, and other small counters, can be up to five minutes old: a viewer who comes or goes is no news.
 - A freeze that begins or ends inside the hour the clock repeats in autumn can reach an open page up to five minutes late.
 - The preview in the admin and the live view follow the TV's slides only when there is a TV (step 5); its reports come at a change, not at every slide, and the preview counts on by itself. After a nap the last report is forgotten: a preview that opens asks the TV, which answers at its next slide.
-- The Health page still shows Pi rows (disk, certificate, watchdog).
+- The Health page still shows Pi rows (certificate, watchdog). "Room for pictures and files" and "Uploads" are the school's own.
+- Pictures are made ready by the admin's browser, not by the server, so what a script sends to `/api/upload` must already fit (`LIMITS` in `src/shared/pictureFile.js`). A video keeps what its camera wrote into it, on the Pi too.
