@@ -56,7 +56,6 @@ export function explainRefusals(_req, res, next) {
 
 // ── Not there yet ───────────────────────────────────────────────────────────
 const LATER = [
-  [/^\/api\/google-album(\/[^/]+(\/sync)?)?\/?$/, 'Google Photos albums'], // changing one would download its photos again
   [/^\/api\/system\/update\/?$/, 'Updating from this page (the cloud version is updated for you)'],
   [/^\/api\/system\/data-pack\/(upload|build)\/?$/, 'Installing a data pack'],
   [/^\/api\/screen\/restart\/?$/, 'Restarting the TV'],

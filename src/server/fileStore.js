@@ -6,7 +6,7 @@
  *
  *   put(area, name, bytes, { width, height })     one file          putAll(area, [{ name, bytes, width, height }])   many, in one go
  *   remove(area, names)                           a name or a list; what is not there is fine
- *   list(area)     [{ name, bytes, at, width?, height? }], at = when it was written (ms); names(area), has(area, name)
+ *   list(area, folder?)  [{ name, bytes, at, width?, height? }], at = when it was written (ms); names(area), has(area, name)
  *   folders(area), removeFolder(area, folder)     for google-photos
  *   serve(area)    the middleware that hands them out (who may have them is decided before it: app.js)
  *   usage(area)    { bytes, count };  space()  { freeBytes, totalBytes } or null;  sweep()  only the cloud needs it
@@ -41,9 +41,11 @@ export async function names(area) {
   if (area !== 'google-photos') return inside(dir(area), '');
   return (await Promise.all((await folders(area)).map((f) => inside(path.join(dir(area), f), `${f}/`)))).flat();
 }
-export async function list(area) {
+export async function list(area, folder) {
   const out = [];
-  for (const name of await names(area)) { try { const s = await stat(path.join(dir(area), name)); out.push({ name, bytes: s.size, at: s.mtimeMs }); } catch { /* gone meanwhile */ } }
+  for (const name of (await names(area)).filter((n) => !folder || n.startsWith(`${folder}/`))) {
+    try { const s = await stat(path.join(dir(area), name)); out.push({ name, bytes: s.size, at: s.mtimeMs }); } catch { /* gone meanwhile */ }
+  }
   return out;
 }
 export const has = async (area, name) => fs.existsSync(file(area, name));

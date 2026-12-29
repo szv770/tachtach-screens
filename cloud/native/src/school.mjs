@@ -26,7 +26,7 @@ const CUT_MS = 10 * 60_000; // all connections of a school are cut at most this 
 /** How long one job, and all jobs of one alarm together, may wait for other sites: a dead site must not keep a school awake. */
 export const LIMITS = { job: 30_000, alarm: 90_000 };
 /** Saving one of these changes nothing on a screen, so nobody is told. Anything else, also a document that is new one day, is news. */
-const FILE_LIST = /^files-/; // which files there are (app/swaps/fileStore.mjs): the slide or setting that shows one is the news
+const FILE_LIST = /^(files-|google-photos\/)/; // which files there are (app/swaps/fileStore.mjs): the slide or setting that shows one is the news; of an album the app says so itself, once per slice
 const QUIET_DOCS = new Set([KEYS, 'users.json', 'activity.json', 'undo.json', 'push.json', 'oauth-codes.json', 'oauth-clients.json']);
 /** Who may hold a line depends on these. */
 const LINE_DOCS = new Set(['users.json', 'live.json', 'screens.json']);
@@ -269,7 +269,7 @@ export class School extends DurableObject {
         // Counted as failed until it is done: a job that takes the whole school down is then not the first one tried again.
         await this.#mark(id, { ...this.#marks[id], tried: now, triedKey: key, fails: fails + 1 });
         done[id] = await this.#meanwhile(copy, this.oneJob(copy, id, ms));
-        if (done[id]) await this.#mark(id, { ok: now, key });
+        if (done[id]) await this.#mark(id, done[id] === 'more' ? { ok: this.#marks[id].ok, key, more: true } : { ok: now, key });
       }
     } finally { this.#busy--; }
     return done;
@@ -285,7 +285,7 @@ export class School extends DurableObject {
   async oneJob(copy, id, ms) {
     let timer;
     const late = new Promise((_, no) => { timer = setTimeout(() => no(new Error('took too long')), ms + 2000); });
-    try { return await Promise.race([copy.jobs.runJob(id, ms), late]) === true; } catch (e) { this.log('warn', ['[alarm]', id, e]); return false; } finally { clearTimeout(timer); }
+    try { const r = await Promise.race([copy.jobs.runJob(id, ms), late]); return r === 'more' ? r : r === true; } catch (e) { this.log('warn', ['[alarm]', id, e]); return false; } finally { clearTimeout(timer); }
   }
 
   /**

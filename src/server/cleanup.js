@@ -7,6 +7,8 @@ import { dataDir } from './dataDir.js';
 import { uploadFilesFromSettings, uploadFilesFromOccasions, isFileReferenced } from '../shared/uploadRefs.js';
 import * as files from './fileStore.js';
 import { forgetDocument } from './cloudStore.js';
+import { cloudNative } from './cloudNative.js';
+import { extractAlbumId } from '../fetchers/google-photos.js';
 import { purgeArchived } from './announcements-store.js';
 import { shiurimPhotoIds } from './shiurimStore.js';
 import { photoFile } from '../shared/shiurim.js';
@@ -105,7 +107,9 @@ async function cleanGooglePhotos() {
   // Collect all referenced album IDs from the config
   const referencedAlbumIds = new Set();
   for (const album of albums) {
+    if (cloudNative() && album.enabled === false) continue; // there an album that is off keeps no files
     if (album.albumId) referencedAlbumIds.add(album.albumId);
+    if (cloudNative() && album.url) referencedAlbumIds.add(extractAlbumId(album.url)); // the folder it really has
   }
 
   for (const album of await files.folders('google-photos')) {

@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { fonts } from '../../styles/tokens.js';
+import { hasLine, pageLine } from '../../../shared/liveLine.js';
+import { soften, softOf } from '../../softPhoto.js';
 import { orderPhotos, samePhotoSet, groupAt, nextIndex, indexAfterRefresh } from '../../../shared/photoRotation.js';
 
 /**
@@ -40,7 +42,7 @@ function loadDecoded(url) {
       const img = new Image();
       img.decoding = 'async';
       img.src = url;
-      const done = () => { WARM.add(url); resolve(); };
+      const done = () => { soften(url, img); WARM.add(url); resolve(); };
       if (typeof img.decode === 'function') img.decode().then(done, resolve);
       else { img.onload = done; img.onerror = () => resolve(); }
     }).finally(() => { LOADING.delete(url); });
@@ -109,7 +111,7 @@ export default function GooglePhotosSlide({ slide, tokens }) {
   useEffect(() => {
     if (!googleAlbumId) return undefined;
     let dead = false;
-    fetch(`/api/google-album/${googleAlbumId}/photos`)
+    const load = () => fetch(`/api/google-album/${googleAlbumId}/photos`)
       .then(res => res.ok ? res.json() : [])
       .then(data => {
         if (dead || !Array.isArray(data) || data.length === 0) return;
@@ -122,7 +124,10 @@ export default function GooglePhotosSlide({ slide, tokens }) {
         setPhotoIndex(cur.length ? indexAfterRefresh(ordered, shownId) : 0);
       })
       .catch(() => {});
-    return () => { dead = true; };
+    load();
+    // Cloud version: a big album arrives in parts, and the only slide of a TV never comes up anew. So look again when photos came.
+    const off = hasLine() ? pageLine().subscribe((m) => { if (m.type === 'google-photos-update' || (m.type === 'changed' && !photosRef.current.length)) load(); }) : null;
+    return () => { dead = true; off?.(); };
   }, [googleAlbumId, photoOrder]);
 
   // Auto-advance. The clock of a photo starts when it is really on screen (`view`), not when it was asked for: over a
@@ -200,7 +205,7 @@ export default function GooglePhotosSlide({ slide, tokens }) {
     return (
       <div style={{
         position: 'absolute', inset: 0,
-        backgroundImage: `url(${photoUrl})`,
+        backgroundImage: `url(${softOf(photoUrl)})`,
         backgroundSize: 'cover',
         backgroundPosition: 'center',
       }} />
@@ -312,7 +317,7 @@ export default function GooglePhotosSlide({ slide, tokens }) {
                 {imageDisplayMode === 'fit' && (
                   <div style={{
                     position: 'absolute', inset: 0,
-                    backgroundImage: `url(${photo.blurUrl || photo.url})`,
+                    backgroundImage: `url(${softOf(photo.blurUrl || photo.url)})`,
                     backgroundSize: 'cover',
                     backgroundPosition: 'center',
                   }} />

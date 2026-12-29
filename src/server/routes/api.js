@@ -1018,6 +1018,10 @@ router.post('/google-album/:id/sync', async (req, res) => {
     if (!album) {
       return res.status(404).json({ error: 'Album not found.' });
     }
+    if (cloudNative()) { // the album is due with a new syncAsked, and saving that rings the alarm in a second (cloud/native/app/plan.mjs)
+      await updateJSON('google-albums.json', (list) => list.map((a) => (a.id === album.id ? { ...a, syncAsked: new Date().toISOString() } : a)), () => []);
+      return res.json({ success: true, message: 'Sync started' });
+    }
     // Sync in background
     syncAlbum(album).catch(err => {
       console.error(`[api] Manual sync failed:`, err.message);
@@ -1038,10 +1042,12 @@ router.put('/google-album/:id', async (req, res) => {
       idx = list.findIndex(a => a.id === req.params.id);
       if (idx === -1) return SKIP;
       prevMax = list[idx].maxPhotos;
-      list[idx] = { ...list[idx], ...updates, id: req.params.id };
+      const back = cloudNative() && list[idx].enabled === false && updates.enabled === true; // its photos are gone there: fetch them now
+      list[idx] = { ...list[idx], ...updates, id: req.params.id, ...(back ? { syncAsked: new Date().toISOString() } : {}) };
       return list;
     }, () => []);
     if (albums === SKIP) return res.status(404).json({ error: 'Album not found.' });
+    if (cloudNative() && albums[idx].enabled === false) await deleteAlbumCache(albums[idx].url); // every file costs there
 
     // A new photo cap takes effect now, not at the next timed sync.
     if ('maxPhotos' in updates && updates.maxPhotos !== prevMax && albums[idx].enabled !== false) {

@@ -78,8 +78,9 @@ async function indexes(area) {
   if (area !== 'google-photos') return [['', await read(`files-${area}.json`)]];
   return Promise.all((await folders(area)).map(async (f) => [`${f}/`, await read(albumDoc(f))]));
 }
-export async function list(area) {
-  return (await indexes(area)).flatMap(([base, index]) => Object.entries(index).map(([name, [bytes, at, width, height]]) => ({ name: base + name, bytes, at, ...(width ? { width, height } : {}) })));
+/** `folder`: only that album. */
+export async function list(area, folder) {
+  return (folder ? [[`${folder}/`, await read(albumDoc(folder))]] : await indexes(area)).flatMap(([base, index]) => Object.entries(index).map(([name, [bytes, at, width, height]]) => ({ name: base + name, bytes, at, ...(width ? { width, height } : {}) })));
 }
 export const names = async (area) => (await list(area)).map((f) => f.name);
 export const has = async (area, name) => { const { doc, key } = place(area, name); return has1(await read(doc), key); };

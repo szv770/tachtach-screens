@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { hasLine } from '../../shared/liveLine.js';
 import { colors, adminFonts, buttonPrimary, buttonSecondary, alpha } from '../styles/admin-tokens.js';
 import { apiFetch, notify } from '../hooks/useAdminState.js';
 import { ConfirmDialog, NumberField } from './ui.jsx';
@@ -35,6 +36,11 @@ const REFRESH_INTERVALS = [
   { value: 360, label: '6 hours' },
   { value: 1440, label: 'Daily' },
 ];
+
+/** The cloud version looks less often (cloud/native/app/plan.mjs); "Sync now" is at once there too. */
+const CLOUD_INTERVALS = [{ value: 30, label: 'Every 3 hours' }, { value: 360, label: 'Every 6 hours' }, { value: 1440, label: 'Daily' }];
+const intervals = () => (hasLine() ? CLOUD_INTERVALS : REFRESH_INTERVALS);
+const intervalOf = (v) => (hasLine() ? (v >= 1440 ? 1440 : v >= 360 ? 360 : 30) : v || 30);
 
 export default function GooglePhotosManager({ onSlideCreated, onDeleteSlide, slides, onUpdateSlides, canEdit = true, canEditSlides = true }) {
   const [albums, setAlbums] = useState([]);
@@ -283,8 +289,8 @@ export default function GooglePhotosManager({ onSlideCreated, onDeleteSlide, sli
         </select>
       </Field>
       <Field label="Check for new photos">
-        <select style={fieldStyle} value={f.refreshInterval || 30} onChange={(e) => set('refreshInterval', parseInt(e.target.value))}>
-          {REFRESH_INTERVALS.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
+        <select style={fieldStyle} value={intervalOf(f.refreshInterval)} onChange={(e) => set('refreshInterval', parseInt(e.target.value))}>
+          {intervals().map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
         </select>
       </Field>
       <Field label="Max photos to keep">
@@ -383,6 +389,7 @@ export default function GooglePhotosManager({ onSlideCreated, onDeleteSlide, sli
               <span style={{ color: linked ? colors.success : colors.dim }}>{linked ? `On screen · ${summaryOf(linked)}, ${linked.duration || 30}s` : 'Not on screen'}</span>
             </div>
             {album.error && <div style={{ marginTop: '6px', fontSize: '13px', color: colors.danger }}>{album.error}</div>}
+            {album.note && <div style={{ marginTop: '6px', fontSize: '13px', color: colors.dim, lineHeight: 1.5 }}>{album.note}</div>}
             {canEdit && (
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '12px' }}>
                 {linked && canEditSlides && <button type="button" onClick={() => startEdit(linked)} style={{ ...buttonSecondary, ...btn }}>Settings</button>}

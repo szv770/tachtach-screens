@@ -11,7 +11,7 @@ const HALF_HOUR = 30 * MIN;
 const RETRY_FIRST = 5 * MIN;
 
 /** The documents a plan is made from: saving one of these moves the alarm. */
-export const PLAN_DOCS = ['settings.json', 'cache.json', 'rss-feeds.json', 'averages.json'];
+export const PLAN_DOCS = ['settings.json', 'cache.json', 'rss-feeds.json', 'averages.json', 'google-albums.json'];
 
 const pad = (n) => String(n).padStart(2, '0');
 const range = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
@@ -22,9 +22,13 @@ const GRID = [...NIGHT, ...DAY];
 const EVERY_3_HOURS = [NEW_DAY, '03:00', '06:00', '09:00', '12:00', '15:00', '18:00', '21:00'];
 const HOURLY = [NEW_DAY, ...range(1, 23).map((h) => `${pad(h)}:00`)];
 const FEED_TIMES = { hourly: HOURLY, every6hours: [NEW_DAY, '06:00', '12:00', '18:00'], daily: ['06:00'] };
+/** Photo albums: the page is big, so what the Pi looks at every 15 minutes to an hour is looked at every three hours here. */
+const albumTimes = (minutes) => (minutes >= 1440 ? FEED_TIMES.daily : minutes >= 360 ? FEED_TIMES.every6hours : EVERY_3_HOURS);
+/** Another link or number of photos, or somebody pressed "Sync now" (syncAsked): due at once. */
+export const albumKey = (a) => JSON.stringify([a.url, a.maxPhotos ?? null, a.syncAsked ?? null]);
 
 /** @returns {{ id: string, times?: string[], moments?: number[], key: string, cap: number, done?: number }[]} in the order they must run; done = the last time it worked according to the document itself, so also when a person did it */
-export function jobsFor({ settings, cache, feeds, averages }, now) {
+export function jobsFor({ settings, cache, feeds, averages, albums }, now) {
   const s = settings || {}; const place = s.location || {}; const wx = s.weather || {};
   const zip = wx.zip || place.zip;
   const own = /^([01]\d|2[0-3]):[0-5]\d$/.test(s.scheduler?.trackBTime ?? '') ? [s.scheduler.trackBTime] : [];
@@ -42,6 +46,7 @@ export function jobsFor({ settings, cache, feeds, averages }, now) {
   for (const f of Array.isArray(feeds) ? feeds : []) {
     if (f?.id && f.url) jobs.push({ id: `feed:${f.id}`, times: FEED_TIMES[f.refreshInterval] || FEED_TIMES.daily, cap: f.refreshInterval === 'hourly' ? 60 : 360, key: f.url, done: Date.parse(f.lastFetched) });
   }
+  for (const a of Array.isArray(albums) ? albums : []) if (a?.id && a.url && a.enabled !== false) jobs.push({ id: `album:${a.id}`, times: albumTimes(Number(a.refreshInterval)), cap: 180, key: albumKey(a) });
   if (normalizeKlSettings(s.kiddushLevana).enabled) {
     const kl = kiddushLevanaState(new Date(now), locationFrom(s, cache), s.kiddushLevana);
     jobs.push({ id: 'kiddushLevana', moments: [kl.firstEvening?.start, kl.lastNight?.start].filter(Number.isFinite), key: '', cap: 60 });
@@ -75,6 +80,7 @@ function retryAt(mark, cap, spread) {
 /**
  * A mark is { ok, key } of the last success and { tried, fails, triedKey } of tries since then. `key` is what the work depends on
  * (place, address): when that changed the work is due at once, whatever was done before.
+ * `more` on a mark: a part is done and the work goes on at the next alarm (a big photo album).
  * @param {{ docs: object, marks: object, now: number, D?: DateConstructor, spread?: number }} o D = the school's own Date;
  *   spread = a few seconds that differ per school, so not every school calls the same website in the same second
  * @returns {{ due: { id: string, key: string, fails: number }[], next: number, keys: Record<string, string> }} fails = tries that failed just before; keys = every job there is; next can lie in the past: something is due now
@@ -88,7 +94,7 @@ export function planJobs({ docs, marks = {}, now, D = Date, spread = 0 }) {
     if (job.done <= now && !(job.done <= (m?.tried ?? m?.ok))) m = { ok: job.done, key: m ? m.triedKey ?? m.key : job.key };
     const ok = m?.ok;
     const t = around(job, now, D, spread);
-    const wanted = job.moments ? t.last > (ok ?? -Infinity) : ok === undefined || t.last > ok || (m && m.key !== job.key);
+    const wanted = job.moments ? t.last > (ok ?? -Infinity) : ok === undefined || m.more || t.last > ok || (m && m.key !== job.key);
     if (!wanted) { next = Math.min(next, t.next); continue; }
     const fails = m?.triedKey === job.key && m.fails || 0;
     const at = fails ? retryAt(m, job.cap, spread) : now;
