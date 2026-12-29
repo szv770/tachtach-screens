@@ -229,6 +229,10 @@ This replaces the earlier "30 schools, then 20 cents each" estimate: with sleepi
 - **Backup (8):** every night 02:00, documents only, sealed, 14 nights, in the same bucket; restore with `cloud/native/setup/school-tool.mjs` through the temporary setup door. "Download everything" for an admin.
 - **Found when joining the parts:** the front door dropped the headers for zone and "you are a TV"; a wrong clock was corrected twice offline; moved files were in the bucket but in no list. All fixed, each with a test.
 
+- **After a restore or rewind (2026-12-29):** TVs, live link and AI connections stay as today, everybody signs in again, the lists of files are made anew from the bucket, and nothing is cleaned up for 30 days. Rewind was only simulated.
+- **Photos moved from the Pi** stay until their replacements are here; of a long album the ones Google's first page does not show stay too, after the others (to drop them: remove the album and add it again).
+- **Finish without an answer:** the Pi stays read-only until Finish is pressed again (it can ask for 30 days) or Undo. Look at the cloud before Undo.
+
 **Go live, in this order:** 1) made-up school online with a picture, a PDF and a real public album; 2) kit 8 on the real Onn against the made-up school, unplug the internet, then the power; 3) the owner's yes for the real school; `main` for the Pi, build the data pack there; 4) setup door on, `new-move`, Copy, compare, Finish, door deleted; 5) stick beside the Pi for some days, compare every slide and the number of album photos; 6) Pi off, kept untouched for two weeks.
 **Never proven:** the real stick, Google against the cloud, rewind, a move from a real Pi over the internet, the bill. **Still missing:** phone alerts from the cloud (TV off is on Home), the all-schools dashboard, own videos (off).
 
