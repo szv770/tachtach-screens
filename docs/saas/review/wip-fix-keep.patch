@@ -1,0 +1,971 @@
+diff --git a/cloud/native/app/swaps/cloudSchool.mjs b/cloud/native/app/swaps/cloudSchool.mjs
+index 1532724..788e550 100644
+--- a/cloud/native/app/swaps/cloudSchool.mjs
++++ b/cloud/native/app/swaps/cloudSchool.mjs
+@@ -1,3 +1,4 @@
+ /** Instead of src/server/cloudSchool.js: what only the school's Durable Object knows (src/school.mjs). */
+ export const moveGoingOn = () => __host.school.moving();
+ export const nightlyBackup = () => __host.school.lastBackup();
++export const keepsFiles = () => __host.school.keepsFiles();
+diff --git a/cloud/native/app/swaps/googlePhotos.mjs b/cloud/native/app/swaps/googlePhotos.mjs
+index 85c887f..8450da1 100644
+--- a/cloud/native/app/swaps/googlePhotos.mjs
++++ b/cloud/native/app/swaps/googlePhotos.mjs
+@@ -6,11 +6,13 @@
+  * the hash of its address, and when the page says it, the hash of Google's own number of the photo: "<20 hex>_<10 hex>". The files are
+  * called after it (<entry>.jpg, <entry>-tiny.jpg), so the list of files alone says what is here: a slice that dies half way loses nothing.
+  * Google sometimes gives a photo a new address, also after it was edited: the old file is shown until the new one has come.
++ * Photos that came with a move (`old`) can not be fetched again when Google's page does not show them, so they only go when it is sure
++ * that they left the album and everything that replaces them is here.
+  */
+ import fs from 'node:fs';
+ import path from 'node:path';
+ import crypto from 'node:crypto';
+-import { fetchAlbumPlain, extractAlbumId, isProfilePicUrl, BROWSER_THRESHOLD } from '../../../../src/fetchers/google-photos.js';
++import { baseUrl, fetchAlbumPlain, extractAlbumId, isProfilePicUrl, BROWSER_THRESHOLD } from '../../../../src/fetchers/google-photos.js';
+ import { safeFetch, resolvePublic } from './safeFetch.mjs';
+ import { isGooglePhotoHost } from '../../../../src/server/urlRules.js';
+ import { readPicture } from '../../../../src/shared/pictureFile.js';
+@@ -41,8 +43,8 @@ const doc = (folder) => `${AREA}/${folder}.json`;
+ async function stateOf(folder) {
+   let was = [];
+   try { const st = JSON.parse(await fs.promises.readFile(dataPath(doc(folder)), 'utf8')); if (st.v === 1) return st; if (Array.isArray(st.photos)) was = st.photos.filter((p) => typeof p?.sourceUrl === 'string' && typeof p.filename === 'string'); } catch { /* none yet */ }
+-  // `old`: photos that came with a move from the school's own computer, where they had other names. Shown and kept until Google's list no longer has them.
+-  const old = Object.fromEntries(was.map((p) => [hash(p.sourceUrl, 20), [p.filename, p.width, p.height]]));
++  // `old`: photos that came with a move from the school's own computer, where they had other names: the hash of the address -> [file, width, height, and Google's number once the page told it].
++  const old = Object.fromEntries(was.map((p) => [hash(baseUrl(p.sourceUrl), 20), [p.filename, p.width, p.height]]));
+   return { v: 1, ...(was.length ? { old } : {}), key: null, status: 'new', photos: Object.keys(old), todo: null, found: 0, missed: 0, lastSync: null, listedAt: 0, doubt: null, error: null };
+ }
+ const most = (album) => { const n = Number(album.maxPhotos ?? DEFAULT_MOST); return n === 0 ? Infinity : n > 0 ? Math.floor(n) : DEFAULT_MOST; };
+@@ -60,7 +62,11 @@ async function filesOf(folder, st) {
+     byId.set(id, photo); if (number) byNumber.set(number, photo);
+   }
+   const there = new Set(all);
+-  for (const [id, [name, width, height]] of Object.entries(st.old ?? {})) if (there.has(name) && !byId.has(id)) byId.set(id, { id, base: name.slice(0, name.lastIndexOf('.')), name, width, height });
++  for (const [id, [name, width, height, number]] of Object.entries(st.old ?? {})) {
++    if (!there.has(name) || byId.has(id)) continue;
++    const photo = { id, base: name.slice(0, name.lastIndexOf('.')), name, width, height, moved: true, number };
++    byId.set(id, photo); if (number && !byNumber.has(number)) byNumber.set(number, photo);
++  }
+   return { byId, byNumber, tiny, all };
+ }
+ /** The photos that can be shown now, in the order of the album. */
+@@ -88,15 +94,20 @@ async function look(album, folder, st) {
+   const urls = seen.filter((u) => !isProfilePicUrl(u)); // the page also shows the faces of who shares it
+   if (!urls.length) throw clientError('No photos found. The album may be empty, private, or the page format may have changed.');
+   const all = urls.map((url) => ({ url, e: hash(url, 20) + (keys.has(url) ? `_${hash(keys.get(url), 10)}` : '') }));
++  for (const { e } of all) { const [id, number] = e.split('_'); if (number && st.old?.[id]) st.old[id][3] = number; } // so it is known again when its address changes
+   const here = await filesOf(folder, st); const have = shown(st, here);
+   const there = new Set(all.flatMap(({ e }) => e.split('_')));
+-  const lost = have.filter((f) => !f.id.split('_').some((part) => there.has(part))).length;
++  const missing = have.filter((f) => ![...f.id.split('_'), f.number].some((part) => there.has(part)));
++  const kept = all.slice(0, most(album)); const moved = missing.filter((f) => f.moved).map((f) => f.id);
++  // Of a long album the page shows only the first part: a moved photo that is not on it may still be in the album, so it stays, after the others.
++  const stay = urls.length >= BROWSER_THRESHOLD ? moved.slice(0, most(album) - kept.length) : [];
++  const leaving = moved.slice(stay.length); // shown until all new ones are here
++  const calm = new Set([...stay, ...(st.leaving ?? [])]); const lost = missing.filter((f) => !calm.has(f.id)).length;
+   if (lost > 5 && lost > have.length / 2) {
+     st.doubt ??= Date.now();
+     if (Date.now() - st.doubt < DOUBT_MS) throw clientError(`Google shows ${all.length} photos now, and ${lost} of ours are not among them. Nothing is removed before this was checked again in a few minutes.`);
+   }
+-  const kept = all.slice(0, most(album));
+-  Object.assign(st, { doubt: null, listedAt: Date.now(), found: all.length, missed: 0, photos: kept.map((p) => p.e), todo: kept.filter((p) => !here.byId.has(p.e.split('_')[0])).map((p) => [p.e, p.url, 0]) });
++  Object.assign(st, { doubt: null, listedAt: Date.now(), found: all.length, missed: 0, stay: stay.length, leaving, photos: [...kept.map((p) => p.e), ...stay, ...leaving], todo: kept.filter((p) => !here.byId.has(p.e.split('_')[0])).map((p) => [p.e, p.url, 0]) });
+ }
+ 
+ /** One size of a photo. `own` on the error: it is this photo's fault, not Google's or the network's. */
+@@ -145,8 +156,9 @@ export async function syncSlice(album) {
+     } while (queue.length && asked < SLICE && !trouble && timeLeft() > ENOUGH_MS);
+ 
+     const todo = [...queue, ...again.filter((p) => p[2] < TRIES)];
+-    news += await tidy(folder, st);
+     const missed = st.missed + again.length - again.filter((p) => p[2] < TRIES).length;
++    if (st.leaving?.length && !todo.length && !missed) { const gone = new Set(st.leaving); st.photos = st.photos.filter((e) => !gone.has(e)); st.leaving = []; }
++    news += await tidy(folder, st);
+     if (trouble) { console.warn('[google-photos] fetching photos:', trouble.message); await save({ todo, missed, status: 'error', error: 'Google did not hand out all photos just now. The rest is fetched later, by itself.' }); return false; }
+     if (todo.length) { await save({ todo, missed }); return 'more'; }
+     if (!shown(st, await filesOf(folder, st)).length) throw clientError('Google did not hand out any photo of this album.');
+@@ -185,6 +197,7 @@ export async function getAlbumStatus(albumUrl) {
+     if (st.error && photoCount) note.push(`The ${photoCount} photos that are here stay on the screen.`);
+     if (st.photos.length < st.found) note.push(`The album has ${st.found} photos; the first ${st.photos.length} are kept (Max photos to keep).`);
+     if (st.missed) note.push(`${st.missed} ${st.missed === 1 ? 'photo' : 'photos'} could not be fetched. The next sync tries again.`);
++    if (st.stay) note.push(`${st.stay} ${st.stay === 1 ? 'photo' : 'photos'} from before the move ${st.stay === 1 ? 'is' : 'are'} not on Google's page now. Of a long album it shows only the first part, so they are kept and come after the others. To take them away, remove the album here and add it again.`);
+     if (st.found >= BROWSER_THRESHOLD) note.push(`Google's page showed ${st.found} photos. Of a very long album it shows only the first part here: if photos are missing, split it into two albums.`);
+   }
+   return { status, photoCount, lastSync: st.lastSync, error: waiting ? null : st.error, progress: st.todo ? { phase: 'downloading', done: photoCount, total: st.photos.length } : null, note: note.join(' ') || null, albumId };
+diff --git a/cloud/native/setup/school-tool.mjs b/cloud/native/setup/school-tool.mjs
+index ffc3157..60f08e9 100644
+--- a/cloud/native/setup/school-tool.mjs
++++ b/cloud/native/setup/school-tool.mjs
+@@ -34,7 +34,7 @@ export async function run([what, id, ...rest], { ask, write, sure, now = Date.no
+   if (what === 'restore' || what === 'rewind') {
+     if (!rest[0]) throw new Error(what === 'restore' ? 'Which copy?' : 'Which moment?');
+     const to = Date.parse(rest[0]); if (what === 'rewind' && !Number.isFinite(to)) throw new Error('That is not a time.');
+-    if (await sure(`This changes the live school. Everything changed since ${rest[0]}${rest.length > 1 ? ` in ${rest.slice(1).join(', ')}` : ''} is replaced, also people who were added or removed. Type the id of the school to go on: `) !== id) throw new Error('Not confirmed. Nothing was changed.');
++    if (await sure(`This changes the live school. Everything changed since ${rest[0]}${rest.length > 1 ? ` in ${rest.slice(1).join(', ')}` : ''} is replaced, also people who were added or removed, and their passwords. TVs, the live link and AI connections stay as they are today. ${rest.length > 1 ? '' : 'Everybody has to sign in again. '}Type the id of the school to go on: `) !== id) throw new Error('Not confirmed. Nothing was changed.');
+     if (what === 'rewind') { const r = await ask('rewind', { to, sure: id }); return `Done. To undo it, restore ${r.before ?? '(no copy: there is no bucket)'}.`; }
+     const r = await ask('restore', { name: rest[0], only: rest.length > 1 ? rest.slice(1) : null, sure: id });
+     return `Restored ${r.restored.length} documents. What was there before: ${r.before ?? 'nothing'}`;
+diff --git a/cloud/native/src/backup.mjs b/cloud/native/src/backup.mjs
+index 3cb4f05..a3c0d7b 100644
+--- a/cloud/native/src/backup.mjs
++++ b/cloud/native/src/backup.mjs
+@@ -4,21 +4,35 @@
+  *   <school>/backup/<name>/index.json     written LAST, so a copy that broke off has none and does not count: the wrapped key of the
+  *                                         school, and an encrypted list of the documents with the hash of each
+  * <name> is the day, YYYY-MM-DD, or before-<time> for the copy made before a restore. 14 of each are kept. Pictures and videos are
+- * not in it: they stand in the same bucket and a restore leaves them alone.
++ * not in it: they stand in the same bucket and a restore leaves them alone. The lists of them (files-*.json) are never taken from a
++ * copy as they are: lists() makes them anew from what is really in the bucket.
++ *   <school>/backup/rewind                "the database is going back in time, <name> is how it was just before": looked for at every start
+  * A bucket alone is of no use to a thief: the key is wrapped with the master key, which only the vault has.
+  */
+-import { usersProblem, signedOut } from '../../../src/shared/moveSchool.js';
++import { MOVE_AREAS, usersProblem, signedOut } from '../../../src/shared/moveSchool.js';
+ 
+ const KEEP = 14;
+ const NAME = /^(\d{4}-\d\d-\d\d|before-\d{8}T\d{6}Z)$/;
+ const LIST = 'backup-list'; // sealed under this name + the name of the copy: a list can not pass for another day's
+-/** Never taken back from a copy while the school lives: TVs connected since then would be dark, and used codes could work again. */
+-const KEEP_NOW = ['screens.json', 'cloud-keys.json', 'oauth-codes.json'];
++const REWIND = 'rewind';
++/** Never taken back from a copy while the school lives: TVs connected since then would be dark, and used codes or an old live word could work again. */
++const KEEP_NOW = ['screens.json', 'cloud-keys.json', 'oauth-codes.json', 'live.json'];
++const FILE_LIST = /^files-(uploads|fonts|album-.+)\.json$/;
+ const hex = async (b) => Buffer.from(await crypto.subtle.digest('SHA-256', b)).toString('hex');
+ const text = new TextEncoder(); const utf8 = new TextDecoder();
++const bad = () => Object.assign(new Error('This backup is damaged. Nothing was changed.'), { damaged: true });
+ export const backupName = (name) => typeof name === 'string' && NAME.test(name);
+ export const beforeName = (now) => `before-${new Date(now).toISOString().replace(/[-:]|\.\d+/g, '')}`;
+ 
++/**
++ * The people of an older day, with the AI keys and the invite and sign-in links of today: a key that was taken away, or a link that was
++ * used, must not work again. `today` = the list of people as it is now.
++ */
++export function peopleOf(old, today) {
++  const keys = new Map((today?.users ?? []).map((u) => [u.id, u.apiTokens ?? []])); const ids = new Set(old.users.map((u) => u.id));
++  return { ...old, users: old.users.map((u) => ({ ...u, apiTokens: keys.get(u.id) ?? [] })), links: (today?.links ?? []).filter((l) => ids.has(l.userId)) };
++}
++
+ export class Backup {
+   #s;
+   /** @param s what the school lends: school, bucket, names(), readRows(name), seal(name, bytes), open(name, sealed), wrappedKey(), now() */
+@@ -67,9 +81,9 @@ export class Backup {
+   async #index(name) {
+     const { bucket } = this.#s; if (!backupName(name)) throw new Error('Not a name of a backup.');
+     const got = await bucket?.get(`${this.#at(name)}index.json`);
+-    if (!got) throw new Error('There is no whole backup with that name.');
++    if (!got) throw Object.assign(new Error('There is no whole backup with that name.'), { damaged: true });
+     try { const i = JSON.parse(await got.text()); if (i.v === 1 && typeof i.key === 'string' && typeof i.list === 'string') return i; } catch { /* below */ }
+-    throw new Error('This backup is damaged. Nothing was changed.');
++    throw bad();
+   }
+ 
+   /**
+@@ -77,22 +91,87 @@ export class Backup {
+    * documents and no others. `alive` = the school has data of its own now.
+    */
+   async open(name, { only = null, alive = true } = {}) {
+-    const s = this.#s; const bad = () => new Error('This backup is damaged. Nothing was changed.');
+-    const index = await this.#index(name); let list;
+-    try { list = JSON.parse(utf8.decode(await s.open(`${LIST}/${name}`, Buffer.from(index.list, 'base64')))); } catch { throw bad(); }
++    const list = await this.#list(name);
+     if (only && !only.every((d) => Object.hasOwn(list.docs, d))) throw new Error('That is not in this backup.');
+     const out = new Map();
+     for (const [doc, sha] of Object.entries(list.docs)) {
+-      const got = await s.bucket.get(this.#at(name) + doc.replace('/', '~')); if (!got) throw bad();
+-      const sealed = new Uint8Array(await got.arrayBuffer()); if (await hex(sealed) !== sha) throw bad();
+-      let json; try { json = JSON.parse(utf8.decode(await s.open(doc, sealed))); } catch { throw bad(); }
++      const { sealed, json } = await this.#doc(name, doc, sha);
+       if (doc === 'users.json' && usersProblem(json)) throw bad();
+       if ((only && !only.includes(doc)) || (alive && KEEP_NOW.includes(doc))) continue;
+       // Who was signed in then is not signed in now: a session that was ended since must not come back.
+-      out.set(doc, doc === 'users.json' ? await s.seal(doc, text.encode(JSON.stringify(signedOut(json)))) : sealed);
++      out.set(doc, doc === 'users.json' ? await this.#seal(doc, signedOut(json)) : sealed);
+     }
+     if (!only && !Object.hasOwn(list.docs, 'users.json')) throw bad();
+     return out;
+   }
+   keeps(doc) { return KEEP_NOW.includes(doc); }
++
++  async #list(name) {
++    const index = await this.#index(name);
++    try { return JSON.parse(utf8.decode(await this.#s.open(`${LIST}/${name}`, Buffer.from(index.list, 'base64')))); } catch { throw bad(); }
++  }
++  async #doc(name, doc, sha) {
++    const got = await this.#s.bucket.get(this.#at(name) + doc.replace('/', '~')); if (!got) throw bad();
++    const sealed = new Uint8Array(await got.arrayBuffer()); if (await hex(sealed) !== sha) throw bad();
++    try { return { sealed, json: JSON.parse(utf8.decode(await this.#s.open(doc, sealed))) }; } catch { throw bad(); }
++  }
++  #seal(doc, json) { return this.#s.seal(doc, text.encode(JSON.stringify(json))); }
++  /** A document of the database as it is now; null when there is none or it can not be read. */
++  async #now(doc) { const rows = this.#s.readRows('docs', doc); if (!rows.length) return null; try { return JSON.parse(utf8.decode(await this.#s.open(doc, rows))); } catch { return null; } }
++
++  /** The last step before a copy goes in, when the app writes nothing any more: `docs` (from open) gets today's keys and the lists of the files that are there. */
++  async fit(docs, { alive }) {
++    if (alive && docs.has('users.json')) docs.set('users.json', await this.#seal('users.json', peopleOf(JSON.parse(utf8.decode(await this.#s.open('users.json', docs.get('users.json')))), await this.#now('users.json'))));
++    for (const [doc, sealed] of await this.#lists(docs)) docs.set(doc, sealed);
++  }
++
++  /** The lists of files (app/swaps/fileStore.mjs) as the bucket has them. What a list knows of a file (when, how wide) is kept; a file no list names is written down as new. */
++  async #lists(docs) {
++    const s = this.#s; const lists = new Map(); if (!s.bucket) return lists;
++    const known = new Map();
++    for (const doc of new Set([...s.names(), ...docs.keys(), 'files-uploads.json', 'files-fonts.json'])) if (FILE_LIST.test(doc)) {
++      const old = docs.has(doc) ? JSON.parse(utf8.decode(await s.open(doc, docs.get(doc)))) : {};
++      known.set(doc, { ...old, ...await this.#now(doc) }); lists.set(doc, {});
++    }
++    for (const area of Object.keys(MOVE_AREAS)) {
++      const start = `${s.school}/${area}/`; let cursor;
++      do {
++        const page = await s.bucket.list({ prefix: start, cursor });
++        for (const o of page.objects) {
++          const [a, b] = o.key.slice(start.length).split('/'); const doc = b ? `files-album-${a}.json` : `files-${area}.json`; const name = b ?? a;
++          if (!FILE_LIST.test(doc)) continue;
++          const was = Object.hasOwn(known.get(doc) ?? {}, name) ? known.get(doc)[name] : [0, s.now()];
++          if (!lists.has(doc)) lists.set(doc, {});
++          lists.get(doc)[name] = [o.size, ...was.slice(1)];
++        }
++        cursor = page.truncated ? page.cursor : undefined;
++      } while (cursor);
++    }
++    for (const [doc, list] of lists) lists.set(doc, await this.#seal(doc, list));
++    return lists;
++  }
++
++  // ── Back in time: nothing in the database can know that it happened, so a note in the bucket says it ──
++  /** `before`: the copy made just before, or null when the database was empty. */
++  async noteRewind(before) { await this.#s.bucket.put(`${this.#s.school}/backup/${REWIND}`, await this.#seal(REWIND, { before })); }
++  async dropRewind() { await this.#s.bucket.delete(`${this.#s.school}/backup/${REWIND}`); }
++  /** null, or what has to be written over the database of that earlier day: Map(name -> encrypted, or null = there is none today). */
++  async afterRewind() {
++    const got = await this.#s.bucket.get(`${this.#s.school}/backup/${REWIND}`); if (!got) return null;
++    let before; try { ({ before } = JSON.parse(utf8.decode(await this.#s.open(REWIND, new Uint8Array(await got.arrayBuffer()))))); } catch { return new Map(); } // not ours
++    const out = new Map(); const lists = new Map(); let today = null;
++    if (before) {
++      today = { users: [] }; // a copy that can not be read: no key at all is the safe side
++      try {
++        const { docs } = await this.#list(before);
++        for (const doc of KEEP_NOW) out.set(doc, Object.hasOwn(docs, doc) ? (await this.#doc(before, doc, docs[doc])).sealed : null);
++        today = (await this.#doc(before, 'users.json', docs['users.json'])).json;
++        for (const doc of Object.keys(docs)) if (FILE_LIST.test(doc)) lists.set(doc, (await this.#doc(before, doc, docs[doc])).sealed);
++      } catch (e) { if (!e.damaged) throw Object.assign(e, { rewound: true }); } // the bucket did not answer: the school waits, rather than open for people who were sent away
++    }
++    const people = await this.#now('users.json');
++    if (people) out.set('users.json', await this.#seal('users.json', signedOut(before ? peopleOf(people, today) : people)));
++    try { for (const [doc, sealed] of await this.#lists(lists)) out.set(doc, sealed); } catch (e) { throw Object.assign(e, { rewound: true }); }
++    return out;
++  }
+ }
+diff --git a/cloud/native/src/copy.mjs b/cloud/native/src/copy.mjs
+index 1a09529..6e05095 100644
+--- a/cloud/native/src/copy.mjs
++++ b/cloud/native/src/copy.mjs
+@@ -76,7 +76,7 @@ const makeGlobal = (own) => new Proxy(own, {
+ /**
+  * `line` = the app's side of src/lines.mjs. What it says while it starts goes nowhere: a wake is not news.
+  * @param {{ dir: string, port: number, timezone: string, docs: Iterable<[string, string]>, previewKey: string,
+- *   store: { put(name: string, json: string): Promise<void>, remove(name: string): Promise<void>, large(): object[], used(): object, timedWork(): Promise<object[]> }, line: { tell: Function, count: Function, tvSince: Function, tvSeen: Function, tvKeys: Function, tvSeenAll: Function }, files: object, videos: object, lobby: { look: Function, claim: Function }, school: { moving(): boolean, lastBackup(): object, backsUp(): boolean, backup(date: string): Promise<boolean> }, log: Function }} o
++ *   store: { put(name: string, json: string): Promise<void>, remove(name: string): Promise<void>, large(): object[], used(): object, timedWork(): Promise<object[]> }, line: { tell: Function, count: Function, tvSince: Function, tvSeen: Function, tvKeys: Function, tvSeenAll: Function }, files: object, videos: object, lobby: { look: Function, claim: Function }, school: { moving(): boolean, lastBackup(): object, backsUp(): boolean, backup(date: string): Promise<boolean>, keepsFiles(): boolean }, log: Function }} o
+  */
+ export async function startCopy({ dir, port, timezone, docs, previewKey, store, line, files, videos, lobby, school, log }) {
+   const root = `${dir}/app`; // where the app believes it is installed: only the two page shells are really there
+diff --git a/cloud/native/src/move.mjs b/cloud/native/src/move.mjs
+index 5af3d02..15f2cdf 100644
+--- a/cloud/native/src/move.mjs
++++ b/cloud/native/src/move.mjs
+@@ -4,6 +4,7 @@
+  * also when no move is going on. A browser never gets in: a request with an Origin or a cookie is refused. What the school does with
+  * it: moving.mjs. Pictures go from here straight to the bucket, past the school's memory.
+  */
++import { FINISHED } from './moving.mjs';
+ import { MAX_DOC, MAX_FILE, PART, bytesFit, fileNameOk, fileType } from '../../../src/shared/moveSchool.js';
+ 
+ const headers = { 'cache-control': 'no-store' };
+@@ -37,7 +38,7 @@ export async function moveDoor(request, url, id, env) {
+   const school = env.SCHOOL.getByName(id);
+   const may = await school.move('may', hash);
+   if (!may) return nothing();
+-  if (may === 'done') return answer(410, { finished: true, error: 'This move is finished.' });
++  if (may === 'done') return answer(FINISHED.status, FINISHED.body);
+ 
+   const length = Number(request.headers.get('content-length') ?? NaN);
+   const most = step === 'doc' ? MAX_DOC : step === 'file' ? PART : 5_000_000;
+diff --git a/cloud/native/src/moving.mjs b/cloud/native/src/moving.mjs
+index da5dc3b..d33f102 100644
+--- a/cloud/native/src/moving.mjs
++++ b/cloud/native/src/moving.mjs
+@@ -12,10 +12,13 @@ import { forgetFiles } from './move.mjs';
+ const SHA = /^[0-9a-f]{64}$/;
+ const DAY = 864e5;
+ const LONGEST = 7 * DAY;
++const REMEMBERED = 30 * DAY; // how long the old computer can still ask if its Finish worked
+ const hex = async (b) => Buffer.from(await crypto.subtle.digest('SHA-256', b)).toString('hex');
+ const equal = (a, b) => crypto.subtle.timingSafeEqual(Buffer.from(a, 'hex'), Buffer.from(b, 'hex'));
+ const ok = (body) => ({ status: 200, body });
+ const no = (error, status = 400) => ({ status, body: { error } });
++/** Also for a step that waited behind the Finish: a plain 404 would leave the old computer in the dark. */
++export const FINISHED = { status: 410, body: { finished: true, error: 'This move is finished.' } };
+ const plainMap = (m, most) => m && typeof m === 'object' && !Array.isArray(m) && Object.keys(m).length <= most && Object.values(m).every((v) => typeof v === 'string' && SHA.test(v));
+ 
+ export class Moving {
+@@ -39,18 +42,18 @@ export class Moving {
+     return { until };
+   }
+ 
+-  /** 'ok', 'done' (this code did its work, for a day: a lost answer can be asked again), or null */
++  /** 'ok', 'done' (this code did its work: a lost answer can be asked again), or null */
+   may(hash) {
+     if (typeof hash !== 'string' || !SHA.test(hash)) return null;
+     const now = this.#s.now(); const m = this.#state;
+     if (m) return equal(m.hash, hash) && now < m.until ? 'ok' : null;
+-    try { const d = JSON.parse(this.#s.meta('moved') ?? 'null'); return d && equal(d.hash, hash) && now - d.at < DAY ? 'done' : null; } catch { return null; }
++    try { const d = JSON.parse(this.#s.meta('moved') ?? 'null'); return d && equal(d.hash, hash) && now - d.at < REMEMBERED ? 'done' : null; } catch { return null; }
+   }
+ 
+   /** One after the other, each with a fresh look at the code: it can end or be renewed in between. */
+   step(what, hash, o = {}) {
+     if (what === 'may') return this.may(hash);
+-    const run = this.#turn.then(() => { const may = this.may(hash); return may === 'ok' ? this[`_${what}`](o, hash) : null; });
++    const run = this.#turn.then(() => { const may = this.may(hash); return may === 'ok' ? this[`_${what}`](o, hash) : may === 'done' ? FINISHED : null; });
+     this.#turn = run.catch(() => {});
+     return run;
+   }
+diff --git a/cloud/native/src/school.mjs b/cloud/native/src/school.mjs
+index b2504f1..b2302db 100644
+--- a/cloud/native/src/school.mjs
++++ b/cloud/native/src/school.mjs
+@@ -24,6 +24,7 @@ const MARKS = 'marks'; // a row of `meta`, sealed like a document: when each tim
+ const SAFETY_MS = 10 * 60_000; // the alarm set before any work, so a crash half way never leaves a school without one
+ const GAP_MS = 60_000; // the shortest time between two alarms of a school that is not being edited
+ const START_RETRY = [5, 10, 20, 40, 60]; // minutes, when a school can not start
++const KEEP_FILES_MS = 30 * 864e5; // after a restore the clean-up waits this long: the copy made before it still needs its pictures
+ const CUT_MS = 10 * 60_000; // all connections of a school are cut at most this often
+ /** How long one job, and all jobs of one alarm together, may wait for other sites: a dead site must not keep a school awake. */
+ export const LIMITS = { job: 30_000, alarm: 90_000 };
+@@ -155,6 +156,7 @@ export class School extends DurableObject {
+     LIVE.get(this.schoolId)?.close();
+     LIVE.delete(this.schoolId);
+     this.#zoneChanged = false;
++    await this.#afterRewind();
+     const docs = await this.#readAll();
+     if (!docs.has(KEYS)) {
+       const json = JSON.stringify({ version: 1, previewKey: Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64') });
+@@ -167,7 +169,7 @@ export class School extends DurableObject {
+       line: this.#lines.forApp(),
+       files: schoolBucket(this.env.FILES, this.schoolId), videos: schoolVideos(this.env.FILES, this.schoolId, this.env.OWN_VIDEOS === '1'),
+       lobby: { look: (code) => this.env.LOBBY.getByName(lobbyOf(code)).look(String(code)), claim: (code, { words, host, ticket }) => this.env.LOBBY.getByName(lobbyOf(code)).claim(String(code), { words: String(words), host: String(host), ticket: String(ticket) }) },
+-      school: { moving: () => this.#moving.on, lastBackup: () => this.#lastBackup(), backsUp: () => !!this.env.FILES && !this.#moving.on, backup: (date) => this.#nightly(date) },
++      school: { moving: () => this.#moving.on, lastBackup: () => this.#lastBackup(), backsUp: () => !!this.env.FILES && !this.#moving.on, backup: (date) => this.#nightly(date), keepsFiles: () => this.now() < Number(this.#meta('keep-files') ?? 0) },
+       log: (level, args) => this.log(level, args),
+     });
+     try {
+@@ -191,13 +193,14 @@ export class School extends DurableObject {
+   }
+   /**
+    * Many documents at once (a move, a restore): the running copy is closed first, so nothing it still wants to save lands on the new
+-   * ones; `change` happens whole or not at all; then a new copy starts from what is there.
++   * ones; `change` happens whole or not at all; then a new copy starts from what is there. `ready`: work for it that needs the app to be quiet.
+    */
+-  async #swap(change) {
++  async #swap(change, ready = null) {
+     while (this.#starting) await this.#starting.catch(() => {});
+     this.#starting = (async () => {
+       if (this.#copy) { await this.#settled(); LIVE.delete(this.schoolId); this.#copy.close(); this.#copy = null; }
+       await this.#writes;
++      await ready?.();
+       this.ctx.storage.transactionSync(() => { change(); this.#dropMeta('setup'); this.#dropMeta(MARKS); this.#setMeta('ready', text.encode('1')); });
+       this.#marks = {}; this.#sizes.clear(); // not null: a job may be on its way back with its mark
+       await this.onDisk();
+@@ -433,16 +436,20 @@ export class School extends DurableObject {
+     let docs; try { docs = await this.#backup.open(name, { only, alive }); } catch (e) { if (!alive) { this.#dropMeta('key'); this.#key = null; } throw e; }
+     let before = null; const was = new Map();
+     if (alive) { await this.#settled(); before = (await this.backupNow()).date; }
++    const restored = [...docs.keys()];
+     const put = (all) => () => {
++      this.#setMeta('keep-files', String(this.now() + KEEP_FILES_MS));
+       if (!only) for (const { name: n } of this.sql.exec('SELECT DISTINCT name FROM docs').toArray()) { was.set(n, this.#rows('docs', n)); if (!(alive && this.#backup.keeps(n))) this.sql.exec('DELETE FROM docs WHERE name = ?', n); } else for (const n of only) was.set(n, this.#rows('docs', n));
+       for (const [n, sealed] of all) if (sealed.length) this.#putRows('docs', n, sealed); else this.sql.exec('DELETE FROM docs WHERE name = ?', n);
+     };
+-    try { await this.#swap(put(docs)); } catch (e) {
++    try { await this.#swap(put(docs), () => this.#backup.fit(docs, { alive })); } catch (e) {
+       this.log('error', ['[restore]', e]);
+-      if (alive) { const old = new Map(was); await this.#swap(put(old)); }
++      if (alive && was.size) { // empty: it did not come to the change 
++        const old = new Map(was); await this.#swap(put(old));
++      }
+       throw new Error('The school could not start with that backup, so it is as it was.');
+     }
+-    return { restored: [...docs.keys()], before };
++    return { restored, before };
+   }
+   /** The whole database as it was at a moment of the last 30 days (Cloudflare's own point-in-time recovery). Starts this object anew. */
+   async rewind({ to }) {
+@@ -451,12 +458,27 @@ export class School extends DurableObject {
+     if (this.#moving.on) throw new Error('This school is moving in. Finish the move first.');
+     let moved = 0; try { moved = JSON.parse(this.#meta('moved') ?? '{}').at ?? 0; } catch { /* never moved */ }
+     if (to <= moved) throw new Error('At that moment the school was still moving in.'); // the move's code would live again
++    await this.#settled();
+     const before = this.env.FILES && this.#hasDocs() ? (await this.backupNow()).date : null;
+-    const undo = await this.setRewind(await this.ctx.storage.getBookmarkForTime(to));
++    if (this.env.FILES) await this.#backup.noteRewind(before); // first: a restart in between then only signs everybody out
++    let undo; try { undo = await this.setRewind(await this.ctx.storage.getBookmarkForTime(to)); } catch (e) { if (this.env.FILES) await this.#backup.dropRewind(); throw e; }
+     await this.onDisk();
+     this.ctx.waitUntil((async () => { await new Promise((r) => { setTimeout(r, 300); }); this.restartNow(); })()); // after the answer
+     return { undo, before };
+   }
++  /** At every start: when the database has just gone back in time, what must not go back is put right before anybody gets an answer. */
++  async #afterRewind() {
++    if (!this.env.FILES || this.#moving.on) return;
++    let all; try { all = await this.#backup.afterRewind(); } catch (e) { if (e.rewound) throw e; this.log('warn', ['[rewind] the bucket did not answer', e]); return; }
++    if (!all) return;
++    this.ctx.storage.transactionSync(() => {
++      for (const [n, sealed] of all) if (sealed) this.#putRows('docs', n, sealed); else this.sql.exec('DELETE FROM docs WHERE name = ?', n);
++      this.#dropMeta(MARKS); this.#setMeta('keep-files', String(this.now() + KEEP_FILES_MS));
++    });
++    this.#marks = {};
++    await this.onDisk(); await this.#backup.dropRewind();
++    await this.setAlarm(this.now() + 1000);
++  }
+   setRewind(bookmark) { return this.ctx.storage.onNextSessionRestoreBookmark(bookmark); }
+   restartNow() { this.ctx.abort('back to an earlier moment'); }
+   /** For the test harness (test/harness-worker.mjs extends this class). */
+diff --git a/cloud/native/test/backup.test.mjs b/cloud/native/test/backup.test.mjs
+index 3dac748..e2aa488 100644
+--- a/cloud/native/test/backup.test.mjs
++++ b/cloud/native/test/backup.test.mjs
+@@ -88,6 +88,60 @@ test('the whole database lost: the copy brings the school back, with the same lo
+   await b.login('editor'); assert.ok((await ids()).includes('keep-me'));
+ });
+ 
++/** A school with an AI key, a live word, a picture, an album of ten photos, and helpers to look at them. */
++async function living(host) {
++  const x = await cloud.addSchool({ host, docs: { ...(await madeUpSchool({ adminToken: TOKEN })), 'slides.json': [SLIDE], 'settings.json': { location: { timezone: 'America/New_York' }, aiAccess: { enabled: true } }, 'live.json': { enabled: true, word: 'made-up-old-word-11', secret: 'x'.repeat(64) } } });
++  const a = x.browser({ jar: signed() }); await a.get('/api/state');
++  const file = async (area, name) => { await bucket.put(`${x.id}/${area}/${name}`, 'made up'); const [doc, key] = area === 'google-photos' ? [`files-album-${name.split('/')[0]}.json`, name.split('/')[1]] : [`files-${area}.json`, name]; assert.ok((await x.app({ what: 'write', name: doc, value: { ...(await x.app({ what: 'read', name: doc })), [key]: [7, 1000, 640, 480] } })).ok); };
++  const key = async (label) => { const r = await a.post('/api/ai/connections', { label, mode: 'read' }); assert.ok(r.body.key, r.text); return r.body; };
++  const works = async (k) => (await x.browser().post('/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/list' }, { headers: { authorization: `Bearer ${k.key}`, accept: 'application/json, text/event-stream', origin: null } })).status;
++  const word = async (w) => (await x.browser().get(`/live/${w}`)).status;
++  const list = (doc) => x.app({ what: 'read', name: doc }); const inBucket = async (area) => (await keys(`${x.id}/${area}/`)).map((k) => k.slice(`${x.id}/${area}/`.length));
++  return { x, a, file, key, works, word, list, inBucket };
++}
++
++for (const way of ['restore', 'rewind']) test(`${way}: what was taken away since stays away, and no picture gets lost`, async () => {
++  const { x, a, file, key, works, word, list, inBucket } = await living(`${way}.test`);
++  const [leaked, good] = [await key('Leaked'), await key('Good')]; assert.equal(await works(leaked), 200);
++  await file('uploads', 'old.jpg'); await file('uploads', 'gone.jpg'); for (let i = 0; i < 3; i++) await file('google-photos', `Album1/p${i}.jpg`);
++  await x.app({ what: 'write', name: 'oauth-codes.json', value: { old: 1 } }); await x.app({ what: 'write', name: 'screens.json', value: { screens: [], mark: 'then' } });
++  const copy = (await x.probe('backupNow')).date; await x.probe('keepDay'); const to = Date.now(); await new Promise((r) => { setTimeout(r, 1100); }); // the next copy has a name of its own
++
++  const id = (await a.get('/api/ai/connections')).body; const mine = JSON.stringify(id); assert.ok(mine.includes('Leaked'));
++  assert.ok((await a.del(`/api/ai/connections/${leaked.connection?.id ?? leaked.id}`)).status < 300); assert.equal(await works(leaked), 401);
++  const next = (await a.post('/api/system/live/new-word', {})).body.word; assert.ok(next); assert.equal(await word('made-up-old-word-11'), 404);
++  await file('uploads', 'new.jpg'); await file('fonts', 'new.ttf'); await bucket.delete([`${x.id}/uploads/gone.jpg`, ...[0, 1, 2].map((i) => `${x.id}/google-photos/Album1/p${i}.jpg`)]); await file('google-photos', 'Album2/q.jpg');
++  await x.app({ what: 'write', name: 'oauth-codes.json', value: { used: 1 } }); await x.app({ what: 'write', name: 'screens.json', value: { screens: [], mark: 'now' } }); await a.del('/api/slides/keep-me');
++
++  let before;
++  if (way === 'restore') ({ before } = await x.probe('restore', { name: copy })); else { await x.probe('fakeTime'); ({ before } = await x.probe('rewind', { to })); await new Promise((r) => { setTimeout(r, 1500); }); }
++  assert.ok((await list('slides.json')).some((sl) => sl.id === 'keep-me'), 'it is that day again');
++  assert.equal(await works(leaked), 401, 'a key that was taken away'); assert.equal(await works(good), 200); assert.equal(await word('made-up-old-word-11'), 404); assert.ok([200, 302].includes(await word(next)));
++  assert.equal((await a.get('/api/slides')).status, 401, 'signed out'); assert.deepEqual([(await list('screens.json')).mark, await list('oauth-codes.json')], ['now', { used: 1 }]);
++  const up = await list('files-uploads.json'); assert.deepEqual(Object.keys(up).sort(), ['new.jpg', 'old.jpg']); assert.deepEqual(up['old.jpg'], [7, 1000, 640, 480]);
++  assert.deepEqual(Object.keys(await list('files-fonts.json')), ['new.ttf']); assert.deepEqual([await list('files-album-Album1.json'), Object.keys(await list('files-album-Album2.json'))], [{}, ['q.jpg']]);
++  assert.deepEqual(await keys(`${x.id}/backup/rewind`), []);
++
++  const all = [await inBucket('uploads'), await inBucket('fonts'), await inBucket('google-photos')];
++  const later = async (days) => { await x.probe('clock', { skew: days * 24 * HOUR }); await x.app({ what: 'cleanFiles' }); };
++  await later(29); assert.deepEqual([await inBucket('uploads'), await inBucket('fonts'), await inBucket('google-photos')], all, 'the state before may still be wanted');
++  await x.probe('clock', { skew: 0 }); await x.nap(); assert.ok((await list('slides.json')).some((sl) => sl.id === 'keep-me')); assert.equal((await list('screens.json')).mark, 'now');
++  await x.probe('restore', { name: before }); assert.ok(!(await list('slides.json')).some((sl) => sl.id === 'keep-me')); assert.ok((await list('files-uploads.json'))['new.jpg']); assert.equal(await works(leaked), 401);
++  await later(31); assert.deepEqual(await inBucket('uploads'), [], 'after that the clean-up works as always: no slide shows them');
++});
++
++test('the lists of more files than one page of the bucket', async () => {
++  const { x, file, list } = await living('many.test'); await file('uploads', 'a.jpg'); const copy = (await x.probe('backupNow')).date;
++  await Promise.all(Array.from({ length: 1100 }, (_, i) => bucket.put(`${x.id}/uploads/m${i}.jpg`, 'x'))); await x.probe('restore', { name: copy, only: ['slides.json'] });
++  assert.equal(Object.keys(await list('files-uploads.json')).length, 1101);
++});
++
++test('a rewind that stops half way does not leave its note behind, and a school whose bucket has a false one goes on', async () => {
++  const { x, a } = await living('note.test'); await assert.rejects(x.probe('rewind', { to: Date.now() - HOUR })); // the engine here has no such thing
++  assert.deepEqual(await keys(`${x.id}/backup/rewind`), []);
++  await bucket.put(`${x.id}/backup/rewind`, 'not ours'); await x.nap(); assert.equal((await a.get('/login')).status < 500, true); assert.deepEqual(await keys(`${x.id}/backup/rewind`), []);
++});
++
+ test('back in time: only the last 30 days, with a copy first (the engine here can not really do it: what is asked of it is checked)', async () => {
+   await s.probe('fakeTime');
+   for (const to of [Date.now() + 1e6, Date.now() - 31 * 24 * HOUR, 'x']) await assert.rejects(s.probe('rewind', { to }));
+diff --git a/cloud/native/test/harness-worker.mjs b/cloud/native/test/harness-worker.mjs
+index 316c752..6c41a97 100644
+--- a/cloud/native/test/harness-worker.mjs
++++ b/cloud/native/test/harness-worker.mjs
+@@ -23,10 +23,15 @@ export class School extends RealSchool {
+   async oneJob(copy, id, ms) { if (this.dieIn === id) this.ctx.abort('made-up: the process died'); return super.oneJob(copy, id, ms); }
+   rewound = null; // the engine on this machine has no point-in-time recovery: what would be asked of it is kept here
+   setRewind(bookmark) { if (!this.fakeTime) return super.setRewind(bookmark); this.rewound = bookmark; return 'made-up-undo'; }
+-  restartNow() { if (this.fakeTime) this.restarted = true; else super.restartNow(); }
++  async restartNow() {
++    if (this.fakeTime) this.restarted = true; else return super.restartNow();
++    if (this.day) { for (const t of ['docs', 'meta']) { this.sql.exec(`DELETE FROM ${t}`); for (const r of this.day[t]) this.sql.exec(`INSERT INTO ${t} VALUES(${Object.keys(r).map(() => '?').join()})`, ...Object.values(r)); } await this.ctx.storage.sync(); super.restartNow(); }
++    return undefined;
++  }
+   async probe(what, arg) {
+     if (['openMove', 'backups', 'backupNow', 'restore', 'rewind'].includes(what)) return this[what](arg); // as the setup door does
+     if (what === 'fakeTime') { this.fakeTime = true; this.ctx.storage.getBookmarkForTime = async (t) => `bookmark-${t}`; return null; }
++    if (what === 'keepDay') { this.day = Object.fromEntries(['docs', 'meta'].map((t) => [t, this.sql.exec(`SELECT * FROM ${t}`).toArray()])); return null; } // the day a made-up rewind goes back to
+     if (what === 'rewound') return { rewound: this.rewound, restarted: !!this.restarted };
+     if (what === 'tables') return this.sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").toArray().map((r) => r.name);
+     if (what === 'wipe') { for (const t of ['docs', 'meta']) this.sql.exec(`DELETE FROM ${t}`); await this.ctx.storage.sync(); return null; } // the database is lost
+diff --git a/cloud/native/test/move-page.test.mjs b/cloud/native/test/move-page.test.mjs
+index f415618..6cfcc0e 100644
+--- a/cloud/native/test/move-page.test.mjs
++++ b/cloud/native/test/move-page.test.mjs
+@@ -20,8 +20,8 @@ const press = async (page, sel, password) => { await page.$eval(sel, (e) => e.cl
+ 
+ test('on the Pi: paste, copy, compare, finish; then every page says where the school is', opts, async () => {
+   const admin = await pi.login('admin'); fs.writeFileSync(path.join(pi.dir, 'something-new.json'), '{}');
+-  const counts = {}; mover.wait = async () => {};
+-  mover.send = async (url, { headers, body }) => { const s = url.split('/').at(-1); if (s === 'doc') { const n = decodeURIComponent(headers['x-move-name']); counts[n] = countEntries(n, JSON.parse(body)); } return { status: 200, retryAfter: 0, body: Buffer.from(JSON.stringify(s === 'hello' ? { docs: {}, files: {} } : { docs: counts, areas: {}, live: true })) }; };
++  const counts = {}; let deaf = false; mover.wait = async () => {};
++  mover.send = async (url, { headers, body }) => { const s = url.split('/').at(-1); if (s === 'doc') { const n = decodeURIComponent(headers['x-move-name']); counts[n] = countEntries(n, JSON.parse(body)); } if (deaf && s === 'finish') throw new Error('no answer'); return { status: 200, retryAfter: 0, body: Buffer.from(JSON.stringify(s === 'hello' ? { docs: {}, files: {} } : { docs: counts, areas: {}, live: true })) }; };
+   const browser = await launch();
+   try {
+     const page = await browser.newPage(); await page.setViewport({ width: 420, height: 900 }); const problems = []; page.on('pageerror', (e) => problems.push(e.message)); page.setDefaultTimeout(12_000);
+@@ -34,7 +34,11 @@ test('on the Pi: paste, copy, compare, finish; then every page says where the sc
+     await press(page, '[data-testid=move-copy]', 'Abcdefghij12'); await page.$eval('[role=dialog] form button[type=submit]', (e) => e.click());
+     await page.waitForSelector('[data-testid=move-result]'); await shot(page, '[data-testid=move-card]', 'copied');
+     assert.match(await text(page, '[data-testid=move-left]'), /something-new\.json/); assert.doesNotMatch(await page.content(), /mv_AAAA/);
++    deaf = true; // the answer to Finish gets lost: the page says so, and Finish can be pressed again
+     await press(page, '[data-testid=move-finish]', 'Abcdefghij12'); await shot(page, '[role=dialog]', 'finish'); await page.$eval('[role=dialog] form button[type=submit]', (e) => e.click());
++    await page.waitForSelector('[data-testid=move-finishing]'); assert.match(await text(page, '[data-testid=move-error]'), /Press Finish again/); assert.equal(await page.$('[data-testid=move-copy]'), null); await shot(page, '[data-testid=move-card]', 'finishing');
++    assert.ok(await page.$('[data-testid=move-undo]')); deaf = false;
++    await press(page, '[data-testid=move-finish]', 'Abcdefghij12'); await page.$eval('[role=dialog] form button[type=submit]', (e) => e.click());
+     await page.waitForFunction(() => /has moved to cloud\.example/.test(document.querySelector('[data-testid=move-card]')?.innerText || ''));
+     await page.goto(`${at}/admin`, { waitUntil: 'load' }); await page.waitForSelector('[data-testid=move-banner]');
+     assert.match(await text(page, '[data-testid=move-banner]'), /moved to cloud\.example/); assert.deepEqual(problems, []);
+diff --git a/cloud/native/test/move.test.mjs b/cloud/native/test/move.test.mjs
+index f1fe9d5..be43216 100644
+--- a/cloud/native/test/move.test.mjs
++++ b/cloud/native/test/move.test.mjs
+@@ -23,6 +23,7 @@ const MP4 = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom'),
+ const TTF = Buffer.concat([Buffer.from([0, 1, 0, 0]), randomBytes(500)]);
+ let cloud; let mover; let admin; let editor; let bucket; const sent = [];
+ let breakAt = null; // the connection dies at the n-th request
++let deaf = false; // the cloud gets the Finish, its answer gets lost
+ 
+ const data = (...p) => path.join(pi.dir, ...p);
+ const put = (name, v) => { fs.mkdirSync(path.dirname(data(name)), { recursive: true }); fs.writeFileSync(data(name), Buffer.isBuffer(v) ? v : JSON.stringify(v)); };
+@@ -52,7 +53,7 @@ before(async () => {
+   put('fonts/made-up.ttf', TTF);
+   const { extractAlbumId } = await import('../../../src/fetchers/google-photos.js');
+   const album = extractAlbumId('https://photos.google.com/share/AF1Qmadeup?key=k');
+-  put(`google-photos/${album}.json`, { photos: [{ filename: 'one.jpg', width: 1600, height: 1200, sourceUrl: 'https://lh3.googleusercontent.com/pw/made-up-one' }] }); put(`google-photos/${album}/one.jpg`, JPG); put('google-photos/oldalbum/two.jpg', JPG);
++  put(`google-photos/${album}.json`, { photos: [{ filename: 'one.jpg', width: 1600, height: 1200, sourceUrl: 'https://lh3.googleusercontent.com/pw/made-up-one=w1920-h1080' }] }); put(`google-photos/${album}/one.jpg`, JPG); put('google-photos/oldalbum/two.jpg', JPG);
+ 
+   const year = JSON.stringify({ format: 1, hayomYom: Object.fromEntries(['Tevet', 'Shevat', 'Adar', 'Adar I', 'Adar II', 'Nisan', 'Iyar', 'Sivan', 'Tamuz', 'Av', 'Elul', 'Tishrei', 'Cheshvan', 'Kislev'].flatMap((m) => Array.from({ length: 30 }, (_, i) => [perpetualKey(m, i + 1), { en: `Made-up text of ${m} ${i + 1}`, he: 'טקסט' }]))) }, null, 1);
+   put('pack/perpetual.json', Buffer.from(year)); put('pack/manifest.json', { format: PACK_FORMAT, files: { 'perpetual.json': { sha256: sha(year) } } }); put('pack/notes.txt', Buffer.from('x'));
+@@ -68,6 +69,7 @@ before(async () => {
+     sent.push({ step: url.split('/').at(-1), name: decodeURIComponent(headers['x-move-name'] ?? ''), part: headers['x-move-part'], bytes: body.length });
+     if (breakAt !== null && sent.length > breakAt) throw new Error('the cable was pulled');
+     const r = await cloud.mf.dispatchFetch(url, { method: 'POST', headers: { ...headers, 'cf-connecting-ip': '198.51.100.8' }, body });
++    if (deaf && url.endsWith('/finish')) { breakAt = 0; await r.arrayBuffer(); throw new Error('no answer came'); }
+     return { status: r.status, retryAfter: Number(r.headers.get('retry-after')) || 0, body: Buffer.from(await r.arrayBuffer()) };
+   };
+ });
+@@ -173,7 +175,12 @@ test('while it moves: sign in with the same password, look at everything, change
+ test('finish: the last changes come along, the cloud is live, the code is dead, the Pi refuses changes but goes on showing', async () => {
+   assert.ok((await admin.call('POST', '/api/custom-days', { date: '2027-02-01', title: 'Late change' })).status < 300);
+   fs.rmSync(data('uploads/a-picture.png'));
+-  const s = await press('finish');
++  // The internet goes away just after the cloud became the school: until the cloud has said so, no change may be made here.
++  deaf = true; sent.length = 0; let s = await press('finish'); assert.equal(s.state, 'finishing'); assert.match(s.error, /Press Finish again/);
++  assert.equal(await cloud.probe(A, 'meta', 'moving'), null, 'the cloud is live'); assert.equal((await admin.call('POST', '/api/custom-days', { date: '2027-02-03', title: 'Would be lost' })).status, 409);
++  assert.equal((await editor.call('GET', '/api/move-note')).body.state, 'finishing');
++  deaf = false; breakAt = null; await cloud.probe(A, 'clock', { skew: 20 * 864e5 }); // also weeks later
++  s = await press('finish', link); await cloud.probe(A, 'clock', { skew: 0 });
+   assert.equal(s.error, null); assert.equal(s.state, 'moved'); assert.equal(s.host, 'a.test');
+   const code = link.split('#')[1];
+   for (const step of ['hello', 'doc', 'apply', 'finish']) { const r = await call(step, code); assert.equal(r.status, 410); assert.deepEqual(Object.keys(await r.json()).sort(), ['error', 'finished']); }
+diff --git a/cloud/native/test/photos.test.mjs b/cloud/native/test/photos.test.mjs
+index 8388d13..a05ea8d 100644
+--- a/cloud/native/test/photos.test.mjs
++++ b/cloud/native/test/photos.test.mjs
+@@ -150,6 +150,48 @@ test('off or removed: the files go, also when it happens while photos are coming
+   assert.ok(!(await s.probe('logs')).some((l) => l.includes(token) && l.startsWith('error')));
+ });
+ 
++/** An album that came with a move: the Pi's list, with addresses as the Pi writes them (they end in the size), and its two files per photo. */
++async function movedAlbum(token, n) {
++  const s = await school(); const all = Array.from({ length: n }, (_, i) => `pi-${String(i).padStart(4, '0')}`); const files = all.flatMap((f) => [`${f}.jpg`, `${f}-blur.jpg`]);
++  for (const f of files) await bucket.put(`${s.id}/google-photos/${token}/${f}`, 'made up');
++  await s.probe('save', { name: `google-photos/${token}.json`, json: JSON.stringify({ photos: all.map((f, i) => ({ filename: `${f}.jpg`, blurFilename: `${f}-blur.jpg`, width: 1600, height: 1200, sourceUrl: `${address(token, i)}=w1920-h1080` })) }) });
++  await s.probe('save', { name: `files-album-${token}.json`, json: JSON.stringify(Object.fromEntries(files.map((f) => [f, [7, Date.now()]]))) });
++  await s.nap(); s.shown = async (id) => (await s.photos(id)).map((p) => p.url.split('/').at(-1)); s.was = all.map((f) => `${f}.jpg`);
++  return s;
++}
++/** Google shows the album otherwise than we have it: the ten minutes of doubt are over. */
++async function sure(s, id, token) {
++  await until(s, id, (x) => /Nothing is removed before/.test(x.error)); const name = `google-photos/${token}.json`; const doc = JSON.parse(await s.app({ what: 'file', name })); doc.doubt -= 11 * MIN;
++  await s.probe('save', { name, json: JSON.stringify(doc) }); await s.nap(); await sync(s, id);
++}
++
++test('moved photos are known again: nothing is deleted and nothing fetched; a new address later replaces the one photo', async () => {
++  const token = 'MOVEDALBUM000001'; const url = make(token, 30); const a = albums.get(token); const s = await movedAlbum(token, 30); asked.length = 0;
++  const id = await add(s, url); await until(s, id, ready(30)); assert.deepEqual(await s.shown(id), s.was); assert.equal((await s.keys()).length, 60); assert.ok(!asked.some((u) => u.startsWith(LH3)));
++  a.photos[4] = [address(token, 4, 'new'), a.photos[4][1]]; await sync(s, id); await until(s, id, (x) => x.status === 'ready'); await ring(s);
++  const list = await s.shown(id); assert.equal(list.length, 30); assert.ok(list[4].startsWith(idOf(a.photos[4][0]))); assert.ok(!list.includes(s.was[4])); assert.equal((await s.keys()).length, 60);
++});
++
++test('moved photos whose addresses are all new stay on the screen until every new one is here', async () => {
++  const token = 'MOVEDALBUM000002'; const url = make(token, 20); const a = albums.get(token); a.photos = a.photos.map(([, k], i) => [address(token, i, 'new'), k]); const s = await movedAlbum(token, 20);
++  const id = await add(s, url); down = 503;
++  try { await sure(s, id, token); await until(s, id, (x) => /did not hand out/.test(x.error)); assert.deepEqual(await s.shown(id), s.was); } finally { down = 0; }
++  bad.set(a.photos[7][0], 403); await sync(s, id); await until(s, id, (x) => x.photoCount === 39); await ring(s); await ring(s); assert.equal((await s.status(id)).status, 'ready'); // one is refused: which of the old ones it is, nobody knows
++  assert.equal((await s.shown(id)).filter((f) => f.startsWith('pi-')).length, 20);
++  bad.clear(); await sync(s, id); await until(s, id, ready(20)); assert.deepEqual(order(await s.photos(id)), a.photos.map(([u]) => idOf(u))); assert.equal((await s.keys()).length, 40);
++});
++
++test('a moved album longer than the first page of Google keeps its other photos, after the listed ones; a short one lets go of what left', async () => {
++  const token = 'MOVEDALBUM000003'; const url = make(token, 120); const a = albums.get(token); a.photos = a.photos.slice(50); const s = await movedAlbum(token, 120);
++  const id = await add(s, url); let st = await until(s, id, ready(120)); assert.match(st.note, /50 photos from before the move are not on Google's page now/); assert.doesNotMatch(st.note, /computer|Pi\b/);
++  const want = [...s.was.slice(50), ...s.was.slice(0, 50)]; assert.deepEqual(await s.shown(id), want); await sync(s, id); await tick(300); await until(s, id, ready(120)); assert.deepEqual(await s.shown(id), want); assert.equal((await s.keys()).length, 240);
++  assert.equal((await s.admin.put(`/api/google-album/${id}`, { maxPhotos: 100 })).status, 200); await until(s, id, ready(100)); assert.deepEqual(await s.shown(id), want.slice(0, 100));
++  assert.equal((await s.admin.put(`/api/google-album/${id}`, { enabled: false })).status, 200); assert.deepEqual(await s.keys(), [], 'the way to get rid of them');
++
++  const two = 'MOVEDALBUM000004'; const t = await movedAlbum(two, 20); const short = make(two, 20); albums.get(two).photos.splice(3, 1);
++  const other = await add(t, short); st = await until(t, other, ready(19)); assert.equal(st.note, null); assert.ok(!(await t.keys()).some((k) => k.includes('pi-0003')));
++});
++
+ test('another school with the same album has its own; a visitor sees only an album the TV can show; a stranger nothing', async () => {
+   const url = make('SHAREDALBUM00001', 8); const [one, two] = [await school(), await school()]; const [a, b] = [await add(one, url), await add(two, url)];
+   await until(one, a, ready(8)); await until(two, b, ready(8)); assert.equal((await one.keys()).length, 16);
+diff --git a/src/admin/components/ops/MoveBanner.jsx b/src/admin/components/ops/MoveBanner.jsx
+index c1489b7..4503001 100644
+--- a/src/admin/components/ops/MoveBanner.jsx
++++ b/src/admin/components/ops/MoveBanner.jsx
+@@ -13,6 +13,7 @@ export default function MoveBanner() {
+       <Icon name="external" size={18} style={{ color: colors.warn, flexShrink: 0 }} />
+       {data.state === 'moved'
+         ? <span>This school has moved to <a href={`https://${data.host}/admin`} style={{ color: 'inherit' }}>{data.host}</a>. Change it there.</span>
++        : data.state === 'finishing' ? <span>Read only: the move to {data.host} is not finished yet. An admin can press Finish again under Health.</span>
+         : <span>Read only: a move is going on. Change the school on the old address until it is finished.</span>}
+     </div>
+   );
+diff --git a/src/admin/components/ops/MoveCard.jsx b/src/admin/components/ops/MoveCard.jsx
+index 36330ce..776f9ef 100644
+--- a/src/admin/components/ops/MoveCard.jsx
++++ b/src/admin/components/ops/MoveCard.jsx
+@@ -42,12 +42,31 @@ export default function MoveCard({ me }) {
+   const press = (what) => async (login) => { setS(await opsApi.move(what, { ...login, ...(link.trim() ? { link: link.trim() } : {}) })); setSheet(null); if (what !== 'undo') setLink(''); };
+   const { job, result } = s;
+ 
++  const linkField = (<>
++    <label style={label}>{s.host && !s.needsLink ? `Move link (leave empty to go on with ${s.host})` : 'Move link from the developer'}
++      <input data-testid="move-link" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://your-school.example/move#mv_..." autoComplete="off" spellCheck={false} style={field} />
++    </label>
++    {typed?.error && <div role="alert" style={{ color: colors.danger, fontSize: '14px' }}>{typed.error}</div>}
++  </>);
++  const undoButton = <button type="button" data-testid="move-undo" style={{ ...btn, justifySelf: 'start' }} onClick={() => setSheet('undo')}>Undo: change the school here again</button>;
++
+   let body;
+   if (s.state === 'moved') {
+     body = (<>
+       <div style={{ fontWeight: 800, fontSize: '17px' }}>This school has moved to <a href={`https://${s.host}/admin`} style={{ color: colors.accent }}>{s.host}</a></div>
+       <p style={small}>Everybody signs in there, with the same name, password and 2-step code as here. The screen on this computer goes on, but it shows what was here on the day of the move. Nothing can be changed here any more.</p>
+-      <button type="button" style={{ ...btn, justifySelf: 'start' }} onClick={() => setSheet('undo')}>Undo: change the school here again</button>
++      {undoButton}
++    </>);
++  } else if (s.state === 'finishing') {
++    const ready = s.needsLink ? !!typed?.host : !typed?.error;
++    body = (<>
++      <div role="alert" data-testid="move-finishing" style={{ fontWeight: 800, fontSize: '17px', color: colors.danger }}>The move to {s.host} is not finished yet</div>
++      <p style={small}>The cloud was asked to take over, but its answer did not come. It may be the school already. So that no change gets lost, nothing can be changed here until this is clear. The screen goes on.</p>
++      <p style={small}><b style={{ color: colors.text }}>Press Finish again.</b> It asks the cloud and does what is still missing. {s.needsLink ? 'This computer started again since then, so paste the move link once more.' : ''}</p>
++      {s.error && <div role="alert" data-testid="move-error" style={{ color: colors.danger, fontSize: '14px', fontWeight: 700 }}>{s.error}</div>}
++      {linkField}
++      <button type="button" data-testid="move-finish" disabled={!ready} onClick={() => setSheet('finish')} style={{ ...btnPrimary, justifySelf: 'start', opacity: ready ? 1 : 0.5 }}>Finish again</button>
++      {undoButton}
+     </>);
+   } else if (working) {
+     const part = job?.total ? Math.round((job.done / job.total) * 100) : 0;
+@@ -71,10 +90,7 @@ export default function MoveCard({ me }) {
+           </Collapsible>
+         )}
+       </>)}
+-      <label style={label}>{s.host ? `Move link (leave empty to go on with ${s.host})` : 'Move link from the developer'}
+-        <input data-testid="move-link" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://your-school.example/move#mv_..." autoComplete="off" spellCheck={false} style={field} />
+-      </label>
+-      {typed?.error && <div role="alert" style={{ color: colors.danger, fontSize: '14px' }}>{typed.error}</div>}
++      {linkField}
+       {host && <div data-testid="move-target" style={{ fontSize: '15px' }}>This goes to <b>{host}</b></div>}
+       <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+         <button type="button" data-testid="move-copy" disabled={!host} onClick={() => setSheet('copy')} style={{ ...(result?.ok ? btn : btnPrimary), opacity: host ? 1 : 0.5 }}>{result ? 'Copy again' : 'Copy'}</button>
+@@ -94,10 +110,11 @@ export default function MoveCard({ me }) {
+         <FreshLogin me={me} title="Finish the move?" button="Finish the move" go={press('finish')} onClose={() => setSheet(null)}>
+           <p style={{ margin: 0 }}>The last changes are copied, and from then on <b>{host}</b> is the school. Everybody signs in again there, with the same password and 2-step code. Here nothing can be changed any more.</p>
+           <p style={{ margin: 0 }}>Phones that get alerts, and AI apps, have to be connected again there. Your own videos have to be added again.</p>
+-          {!result?.complete && <p style={{ margin: 0, color: colors.danger, fontWeight: 700 }}>Some things did not go to the cloud. Look at the list first.</p>}
++          {result && !result.complete && <p style={{ margin: 0, color: colors.danger, fontWeight: 700 }}>Some things did not go to the cloud. Look at the list first.</p>}
+         </FreshLogin>)}
+       {sheet === 'undo' && (
+         <FreshLogin me={me} title="Change the school here again?" button="Yes, use this computer again" go={press('undo')} onClose={() => setSheet(null)}>
++          {s.state === 'finishing' && <p style={{ margin: 0, color: colors.danger, fontWeight: 700 }}>First look if {s.host} already works as the school. If it does, do not press this: press Finish again.</p>}
+           <p style={{ margin: 0 }}>This computer takes changes again. What was changed at {s.host} since the move does not come back here, and what you change here does not go there: from now on there are two.</p>
+         </FreshLogin>)}
+     </section>
+diff --git a/src/server/cleanup.js b/src/server/cleanup.js
+index 299c605..0eb953f 100644
+--- a/src/server/cleanup.js
++++ b/src/server/cleanup.js
+@@ -8,6 +8,7 @@ import { uploadFilesFromSettings, uploadFilesFromOccasions, isFileReferenced } f
+ import * as files from './fileStore.js';
+ import { forgetDocument } from './cloudStore.js';
+ import { cloudNative } from './cloudNative.js';
++import { keepsFiles } from './cloudSchool.js';
+ import { extractAlbumId } from '../fetchers/google-photos.js';
+ import { purgeArchived } from './announcements-store.js';
+ import { shiurimPhotoIds } from './shiurimStore.js';
+@@ -190,6 +191,7 @@ async function cleanBackupsAndTmp() {
+ 
+ /** Pictures and albums nothing points at any more (also a job of the cloud version). */
+ export async function cleanFiles() {
++  if (keepsFiles()) return { deletedFiles: [], freedBytes: 0 };
+   const uploads = await cleanUploads();
+   const gp = await cleanGooglePhotos();
+   await files.sweep();
+diff --git a/src/server/cloudSchool.js b/src/server/cloudSchool.js
+index 3c63cbd..7c16567 100644
+--- a/src/server/cloudSchool.js
++++ b/src/server/cloudSchool.js
+@@ -5,3 +5,5 @@
+ export const moveGoingOn = () => false;
+ /** null, or { ready, at, date, docs }: the last nightly copy (cloud/native/src/backup.mjs). */
+ export const nightlyBackup = () => null;
++/** True for 30 days after a backup was put back: nothing is cleaned away, because the state before it may still be wanted. */
++export const keepsFiles = () => false;
+diff --git a/src/server/move.js b/src/server/move.js
+index e80663b..5b64181 100644
+--- a/src/server/move.js
++++ b/src/server/move.js
+@@ -5,7 +5,9 @@
+  * lets the cloud count again. The Pi stays the school until "Finish": then it sends the last changes with editing held, the cloud
+  * becomes the school, and this computer refuses edits (its screen goes on). The receiver: cloud/native/src/move.mjs and moving.mjs.
+  * What goes and what stays: src/shared/moveSchool.js. The code is only ever in memory, never in a file or a log.
+- * data/move.json (box scope) keeps one thing: this school has moved to <address>.
++ * data/move.json (box scope) keeps one thing: this school has moved to <address>, or "finishing": the cloud was asked to take over and
++ * its answer did not come. Then nobody knows which of the two is the school, so nothing can be changed here until the cloud says it
++ * (Finish or Copy pressed again), or an admin takes this computer back (Undo).
+  */
+ import crypto from 'node:crypto';
+ import { readdir, readFile, stat } from 'node:fs/promises';
+@@ -25,7 +27,10 @@ const SETTLE_MS = 1500; // an edit that began before editing was held is on disk
+ const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
+ /** Words for the person who pressed the button; everything else is only logged. */
+ const say = (message, more) => Object.assign(new Error(message), { forPeople: true, ...more });
+-const LOST = 'The connection to the cloud was lost. Nothing is broken: press Copy again, and only what is missing is sent.';
++const lostWhile = (doing) => (doing === 'finish'
++  ? 'The connection to the cloud was lost. Nothing was switched: press Finish again, and only what is missing is sent.'
++  : 'The connection to the cloud was lost. Nothing is broken: press Copy again, and only what is missing is sent.');
++const unsure = (host) => `${host} did not answer, so it is not known yet if it is the school now. Until that is clear, nothing can be changed here. Press Finish again.`;
+ 
+ /** https only, a public address, and never on to another address: the code would go along. */
+ const overHttps = async (url, { headers, body }) => {
+@@ -35,14 +40,17 @@ const overHttps = async (url, { headers, body }) => {
+ 
+ export function createMover({ send = overHttps, wait = (ms) => new Promise((r) => { setTimeout(r, ms); }), readState = () => readJSON(FILE), writeState = (d) => writeJSON(FILE, d) } = {}) {
+   const self = { send, wait }; // the tests put their own way of sending here
+-  let moved; // undefined = not looked yet
++  let kept; // what move.json says: { state: 'moved' | 'finishing', host, at }, or null; undefined = not looked yet
+   let held = false; // editing is held for the last copy
+   let target = null; // { host, code }, in memory only
+   let job = null; // { doing: 'copy' | 'finish', step, done, total } while it works
+   let last = null; // the result of the last copy, or its error
+   const known = new Map(); // file -> "size:mtime:sha", so pressing again does not read every picture again
+ 
+-  async function movedTo() { if (moved === undefined) { const d = await readState().catch(() => null); moved = d?.state === 'moved' && typeof d.host === 'string' ? { host: d.host, at: d.at ?? null } : null; } return moved; }
++  async function stateNow() { if (kept === undefined) { const d = await readState().catch(() => null); kept = ['moved', 'finishing'].includes(d?.state) && typeof d.host === 'string' ? { state: d.state, host: d.host, at: d.at ?? null } : null; } return kept; }
++  const movedTo = async () => { const k = await stateNow(); return k?.state === 'moved' ? { host: k.host, at: k.at } : null; };
++  const finishing = async () => { const k = await stateNow(); return k?.state === 'finishing' ? k : null; };
++  const keep = async (state, by = '') => { const next = state && { state, host: target.host, at: new Date().toISOString() }; await writeState({ version: 1, ...(next ?? { state: null }), ...(by ? { by } : {}) }); kept = next; };
+ 
+   /** One request to the cloud: its answer, or an error in plain words. */
+   async function ask(step, body = '{}', headers = {}) {
+@@ -53,16 +61,18 @@ export function createMover({ send = overHttps, wait = (ms) => new Promise((r) =
+         r = await self.send(`https://${target.host}/move/${step}`, { headers: { authorization: `Bearer ${target.code}`, 'content-type': 'application/octet-stream', ...headers }, body: Buffer.isBuffer(body) ? body : Buffer.from(body) });
+       } catch (e) {
+         if (e.clientSafe && /private|not allowed|https/i.test(e.message)) throw say('That address can not be used. The move link has to be the https address of the cloud school.');
+-        if (lost >= TRIES.length) throw say(LOST);
++        if (lost >= TRIES.length) throw say(await finishing() ? unsure(target.host) : lostWhile(job?.doing));
+         await self.wait(TRIES[lost++]); continue;
+       }
+       let json = null; try { json = JSON.parse(r.body.toString('utf8')); } catch { /* not from our cloud */ }
+       if (r.status === 200 && json) return json;
+       if (r.status === 410 && json?.finished) throw say(`This move was already finished: the school is live at ${target.host}.`, { finished: true });
+-      if (r.status === 404) throw say('The cloud does not take this code. It was made for another school, or it is too old. Ask the developer for a new link.');
++      if (r.status === 404) throw say(await finishing() ? `The cloud does not take this code any more. Ask the developer if the school is live at ${target.host}. If it is not, press Undo.` : 'The cloud does not take this code. It was made for another school, or it is too old. Ask the developer for a new link.');
+       if ((r.status === 429 || r.status === 503) && busy < BUSY_TRIES) { busy++; await self.wait(Math.min(60, Math.max(2, r.retryAfter || 5)) * 1000); continue; }
+       if (r.status >= 500 && lost < TRIES.length) { await self.wait(TRIES[lost++]); continue; }
+-      throw say(typeof json?.error === 'string' ? json.error.slice(0, 300) : `The cloud did not answer as expected (${r.status}).`, { refused: r.status === 400 || r.status === 413 });
++      const stillMoving = typeof json?.error === 'string' && [400, 409, 413].includes(r.status); // it took the code and said no
++      if (!stillMoving && await finishing()) throw say(unsure(target.host));
++      throw say(typeof json?.error === 'string' ? json.error.slice(0, 300) : `The cloud did not answer as expected (${r.status}).`, { refused: r.status === 400 || r.status === 413, stillMoving });
+     }
+   }
+ 
+@@ -103,6 +113,7 @@ export function createMover({ send = overHttps, wait = (ms) => new Promise((r) =
+   async function copyAll(doing) {
+     job = { doing, step: 'Asking the cloud what it already has', done: 0, total: 0 };
+     const there = await ask('hello');
++    if (await finishing()) await keep(null); // it still waits for the move: the Finish of before did not get through
+     const { docs, files, left } = await look();
+     Object.assign(job, { step: 'Copying lists and settings', total: docs.length + files.length });
+     const sent = { docs: {}, files: {} }; const here = {};
+@@ -146,7 +157,7 @@ export function createMover({ send = overHttps, wait = (ms) => new Promise((r) =
+ 
+     job.step = 'Counting on both sides';
+     const said = await ask('apply', JSON.stringify(sent));
+-    if (said.again) throw say(LOST); // something was lost on the way: the next press sends it
++    if (said.again) throw say(lostWhile(doing)); // something was lost on the way: the next press sends it
+     const rows = Object.keys(sent.docs).map((name) => ({ name, label: docLabel(name), here: here[name], there: Number(said.docs?.[name] ?? 0), same: said.docs?.[name] === here[name] }));
+     const areas = Object.keys(MOVE_AREAS).map((area) => { const yours = said.areas?.[area] ?? { files: 0, bytes: 0 }; const mine = total[area]; return { area, label: MOVE_AREAS[area], here: mine.files, there: Number(yours.files) || 0, hereBytes: mine.bytes, thereBytes: Number(yours.bytes) || 0, same: mine.files === yours.files && mine.bytes === yours.bytes }; });
+     const result = { at: new Date().toISOString(), docs: rows, areas, left, ok: rows.every((r) => r.same), complete: rows.every((r) => r.same) && areas.every((a) => a.same) && !left.some((l) => l.file || l.unknown) };
+@@ -162,46 +173,52 @@ export function createMover({ send = overHttps, wait = (ms) => new Promise((r) =
+   }
+ 
+   function aim(link) {
+-    if (link !== undefined && link !== '') { const t = parseMoveLink(link); if (t.error) throw say(t.error); target = t; }
+-    if (!target) throw say('Paste the move link first.');
+     if (job) throw say('A copy is going on already.');
++    let to = target;
++    if (link !== undefined && link !== '') { to = parseMoveLink(link); if (to.error) throw say(to.error); }
++    if (!to) throw say('Paste the move link first.');
++    // move.json was read by now: the route asks movedTo() first
++    if (kept?.state === 'finishing' && to.host !== kept.host) throw say(`The move to ${kept.host} is not finished yet. Paste the link of ${kept.host}, or press Undo first.`); // another cloud school can not say how that one ended
++    target = to;
+   }
++  /** The cloud is the school now. */
++  const done = async (by) => { await keep('moved', String(by ?? '').slice(0, 60)); target = null; };
+   /** Runs on after the answer; the page asks status(). */
+-  function start(doing, work) {
+-    job = { doing, step: 'Starting', done: 0, total: 0 };
+-    const run = work().catch((e) => { if (!e.forPeople) console.error('[move]', e.message); last = { ...(last ?? {}), error: e.forPeople ? e.message : 'Something went wrong on this computer. Try again; if it stays, tell the developer.', finishedThere: !!e.finished }; }).finally(() => { job = null; held = false; });
++  function start(doing, by, work) {
++    job = { doing, step: 'Starting', done: 0, total: 0 }; last = last?.result ? { result: last.result } : null;
++    const run = work().catch((e) => { if (!e.finished) throw e; return done(by); }).catch((e) => { if (!e.forPeople) console.error('[move]', e.message); last = { ...(last ?? {}), error: e.forPeople ? e.message : 'Something went wrong on this computer. Try again; if it stays, tell the developer.' }; }).finally(() => { job = null; held = false; });
+     return run;
+   }
+ 
+   return Object.assign(self, {
+     movedTo,
+     async status() {
+-      const to = await movedTo();
+-      return { available: !cloudNative(), state: to ? 'moved' : job ? 'working' : last?.result ? 'copied' : 'new', host: to?.host ?? target?.host ?? null, movedAt: to?.at ?? null, job, result: last?.result ?? null, error: last?.error ?? null, finishedThere: !!last?.finishedThere };
++      const to = await stateNow();
++      return { available: !cloudNative(), state: to?.state === 'moved' ? 'moved' : job ? 'working' : to ? 'finishing' : last?.result ? 'copied' : 'new', host: to?.host ?? target?.host ?? null, movedAt: to?.at ?? null, needsLink: !target, job, result: last?.result ?? null, error: last?.error ?? null };
+     },
+     /** @returns the work itself, for the tests; the route does not wait for it */
+-    copy(link) { aim(link); last = last?.result ? { result: last.result } : null; return start('copy', async () => { const { result } = await copyAll('copy'); last = { result }; }); },
++    copy(link, by) { aim(link); return start('copy', by, async () => { const { result } = await copyAll('copy'); last = { result }; }); },
+     /** Everything once more, the last bit with editing held, and then the cloud is the school. */
+     finish(link, by = '') {
+       aim(link);
+-      return start('finish', async () => {
+-        const done = async () => { moved = { host: target.host, at: new Date().toISOString() }; await writeState({ version: 1, state: 'moved', ...moved, by: String(by).slice(0, 60) }); target = null; };
+-        try {
+-          await copyAll('finish');
+-          held = true; await self.wait(SETTLE_MS);
+-          const { result, sent } = await copyAll('finish');
+-          last = { result };
+-          if (!result.ok) throw say('The two sides do not have the same number of entries. Nothing was switched. Press Copy again.');
+-          job.step = 'Switching over';
+-          const r = await ask('finish', JSON.stringify(sent));
+-          if (r.live !== true) throw say(LOST);
+-        } catch (e) { if (!e.finished) throw e; } // the answer to an earlier try got lost
+-        await done();
++      return start('finish', by, async () => {
++        await copyAll('finish');
++        held = true; await self.wait(SETTLE_MS);
++        const { result, sent } = await copyAll('finish');
++        last = { result };
++        if (!result.ok) throw say('The two sides do not have the same number of entries. Nothing was switched. Press Copy again.');
++        job.step = 'Switching over';
++        await keep('finishing'); // before it is asked: from now on the cloud can be the school without us knowing
++        let r;
++        try { r = await ask('finish', JSON.stringify(sent)); } catch (e) { if (e.stillMoving) await keep(null); throw e; }
++        if (r.live !== true) { await keep(null); throw say(lostWhile('finish')); }
++        await done(by);
+       });
+     },
+-    async undo() { await writeState({ version: 1, state: null }); moved = null; last = null; },
++    finishing,
++    async undo() { if (job) throw say('A copy is going on. Wait until it ends.'); await keep(null); last = null; },
+     /** What every signed-in person may know. */
+-    async note() { if (moveGoingOn()) return { state: 'moving' }; const to = cloudNative() ? null : await movedTo(); return to ? { state: 'moved', host: to.host } : { state: null }; },
++    async note() { if (moveGoingOn()) return { state: 'moving' }; const to = cloudNative() ? null : await stateNow(); return to ? { state: to.state, host: to.host } : { state: null }; },
+     /** After the role check: a change on the copy that is not the school would be lost. */
+     async gate(req, res, next) {
+       if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+@@ -212,7 +229,8 @@ export function createMover({ send = overHttps, wait = (ms) => new Promise((r) =
+       if (cloudNative()) return next();
+       if (/^\/api\/(system|screen)(\/|$)/.test(at)) return next(); // this computer and its own screen
+       if (held) return res.status(409).json({ error: 'The move to the cloud is being finished. Please try again in a minute.', code: 'moving' });
+-      const to = await movedTo();
++      const to = await stateNow();
++      if (to?.state === 'finishing') return res.status(409).json({ error: `The move to ${to.host} is not finished yet, so nothing can be changed here now. An admin can press Finish again on the Health page.`, code: 'moving' });
+       return to ? res.status(409).json({ error: `This school has moved to ${to.host}. Change it there.`, code: 'moved' }) : next();
+     },
+   });
+diff --git a/src/server/routes/move.js b/src/server/routes/move.js
+index 6ac0980..04bdce4 100644
+--- a/src/server/routes/move.js
++++ b/src/server/routes/move.js
+@@ -39,7 +39,7 @@ export function createMoveRouter({ users = realUsers, activity = realActivity, m
+       if (link) { const t = parseMoveLink(link); if (t.error) return res.status(400).json({ error: t.error }); } // before a password try is spent
+       if (!(await really(req, res))) return undefined;
+       if (await mover.movedTo()) return res.status(409).json({ error: 'This school has moved already.' });
+-      if (doing === 'copy') mover.copy(link); else mover.finish(link, req.user.name);
++      if (doing === 'copy') mover.copy(link, req.user.name); else mover.finish(link, req.user.name);
+       const { host } = await mover.status();
+       note(req, doing === 'copy' ? `Started copying the school to ${host}` : `Asked to finish the move to ${host}`);
+       return res.status(202).json(await mover.status());
+@@ -47,7 +47,7 @@ export function createMoveRouter({ users = realUsers, activity = realActivity, m
+   }
+   router.post('/system/move/undo', run(async (req, res) => {
+     if (!(await really(req, res))) return;
+-    if (!(await mover.movedTo())) { res.status(409).json({ error: 'This school has not moved.' }); return; }
++    if (!(await mover.movedTo()) && !(await mover.finishing())) { res.status(409).json({ error: 'This school has not moved.' }); return; }
+     await mover.undo();
+     note(req, 'Made this computer the school again after the move to the cloud');
+     res.json(await mover.status());
+diff --git a/test/moveSchool.test.js b/test/moveSchool.test.js
+index 84c860a..09c0c2f 100644
+--- a/test/moveSchool.test.js
++++ b/test/moveSchool.test.js
+@@ -85,6 +85,27 @@ test('sending: waits when asked to, gives up in plain words, never says the code
+   assert.equal(state.state, 'moved'); assert.equal(state.host, 'cloud.example'); assert.ok(!JSON.stringify(state).includes('mv_'));
+   assert.equal(await gate('POST', '/api/slides'), 409); assert.equal(await gate('POST', '/API/slides'), 409); assert.equal(await gate('POST', '/api/system/move/undo'), 'next'); assert.equal(await gate('POST', '/api/screen/alive'), 'next'); assert.equal(await gate('DELETE', '/api/screens/x'), 409);
+   await m.undo(); assert.equal(await gate('POST', '/api/slides'), 'next');
++
++  // Every answer to Finish gets lost: nobody knows which of the two is the school, so this one stays shut, also after a restart, until the cloud says it.
++  const gone = () => () => { throw new Error('lost'); };
++  answer = (s) => (s === 'finish' ? gone() : null); await m.finish(link);
++  let s = await m.status(); assert.equal(s.state, 'finishing'); assert.match(s.error, /Press Finish again/); assert.equal(state.state, 'finishing'); assert.ok(!JSON.stringify(state).includes('mv_'));
++  assert.equal(await gate('POST', '/api/slides'), 409); assert.equal(await gate('POST', '/api/system/move/undo'), 'next'); assert.deepEqual(await m.note(), { state: 'finishing', host: 'cloud.example' });
++  answer = gone; await m.finish(); s = await m.status(); assert.equal(s.state, 'finishing'); assert.doesNotMatch(s.error, /Copy again|Nothing was switched/);
++  answer = () => [404, {}]; await m.copy(); s = await m.status(); assert.equal(s.state, 'finishing'); assert.match(s.error, /press Undo/); // the cloud forgot the code: only a person can say it
++  const again = createMover({ readState: async () => state, writeState: async (d) => { state = d; }, wait: async () => {}, send: m.send });
++  assert.equal(await again.movedTo(), null); assert.equal((await again.status()).needsLink, true); await assert.rejects(async () => again.finish(), /Paste the move link/);
++  await assert.rejects(async () => again.finish(moveLink('other.example', code)), /cloud\.example is not finished/);
++  answer = () => [410, { finished: true }]; await again.copy(link, 'Somebody'); assert.equal((await again.status()).state, 'moved', 'Copy learns it too'); assert.equal(state.by, 'Somebody');
++  await again.undo(); assert.equal(state.state, null);
++
++  // The cloud says it still waits for the move: open again.
++  for (const no of [[400, { error: 'The list is not right.' }], [200, { again: { docs: ['slides.json'], files: [] } }]]) {
++    answer = (x) => (x === 'finish' ? no : null); await m.finish(link); s = await m.status(); assert.equal(s.state, 'copied'); assert.ok(s.error); assert.equal(state.state, null); assert.equal(await gate('POST', '/api/slides'), 'next');
++  }
++  answer = (x) => (x === 'finish' ? gone() : null); await m.finish(); assert.equal((await m.status()).state, 'finishing');
++  answer = (x) => (x === 'apply' ? gone() : null); await m.finish(); s = await m.status(); assert.equal(s.state, 'copied', 'the first question was answered: still moving'); assert.match(s.error, /Nothing was switched: press Finish again/);
++  answer = (x) => (x === 'finish' ? gone() : null); await m.finish(); await m.undo(); assert.equal((await m.status()).state, 'new'); assert.equal(await gate('POST', '/api/slides'), 'next', 'an admin can always take it back');
+   assert.ok(!errors.join().includes(code)); assert.ok(!JSON.stringify(await m.status()).includes('mv_'));
+ });
+ 

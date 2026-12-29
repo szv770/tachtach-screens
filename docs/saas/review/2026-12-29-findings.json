@@ -1,0 +1,268 @@
+{
+  "summary": "Break-in test and correctness review of the joined cloud version before it goes online",
+  "agentCount": 4,
+  "logs": [],
+  "result": [
+    {
+      "area": "strangers",
+      "findings": [
+        {
+          "title": "Anyone on the school's Wi-Fi, without a login, can shut out all staff and TVs with 10 requests a second",
+          "severity": "medium",
+          "where": "cloud/native/src/front.mjs tooMany(): `checks = [[env.LIMIT_ALL, who], ...]` with who = school|address; wrangler.jsonc LIMIT_ALL 600/min",
+          "scenario": "A whole building is one internet address. A student's phone or laptop on that Wi-Fi asks any address of the school site (even one that does not exist) 600 times a minute. From then on every admin, every TV and /login in that building gets 429, for as long as the script runs. TVs go on with their old copy and never see new messages; an urgent post cannot be made from inside the building. The school-wide counter was split by kind (staff, viewer, screen, stranger) for exactly this reason, but the per-address counter was not. Pictures, fonts and album photos now count in the same 600 too, so a page with many pictures makes it easier to reach.",
+          "proof": "Reproduced on the local engine with the real limits: about 620 stranger requests to /x from one address in 2.2 s; after that GET /api/state with a valid admin session from the same address = 429 and GET /login = 429, while the same session from another address = 200.",
+          "fix": "Put the kind in the per-address key as well: [env.LIMIT_ALL, `${who}|${kind}`] (the variable `kind` is already there). To stop a made-up cookie from using up the staff's or the TVs' share, add a short hash of the session or tt_screen cookie to the key for those two kinds. LIMIT_SCHOOL stays as the outer cap."
+        },
+        {
+          "title": "Restoring a backup makes revoked AI keys and an old live word work again",
+          "severity": "medium",
+          "where": "cloud/native/src/backup.mjs open() (KEEP_NOW, signedOut) and src/shared/moveSchool.js signedOut(); also cloud/native/src/school.mjs rewind()",
+          "scenario": "An AI key or the live word leaks; the admin deletes the key and presses New word. Days later the developer restores an older copy because something was deleted by mistake. The leaked key can change the screens again and the old live link opens again. Nobody is told: the tool's warning only speaks of people. The code already says a session that was ended since must not come back, but only sessions and trusted devices are cleared; AI keys and live.json are not. By reading, `rewind` is worse: it brings back the whole database, so ended sessions, disconnected TVs (screens.json) and used sign-in codes come back too, which are the very things KEEP_NOW protects in a restore.",
+          "proof": "Restore part reproduced: made an AI key (tools/list = 200), backupNow, deleted the key (401), new live word (old word = 404), restore: the same key = 200 and the old word = 200. The rewind part is read only (the local engine has no point-in-time recovery).",
+          "fix": "In a restore over a living school, keep today's live.json (add it to KEEP_NOW), and for users.json keep only those AI keys that also exist in today's users.json. For rewind: before the restart write a mark in the `before` copy, and at the first start after it put back today's screens.json, live.json, oauth-codes.json from that copy and run signedOut on users.json. Until then, let school-tool.mjs name AI keys, live word, sessions and TVs in its warning."
+        },
+        {
+          "title": "Cancelling while a GIF or video is on its way leaves the file in the bucket, outside the 5 GB limit and sometimes for good",
+          "severity": "low",
+          "where": "cloud/native/app/swaps/cloudUploads.mjs drop() / PUT /:id/file, cloud/native/src/files.mjs takeFile(), cloud/native/app/swaps/fileStore.mjs sweep() (`unsure`)",
+          "scenario": "The yes for the PUT is given before the bytes flow. If the upload is cancelled meanwhile, drop() deletes a file that is not there yet, and then the PUT finishes. The file is in no list, does not count in the 5 GB, and the room shown in Health is wrong. A person with only `Add pictures` (or a stolen editor login) can repeat begin, PUT, cancel: 60 changes a minute allow about 20 rounds of 50 MB = 1 GB a minute, paid by the owner until the sweep two days later. In a new school that has no files-uploads.json yet, sweep() says `files without a list: nothing deleted`, so there they stay forever.",
+          "proof": "Reproduced: begin a 20 MB mp4, PUT and cancel at the same time: put 200, cancel 200, and the 20,000,000-byte object is still in the bucket under <school>/uploads/. That the sweep does nothing without a list, and the amounts, are from reading.",
+          "fix": "After bucket.put in takeFile, ask the school once more whether the id is still known (a second small PUT or HEAD to the same address) and delete the object when it is not. In sweep(), when the list does not exist, still delete files that are older than two days if files-coming.json exists and the app has never written a list; simplest: create an empty files-uploads.json at the first `begin`."
+        },
+        {
+          "title": "Six uploads that were begun and left block all big uploads of the school for an hour",
+          "severity": "low",
+          "where": "cloud/native/app/swaps/cloudUploads.mjs POST /begin (MOST = 6, HOUR)",
+          "scenario": "The six places are shared by the whole school and are only freed by finish, by cancel or after an hour. One editor with only `Add pictures`, or simply a few closed tabs and lost phone connections in the middle of a video or PDF, and nobody, the admin included, can add a video, GIF or PDF: `Other files are still being added. Wait a moment, then try again.`, for up to an hour.",
+          "proof": "Reproduced: six POST /api/upload/begin { kind: 'pages', pages: 1 } = 201, the seventh = 429. That it lasts an hour is from reading.",
+          "fix": "Write down who began it (req.user.id) and allow 2 or 3 per person; when a person is at the limit, drop that person's own oldest one instead of refusing. Free an entry with no new page or file after about 15 minutes."
+        }
+      ],
+      "checked": "Commit d175899, pages and Workers built locally, two throwaway scripts on the local engine (removed again). No outside site was contacted by me.\n\nTried and held: 31 addresses as stranger, live visitor, editor and admin, all with made-up x-tt-line, x-tt-file, x-tt-internal and X-Forwarded-For: /uploads, /fonts, /google-photos with other case, double slash, %2e%2e, ..%2f, %5c, %00, __proto__, constructor; the school's backup/ and videos/ keys and the address of another school. Nothing came out that the person may not have (a stranger and a live visitor got 404 for a picture that is not on the screen; admin and live visitor of school B got 404 for school A's file). /move with a wrong code = 404, and without a move going on = 404. Backup status 401 / 403 / only admin; download refused for stranger, visitor and editor. /api/screen/restart and /api/upload/begin need a login and the right. The live visitor's state has no freezePlan, and only x-tt-now and x-tt-zone reach him. 80 MB bodies from a stranger to /login, /api/upload, /mcp and /tv/join are refused in about a second or less and the school stays up.\n\nRead only, no fault found: the move door and moving.mjs, the setup door and its tool, R2 keys per school, content types and CSP of files, SVG checks, PDF pages, Google Photos fetching, the TV's own copy, the AI key's blocked addresses, the locked backup file, cache headers.\n\nNot tried: a paired TV's pass of school B at school A (from reading: the pass is looked up in the school's own list, and the cookie belongs to one address; the existing screens test covers what a TV may open), real Cloudflare limits and memory, Google and Chabad.org."
+    },
+    {
+      "area": "move",
+      "findings": [
+        {
+          "title": "Moved album photos are never recognised, so all of them are deleted about 10 minutes after Finish and fetched again from zero",
+          "severity": "high",
+          "where": "cloud/native/app/swaps/googlePhotos.mjs stateOf() (`hash(p.sourceUrl, 20)`), look(), tidy(); src/fetchers/google-photos.js withDisplaySize()",
+          "scenario": "The Pi's syncAlbum stores sourceUrl as returned by fetchGooglePhotosAlbum, which ends in \"=w1920-h1080\". The cloud hashes that whole string for `old`, but hashes Google's list without the size ending. The two hashes can never match, even for the same photo at the same address. First album sync after Finish: \"Google shows 60 photos now, and 60 of ours are not among them\". Once the 10 minutes of doubt are over, look() accepts the list and tidy() deletes every moved photo BEFORE a single new one is fetched. The TV then shows no photos until they come back (60 per alarm), and stays empty for as long as Google refuses the pictures. An album of 5 photos or fewer is deleted at the very first sync. move.test.mjs misses it because its made-up sourceUrl has no size ending.",
+          "proof": "Reproduced on the local engine: school with a Pi-style manifest of 60 photos (sourceUrl with =w1920-h1080), 120 files in the bucket, and the same 60 addresses on the made-up Google page. 1st sync: status error, 60 of 60 'not among them'. With the doubt time over and Google's picture host answering 503: photoCount 0, 0 files in the bucket, and the TV's list has 0 photos.",
+          "fix": "In stateOf use hash(baseUrl(p.sourceUrl), 20) (baseUrl is already exported by the fetcher). Also do not delete `old` photos while st.todo still has work: keep them shown until the replacements are here. Put the real \"=w1920-h1080\" ending in the move and photos tests."
+        },
+        {
+          "title": "Moved albums that are longer than Google's first page are cut down to that first page after Finish",
+          "severity": "high",
+          "where": "cloud/native/app/swaps/googlePhotos.mjs look() (lost/doubt rule) and tidy()",
+          "scenario": "The Pi scrolls a long album with a headless browser and can hold hundreds of photos. The cloud only reads what the first page shows. Photos beyond that page therefore count as removed from the album: up to half of the album goes at the first sync, without any doubt period; more than half goes after 10 minutes. The files are deleted from the bucket, and the cloud can never fetch them again. This stays after the hash fault above is fixed. The move page had just said 'Everything is in the cloud'.",
+          "proof": "Reproduced with the hash fault worked around (sourceUrl without the ending) and 120 moved photos. Page shows 70: 1st sync goes straight to 'ready', 70 photos, 140 of 240 files left. Page shows 40: after the doubt period 'ready', 40 photos, 80 files left. That Google's real page is only partial was not tested (no outside contact); the code's own comments and README say so.",
+          "fix": "When the page shows BROWSER_THRESHOLD photos or more, the list may be partial. In that case never remove a moved (`old`) photo only because it is missing from the page: append the `old` photos that are not on the page after the listed ones, up to maxPhotos. Say so in the album's note."
+        },
+        {
+          "title": "After restoring an older backup, the nightly clean-up deletes every picture added since that backup, and undoing the restore does not bring them back",
+          "severity": "high",
+          "where": "cloud/native/src/school.mjs restore() with cloud/native/src/backup.mjs open(); cloud/native/app/swaps/fileStore.mjs sweep(). By reading, rewind() has the same problem.",
+          "scenario": "A whole restore also puts back the old files-uploads.json / files-fonts.json / files-album-*.json. Pictures and fonts uploaded after that backup are still in the bucket, but no list names them. At 03:00 sweep() deletes every such file that is older than 2 days. If the school then sees it was the wrong backup and restores the 'before-...' copy, the slides and lists return but point at pictures that are gone for good. backup.mjs promises that a restore leaves pictures alone.",
+          "proof": "Reproduced: old.jpg, backup, new.jpg added, restore of the old backup (both files in the bucket), sweep() with the clock 3 days ahead: only old.jpg is left. After restoring the 'before' copy, the list names new.jpg but the bucket does not have it.",
+          "fix": "Do not take the files-*.json lists from a backup as they are. After a restore or rewind of a live school, rebuild them from a bucket listing: keep entries whose file exists, and add files that no list names with `at` = now. Also let sweep() delete nothing for 30 days after a restore or rewind, so the 'before' copy stays usable."
+        },
+        {
+          "title": "Restoring a backup from before an album was removed brings back an album whose photos are all 404, and it never repairs itself",
+          "severity": "medium",
+          "where": "cloud/native/app/swaps/googlePhotos.mjs filesOf()/look()/syncSlice() (trusts files-album-*.json); cloud/native/src/school.mjs restore()",
+          "scenario": "An admin removes an album by mistake or switches it off, which deletes its files at once, and the developer restores last night's backup. The restored files-album-<id>.json says all photos are there, so look() finds nothing to fetch and marks the album 'ready'. Every photo on the TV answers 404. Later syncs come to the same conclusion, because the list is never compared with the bucket. By reading, a lowered 'Max photos to keep' has the same effect for the photos it dropped.",
+          "proof": "Reproduced: album of 10 photos, backup, album removed (0 files in the bucket), whole restore, two more alarms (4 and 8 hours later). Status 'ready', todo null, 10 photos listed for the TV, 0 files in the bucket, GET of the first photo = 404.",
+          "fix": "The same rebuild after a restore as above: drop list entries whose file is not in the bucket (one bucket listing per area). The next sync then sees them as missing and fetches them."
+        },
+        {
+          "title": "When the answer to Finish is lost, the Pi goes on taking changes that never reach the live cloud school, and 'Copy again', as told, does not end that",
+          "severity": "medium",
+          "where": "src/server/move.js finish(), copy(), start() and the LOST text; src/admin/components/ops/MoveCard.jsx (does not use finishedThere)",
+          "scenario": "The internet drops just after the cloud has carried out 'finish' and stays away for the retries (about 52 seconds of waits). The cloud is now the live school. The Pi lifts its hold, is not marked as moved, and says 'Nothing is broken: press Copy again'. Staff go on editing on the Pi. Copy again answers 'already finished: the school is live at ...' but still leaves the Pi open for changes. Only pressing Finish again marks it as moved, and what was edited in between is silently missing from the cloud. By reading: after 24 hours the cloud answers 404 to the old code, so the Pi can no longer be marked as moved at all.",
+          "proof": "Reproduced with the real Pi app and the local cloud: finish carried out, answer and retries cut off. Cloud no longer 'moving' (live); Pi state 'copied'; a Pi edit gets 201; Copy again gives the 'already finished' error with finishedThere true; another Pi edit gets 201; Finish again gives state 'moved'; the edit is not in the cloud.",
+          "fix": "Write state 'finishing' to move.json before sending finish and keep refusing edits in that state until the cloud answers 'live', 410 (then mark as moved) or that it is still moving (then release). Treat a 410 during Copy as done() too. After a failed finish say 'Press Finish again', not 'Copy again'."
+        }
+      ],
+      "checked": "Worktree at d175899 (newest commit of the branch), built with vite and build.mjs --test. Throwaway tests ran on the local engine only and were deleted, as were the two node_modules links; no product file was changed.\n\nRun: first album sync after Finish (same photos, picture host refusing, partial page), whole restore followed by the sweep and by undoing it, restore after an album was removed, lost answer to Finish with the real Pi app.\n\nRead without finding a further fault worth reporting: move.js, moveSchool.js, move.mjs, moving.mjs (all-or-nothing apply, second Copy after changed or deleted files, #lists, retry after a finish that failed half way), backup.mjs (index written last, retention of 14, documents changing while a copy is made), backupFile.js and its route, setup door and tool, fileStore, cleanup, alarm plan (albums and clean-up wait until Finish), front door limits (600 requests a minute, the sender waits and retries), sizes (6 MB parts; the data pack is about 1 MB according to the docs).\n\nNot measured: the 128 MB memory limit, processor time and R2 speed on real Cloudflare, a move with thousands of files, and Cloudflare's real point-in-time recovery (the local engine has none)."
+    },
+    {
+      "area": "tv",
+      "findings": [
+        {
+          "title": "Copying a big album uses up the front door's limit for the whole building: staff are locked out, and part of the album is never kept",
+          "severity": "high",
+          "where": "cloud/native/tv-sw/sw.js bring(); cloud/native/wrangler.jsonc LIMIT_ALL (600 per minute per address and school); cloud/native/src/front.mjs tooMany(); src/screen/lib/tvCopy.js keepCopy()",
+          "scenario": "Every album photo is two files (photo and -tiny), and bring() fetches them one after the other without any pause. LIMIT_ALL counts all TVs, staff and visitors of one building together, because they share one internet address. So one album of more than about 300 photos goes over the limit (up to 1000 photos are kept by default). By the same count, two TVs copying a 250-photo album in the same minute do too. For the rest of that minute staff get 'One moment, please', the TV itself gets 429 for its state and pictures, and bring() stops. It is tried again only after an hour, and then causes the same burst. If the internet goes away before the copy is complete, the missing photos show as broken pictures.",
+          "proof": "Reproduced with a real Chrome as the TV, the local engine and real files in the bucket. With 250 photos, 500 files were kept (524 photo requests in 17 s) and all pictures seen offline were good. With 350 photos: 582 photo requests got 200 and 56 got 429, and /api/google-album and an upload got 429 too. /api/state came from the TV's own copy. A browser at the same address got 429 on /login, /admin and /api/state. After a power cut without internet, 3 of the 9 pictures seen in 25 s were broken. The two-TV case is worked out from the numbers, not run.",
+          "fix": "Slow bring() down, for example 300 to 500 ms between files. On a 429, wait for retry-after and go on with the same list instead of returning. Give files asked for by a paired TV (/google-photos, /uploads, /fonts with the tt_screen cookie) their own limiter, so they never use up the one of the staff. Offline, let the album slide skip photos that did not load."
+        },
+        {
+          "title": "After a power cut without internet, a stick whose clock was known to be wrong is believed: hidden pages can come back on Shabbos",
+          "severity": "medium",
+          "where": "src/shared/serverClock.js learnFromCopy(), last line (notBefore)",
+          "scenario": "The copy knows that the device clock was, for example, 3 hours fast (x-tt-saved minus x-tt-device). After a power cut without internet, that difference is dropped and the raw device clock is trusted as soon as it is past the saved time. On Shabbos at 17:00 the TV then says 20:00, so 'hide on Shabbos' pages return and the Shabbos sign or 'screen off' ends hours early. With a slow clock, the TV says Friday 16:00 when it is really 19:00, so Shabbos starts 3 hours late. This needs a stick whose clock is off by more than 10 minutes, for example because the school's filter blocks time servers.",
+          "proof": "Reproduced by calling learnFromCopy directly. 3 h fast, back after 27 h: real Sat 17:00, shown Sat 20:00, timeUnknown false. 3 h slow, back after 5 h: real Fri 19:00, shown Fri 16:00. 26 h slow, back after 27 h: real Sat 17:00, shown Fri 15:00. A test in test/offlineDay.test.js (line 112) accepts this on purpose, for the case that the clock was put right meanwhile.",
+          "fix": "When the saved difference is over TRUSTED and it is not the same session, the time is unknown: set notBefore = Infinity, so NoTime stays until the school answers. A gentler version shows the pages but counts it as Shabbos whenever either reading (device, or device + off) says so. Change that test to match."
+        },
+        {
+          "title": "When Android puts the stick's clock right while the page is open, the TV shows a wrong time for up to 5 minutes",
+          "severity": "medium",
+          "where": "cloud/native/page/clock.js (ahead); src/shared/liveLine.js SLOW_MS; src/screen/App.jsx (lost)",
+          "scenario": "The power comes back, the stick starts with an old clock, the page loads and learns 'the school is 9 hours ahead'. Then Android sets the clock. The page still adds the 9 hours until the next /api/state, which comes only every 5 minutes while the live line is open. Until then the clock, date, schedule, zmanim, takeovers and Shabbos rules are 9 hours off. On Shabbos morning the TV thinks it is night and hidden pages can appear. The page also counts itself as offline (nowMs - lastHeard is over 12 minutes), so web pages and videos leave the rotation.",
+          "proof": "Reproduced in a real Chrome against the local engine with a moved clock. Real time 01:24, the page showed 1:24 with 540 minutes learned. After the device clock was put right, the page showed 10:24, and 10:25 a minute later. No /api/state was asked in that minute, and the web page had left the rotation.",
+          "fix": "In clock.js compare RealDate.now() with performance.now() (which does not jump) every second. When the device clock jumps by more than 2 seconds, take that jump off `ahead` at once and ask for /api/state immediately."
+        },
+        {
+          "title": "'Screen off' or 'One still sign' for Shabbos is ignored offline when the place is not known: the slides rotate on Shabbos",
+          "severity": "medium",
+          "where": "src/shared/offlineDay.js zmanimOf()/guardFor(); src/shared/shabbosPage.js screenModeFor(); src/screen/App.jsx shabbosNow",
+          "scenario": "A school chose 'Screen off' or the still sign for Shabbos. Its settings hold no coordinates, and its weather is switched off or set to another town's zip. The TV loses the internet on Wednesday. From the second day after that, the times cannot be calculated, so only the wide `guard` window is left, with fetchedAt null. The rule for hidden pages uses that window, but screenModeFor() returns 'normal' because the times are not fresh. So on Friday night and Shabbos the TV rotates normally instead of being off or still.",
+          "proof": "Reproduced with the real pure functions (offlineState, then zmanimFresh and screenModeFor as App.jsx calls them). Last contact Wed 14:00, during = 'off', no coordinates: mode 'normal' at Fri 17:00 and Sat 11:00, although guard was 4:24 PM to 5:50 PM on Saturday. With coordinates in the settings: 'off' at both times.",
+          "fix": "When cache.zmanim.guard is there, let screenModeFor() use it as a valid window (only for the cover, never to show a time). A good addition: always send the coordinates found for the school's zip with the state (cache.geo), also when the source is Chabad.org, so the TV can calculate."
+        }
+      ],
+      "checked": "Tested on commit d175899, local engine only. The worktree is clean again; nothing was committed or deployed.\n\nRun in a real Chrome against the local engine:\n- Files with the real front door headers. An upload, an uploaded font and 250 album photos (500 files) were all kept.\n- After a power cut without internet, the pictures seen in 25 s and the font came from the copy.\n- The 350-photo limit case, and a clock put right while the page is open.\n\nRun as plain functions: learnFromCopy with wrong clocks, and offlineState with the Shabbos modes.\n\nRead only, no fault found:\n- Range and video: the TV's worker passes them straight through and never keeps them.\n- A new version, reload loops (at most one every 10 minutes), wiping after a disconnect, two workers sharing one copy.\n- Midnight and DST, off-hours that begin offline, the stick app's own reload and offline handling.\n- Memory: the lists in the page stay small, and the copy is limited to 300 MB.\n\nNot tested: a real stick or Android WebView, memory over days, real Cloudflare speed and limits, two TVs at the same time (worked out from the numbers). The existing test suites were not run."
+    },
+    {
+      "area": "daily",
+      "findings": [
+        {
+          "title": "A school that moves while on \"Local\" data loses its daily study when the pack ends, Health says it is fine, and the cloud admin has no switch",
+          "severity": "medium",
+          "where": "src/admin/components/ops/HealthPage.jsx (DataPackCard only when !hasLine()), src/admin/components/look/LocationPage.jsx:167, src/fetchers/index.js (local = noNet for all study feeds), src/shared/moveSchool.js (settings.json moves whole), cloud/native/app/jobs.mjs dayData",
+          "scenario": "On the Pi an admin has set Health > Offline data to Local. settings.json moves unchanged, so the cloud school is Local too. When the months in the moved pack are over (or if no pack came along), Chumash, Tanya, Rambam and similar go empty. The cloud could read Chabad.org's feeds, but in Local mode it never asks them. The only control for this setting is the Offline data card, which the cloud hides, and installing a newer pack answers 501. Health shows \"Daily study: ok, Refreshed just now\" and \"Hayom Yom: ok\", so nobody is told. In a Live school, the Location page also tells the admin to switch to Local at \"Health > Offline data\", which does not exist in the cloud. This only affects a school that is on Local; I did not check which mode the owner's Pi uses.",
+          "proof": "Reproduced on the local engine with a made-up school, dataSource 'local' and no pack. POST /api/refresh returned an empty chumash and tanya, and the only outside calls were zippopotam and hebcal, none to a study feed. GET /api/health gave hayom-yom ok and daily-study ok, both \"Refreshed just now\". POST data-pack/build and /upload answered 501. The same school on 'live' did ask the Chabad feeds. PATCH /api/settings {dataSource:'live'} works in the cloud, so only the control is missing. The hidden card and the Location text were read in the source. A pack that runs out was not simulated; no pack stands in for it.",
+          "fix": "Set dataSource to 'live' when a school arrives in the cloud (Live still uses the moved pack for Hayom Yom), or in cloud mode fall back to the live feeds when the pack has no page for today. In src/shared/health.js, do not report 'ok' when the study or Hayom Yom value is marked missing. On the Location page, hide the \"Health > Offline data\" sentence when hasLine()."
+        },
+        {
+          "title": "Phone alerts can be turned on and tested in the cloud, but the real alerts are never sent",
+          "severity": "medium",
+          "where": "src/admin/components/AccountPanel.jsx AlertsSection (about lines 300-380), src/shared/health.js:262-264, cloud/native/app/plan.mjs jobsFor; on the Pi src/server/push.js startPushMonitor",
+          "scenario": "An admin opens My account on a phone. The page promises \"a notification on this phone when the screen goes offline for a few minutes (and when it's back), or the zmanim stop updating\". They press Turn on alerts and see \"Alerts are on for this phone\". Health then says the account gets alerts, and before that it told them to turn alerts on \"to hear when the screen goes offline\". Later a TV loses power, or the zmanim stop, and no notification comes, although the Pi sends one. Phones that moved over from the Pi stop getting alerts without a word. cloud/native/README.md line 66 knows this (\"Nothing is planned or sent\"), but the admin pages do not say it.",
+          "proof": "Partly reproduced on the local engine: POST /api/push/subscribe answered 200, and POST /api/push/test did make the outgoing call to the push service (faked locally), so the admin side looks as if it works. The list from jobsFor() for a school with a zip was newDay, dayData, zmanim, weather, kiddushLevana, backup, cleanup: no job for alerts. startPushMonitor is only started in the part of app.js that the cloud does not run (read). I did not take a TV offline and wait for an alert.",
+          "fix": "Either add it: when a TV's line closes, set a moment about 5 minutes ahead in the plan and send the existing push if it is still away, and send the zmanim alert from the zmanim job when the times are too old. Or, until then, when hasLine() replace the card's text and button with \"Phone alerts are not in the cloud version yet\", and leave the push row out of cloud Health."
+        },
+        {
+          "title": "An iPhone photo file (HEIC) is accepted and saved as a video",
+          "severity": "medium",
+          "where": "src/shared/pictureFile.js:137 (fileKind: any 'ftyp' is 'mp4'), used by src/admin/uploads.js uploadMedia and cloud/native/app/swaps/cloudUploads.mjs /finish",
+          "scenario": "A staff member drags a .heic photo from a Mac folder onto the upload box, or picks one from Files with \"all files\". Drag and drop does not check the type. HEIC and AVIF files begin with the same 'ftyp' mark as MP4, so the cloud takes the bytes unchanged and files them as a video called <id>.mp4. The admin sees a successful upload, but a browser cannot play a still picture as an MP4, so the slide has no picture. The Pi refuses the same file with \"Allowed: JPEG, PNG, WebP, GIF, MP4, WebM, PDF\". The untouched photo, with its place and time inside, is also stored, while normal photos are cleaned first.",
+          "proof": "Reproduced on the local engine: begin {kind:'mp4'}, PUT file, finish, with files whose brand was 'heic', 'avif' and 'qt  ' (iPhone .mov). Each answered 201 with filename <id>.mp4 and mediaType 'video'. That the admin page chooses this path for a HEIC, and that the Pi refuses it by file type, was read in the source. How the TV shows such a slide was not tried.",
+          "fix": "In fileKind(), read the brand in bytes 8-12 and return null for heic, heix, hevc, heim, heis, mif1, msf1, avif and avis, so the page and the server both refuse them. In uploadMedia(), give HEIC its own message: \"This is an iPhone HEIC photo. Save it as JPEG first.\" Decide on 'qt  ' (.mov) separately, since some of those do play."
+        },
+        {
+          "title": "A speaker photo that is gone is reported as missing from \"the screen box\"",
+          "severity": "low",
+          "where": "src/server/routes/shiurim.js:73",
+          "scenario": "In the cloud, an admin saves a rebbi or guest whose photo file no longer exists (for example a page left open after the photo was cleaned up). The message is \"That photo is not on the screen box any more. Add it again.\" A cloud school has no screen box, so the message sends them looking for a device.",
+          "proof": "read only",
+          "fix": "Say \"That photo is not saved any more. Add it again.\" That is right on the Pi and in the cloud."
+        }
+      ],
+      "checked": "State: branch claude/wizardly-ride-bnbtzj at d175899, local engine only, no outside site contacted (all outside calls were answered or refused locally). Product files unchanged, nothing committed, and my throwaway tests are deleted. The untracked node_modules links and the built dist/ and cloud/native/out/ are still in the worktree.\n\nRUN on the local engine with a made-up school:\n- Every GET in READ_ROUTES as an admin. No 5xx; the 400s and 404s came from my made-up ids and missing parameters. No answer held Pi or \"this computer\" wording.\n- Health, refresh, clean-up, history and undo of a settings change.\n- Settings and slides read back after a nap.\n- Adding a news feed and an album. With the outside refused, the album showed an error status.\n- Saving the averages sheet link; the sync failed with a clear message.\n- Phone alert subscribe and test.\n- Upload of HEIC, MOV and AVIF bytes.\n- Live against Local data.\n- The production build and the cloud test build both succeeded.\n\nREAD only:\n- The browser side of uploads (sideways, huge, PDF, GIF, logo, speaker photo), and the cloud upload, file and clean-up code.\n- Planned jobs compared with the Pi's timers.\n- Home, Health, Screens, Location, Averages, Google Photos and help texts, searched for Pi wording. Most of it is already hidden or replaced in the cloud.\n- The a62c527..HEAD changes in src/ that also run on the Pi. I found no accidental change in the Pi's behaviour, but I did not run the Pi version or its tests.\n\nNOT tested:\n- A real phone or browser: no real picture, PDF, GIF, logo or font was put through the admin page.\n- A Google album that really syncs.\n- Saving slides, schedule, chazan and announcements. My two announcement tries and one slide edit used a wrong request form and were refused, so they prove nothing.\n- A real move from a Pi, and anything on real Cloudflare.\n\nKnown and already handled, so not reported: the averages sheet is looked at every 30 minutes instead of every minute, and the cloud page says so."
+    }
+  ],
+  "workflowProgress": [
+    {
+      "type": "workflow_phase",
+      "index": 1,
+      "title": "Review"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 1,
+      "label": "review:strangers",
+      "phaseIndex": 1,
+      "phaseTitle": "Review",
+      "agentId": "a6399fd0b02c23bc6",
+      "isolation": "worktree",
+      "model": "claude-opus-5-6",
+      "state": "done",
+      "startedAt": 1798525161114,
+      "queuedAt": 1798525160776,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "Commit d175899, pages and Workers built locally, two throwa…",
+      "promptPreview": "You review the no-server cloud version of TachTach Screens (school TV signage), branch claude/wizardly-ride-bnbtzj, which is about to replace a Raspberry Pi. It is the owner's own product; this is an authorised review, on the LOCAL engine only: never contact the online workers, Google, Chabad.org or any other outside site, never deploy, push or touch data/. Five parts (files, Google Photos, school…",
+      "promptFramed": true,
+      "lastProgressAt": 1798525394171,
+      "tokens": 311920,
+      "toolCalls": 37,
+      "durationMs": 233057,
+      "resultPreview": "{\"findings\":[{\"title\":\"Anyone on the school's Wi-Fi, without a login, can shut out all staff and TVs with 10 requests a second\",\"severity\":\"medium\",\"where\":\"cloud/native/src/front.mjs tooMany(): `checks = [[env.LIMIT_ALL, who], ...]` with who = school|address; wrangler.jsonc LIMIT_ALL 600/min\",\"scenario\":\"A whole building is one internet address. A student's phone or laptop on that Wi-Fi asks any …"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 2,
+      "label": "review:move",
+      "phaseIndex": 1,
+      "phaseTitle": "Review",
+      "agentId": "aca5ceaa7a13f682c",
+      "isolation": "worktree",
+      "model": "claude-opus-5-6",
+      "state": "done",
+      "startedAt": 1798525161474,
+      "queuedAt": 1798525160776,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "Worktree at d175899 (newest commit of the branch), built wi…",
+      "promptPreview": "You review the no-server cloud version of TachTach Screens (school TV signage), branch claude/wizardly-ride-bnbtzj, which is about to replace a Raspberry Pi. It is the owner's own product; this is an authorised review, on the LOCAL engine only: never contact the online workers, Google, Chabad.org or any other outside site, never deploy, push or touch data/. Five parts (files, Google Photos, school…",
+      "promptFramed": true,
+      "lastProgressAt": 1798525388912,
+      "tokens": 258508,
+      "toolCalls": 25,
+      "durationMs": 227438,
+      "resultPreview": "{\"findings\":[{\"title\":\"Moved album photos are never recognised, so all of them are deleted about 10 minutes after Finish and fetched again from zero\",\"severity\":\"high\",\"where\":\"cloud/native/app/swaps/googlePhotos.mjs stateOf() (`hash(p.sourceUrl, 20)`), look(), tidy(); src/fetchers/google-photos.js withDisplaySize()\",\"scenario\":\"The Pi's syncAlbum stores sourceUrl as returned by fetchGooglePhotosA…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 3,
+      "label": "review:tv",
+      "phaseIndex": 1,
+      "phaseTitle": "Review",
+      "agentId": "a2200c880d05b79a8",
+      "isolation": "worktree",
+      "model": "claude-opus-5-6",
+      "state": "done",
+      "startedAt": 1798525161843,
+      "queuedAt": 1798525160776,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "Tested on commit d175899, local engine only. The worktree i…",
+      "promptPreview": "You review the no-server cloud version of TachTach Screens (school TV signage), branch claude/wizardly-ride-bnbtzj, which is about to replace a Raspberry Pi. It is the owner's own product; this is an authorised review, on the LOCAL engine only: never contact the online workers, Google, Chabad.org or any other outside site, never deploy, push or touch data/. Five parts (files, Google Photos, school…",
+      "promptFramed": true,
+      "lastProgressAt": 1798525581973,
+      "tokens": 269608,
+      "toolCalls": 32,
+      "durationMs": 420129,
+      "resultPreview": "{\"findings\":[{\"title\":\"Copying a big album uses up the front door's limit for the whole building: staff are locked out, and part of the album is never kept\",\"severity\":\"high\",\"where\":\"cloud/native/tv-sw/sw.js bring(); cloud/native/wrangler.jsonc LIMIT_ALL (600 per minute per address and school); cloud/native/src/front.mjs tooMany(); src/screen/lib/tvCopy.js keepCopy()\",\"scenario\":\"Every album phot…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 4,
+      "label": "review:daily",
+      "phaseIndex": 1,
+      "phaseTitle": "Review",
+      "agentId": "a0cef8df317467e59",
+      "isolation": "worktree",
+      "model": "claude-opus-5-6",
+      "state": "done",
+      "startedAt": 1798525162203,
+      "queuedAt": 1798525160776,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "State: branch claude/wizardly-ride-bnbtzj at d175899, local…",
+      "promptPreview": "You review the no-server cloud version of TachTach Screens (school TV signage), branch claude/wizardly-ride-bnbtzj, which is about to replace a Raspberry Pi. It is the owner's own product; this is an authorised review, on the LOCAL engine only: never contact the online workers, Google, Chabad.org or any other outside site, never deploy, push or touch data/. Five parts (files, Google Photos, school…",
+      "promptFramed": true,
+      "lastProgressAt": 1798525369312,
+      "tokens": 186638,
+      "toolCalls": 41,
+      "durationMs": 207109,
+      "resultPreview": "{\"findings\":[{\"title\":\"A school that moves while on \\\"Local\\\" data loses its daily study when the pack ends, Health says it is fine, and the cloud admin has no switch\",\"severity\":\"medium\",\"where\":\"src/admin/components/ops/HealthPage.jsx (DataPackCard only when !hasLine()), src/admin/components/look/LocationPage.jsx:167, src/fetchers/index.js (local = noNet for all study feeds), src/shared/moveScho…"
+    }
+  ],
+  "totalTokens": 1026674,
+  "totalToolCalls": 135
+}
