@@ -49,7 +49,8 @@ export const screenDoor = (gate) => async (req, res, next) => {
     if (await users.getSession(req.cookies?.tachtach_session)) return next();
   } catch (e) { return next(e); }
   res.clearCookie(TV_COOKIE);
-  res.set('Cache-Control', 'no-store').redirect(302, '/tv');
+  // The pictures the browser kept by itself. The TV's own copy goes when its worker sees this answer, and again on the welcome page (cloud/native/tv-sw/).
+  res.set('Clear-Site-Data', '"cache"').set('Cache-Control', 'no-store').redirect(302, '/tv');
 };
 /** POST /tv/join { ticket, proof }: the TV that was just chosen hands in its one-time ticket and gets its own pass (routes/screens.js). Open to a stranger: the ticket is the key. */
 export async function joinAsTv(req, res) {

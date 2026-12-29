@@ -32,6 +32,7 @@ import { startPreviewEdit } from './previewEdit/editor.js';
 import { AnnouncementTakeover } from './components/slides/AnnouncementSlide.jsx';
 import { buildRotation, toRotationSlide, toBannerRow, toNoteRow } from './lib/announcementView.js';
 import CountdownOverlay from './components/CountdownOverlay.jsx';
+import OfflineSign, { NoTime } from './components/OfflineSign.jsx';
 import HiddenAccess from './components/HiddenAccess.jsx';
 import LiveControls from './components/LiveControls.jsx';
 import ScreenScaler from './components/ScreenScaler.jsx';
@@ -51,10 +52,12 @@ import { phaseOf, rotationTypeFor, filterShabbosRows, screenModeFor, shabbosOpti
 import { ShabbosSign } from './components/slides/ShabbosSlide.jsx';
 import FrozenScreen from './components/FrozenScreen.jsx';
 import { toList, slideMs, followTarget, walkReport } from '../shared/rotationPosition.js';
-import { serverNow, serverAhead, learnServerTime } from '../shared/serverClock.js';
-import { hasLine, SLOW_MS } from '../shared/liveLine.js';
+import { serverNow, serverAhead, learnServerTime, learnFromCopy, lastHeard, fromCopy, timeUnknown } from '../shared/serverClock.js';
+import { hasLine, lineIsUp, SLOW_MS } from '../shared/liveLine.js';
+import { offlineState, lastUpdated, LOST_MS, LOST_WITH_LINE_MS, SIGN_MS } from '../shared/offlineDay.js';
 import { sideNotesLimits } from '../shared/railNotes.js';
-import { freezeInForce, coversScreen, isEmergencyTakeover } from '../shared/freeze.js';
+import { freezeInForce, coversScreen, isEmergencyTakeover, kioskView, sanitizeConfig } from '../shared/freeze.js';
+import { keepCopy } from './lib/tvCopy.js';
 
 /**
  * Normalize a server countdown payload (SSE `countdown-start` or
@@ -141,12 +144,21 @@ export default function App() {
 }
 
 function AppContent() {
-  const [state, setState] = useState(null);
+  const [told, setState] = useState(null); // what the school last said
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
   const [countdown, setCountdown] = useState(null);
   const [rssCache, setRssCache] = useState({});
   const clock = useClock();
+
+  // The TV of the cloud version without a connection (src/shared/offlineDay.js): the day goes on by what is known or can be calculated.
+  const contact = useRef(0); // the school's clock when we last knew that it is there
+  const onTv = hasLine() && !_isPreview && !_isDatePreview;
+  const nowMs = clock.time.getTime();
+  if (onTv) contact.current = Math.max(lineIsUp() ? nowMs : 0, lastHeard(), fromCopy() ? 0 : Math.min(contact.current, nowMs));
+  const lost = onTv && !!told && (fromCopy() || (!lineIsUp() && nowMs - contact.current > LOST_MS) || nowMs - lastHeard() > LOST_WITH_LINE_MS);
+  const lostHour = lost ? `${toISODate(clock.time)}|${clock.time.getHours()}` : '';
+  const state = React.useMemo(() => (lost ? offlineState(told, { now: serverNow(), heardAt: contact.current }) : told), [told, lostHour]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Announcements (slides, banners, side notes, takeovers) — what's live now,
   // re-evaluated every second by the shared isActive() rules.
@@ -229,7 +241,7 @@ function AppContent() {
   // on the very minute 'hide on Shabbos' slides do. The admin preview's ?previewAt= moves this clock only.
   const shabbosClock = _previewAt != null ? new Date(_previewAt + (clock.time.getTime() - _loadedAt)) : clock.time;
   const shabbosMinute = Math.floor(shabbosClock.getTime() / 60000);
-  const zmanimToday = state?.cache?.zmanim?.today;
+  const zmanimToday = state?.cache?.zmanim?.guard || state?.cache?.zmanim?.today; // guard: only for the rules, when a TV without a connection can not know the times (src/shared/offlineDay.js)
   const zmanimFetchedAt = state?.cache?.zmanim?.fetchedAt;
   const shabbosKey = JSON.stringify(state?.settings?.shabbos ?? null);
   const shabbosNow = React.useMemo(() => {
@@ -274,7 +286,9 @@ function AppContent() {
   // Freeze / Blank screen (src/shared/freeze.js): while one is in force it wins over takeovers, holds
   // and countdown overlays. The one exception is the admin's 'Emergency announcements still show'
   // setting, which lets a takeover in the Emergency style through.
-  const freezeView = state?.freeze;
+  // Off-hours that begin while there is no connection: the page looks at the plan itself.
+  const lostMinute = lost ? Math.floor(nowMs / 60000) : 0;
+  const freezeView = React.useMemo(() => (lostMinute && state?.freezePlan ? kioskView(sanitizeConfig(state.freezePlan), lostMinute * 60000, state.settings?.location?.timezone) : state?.freeze), [state, lostMinute]);
   const freezeActive = freezeInForce(freezeView, clock.time.getTime()) ? freezeView.active : null;
   const freezeOn = !!freezeActive;
   // A Shabbos sign / screen-off covers like a freeze; an Emergency takeover still shows through when that setting is on.
@@ -339,7 +353,7 @@ function AppContent() {
   const vl = useVideoLayout({
     state, preview: _isPreview || _isDatePreview, force: _tryLayout, portrait: state?.settings?.orientation === 'portrait', clockMs: menuClock.getTime(), dateISO: scheduleDateISO,
     slides: rotationSlides, entries: timerEntries, categories: effectiveSchedule.categories, zmanimToday, zmanimFresh: shabbosNow.fresh, notes: vlNotes, birthdayNote,
-    inSession: vlSession, shiurimCtx, tz: menuTz, slidesAll: state?.slides,
+    inSession: vlSession, shiurimCtx, tz: menuTz, slidesAll: state?.slides, lost,
   });
   const [signIn, setSignIn] = useState(false); // 'Sign in on the TV' (admin): the video's own site, full size and usable
   const vlReload = useRef(vl.reload);
@@ -418,11 +432,13 @@ function AppContent() {
       fetch('/api/state')
         .then(res => {
           if (!res.ok) throw new Error(`Server returned ${res.status}`);
-          learnServerTime(res);
-          return res.json();
+          const copy = !!res.headers.get('x-tt-saved'); // no connection: this TV's own copy (cloud version)
+          if (copy) learnFromCopy(res); else learnServerTime(res);
+          return res.json().then((data) => { if (!copy && hasLine() && !_isPreview) keepCopy(res, data); return { data, copy }; });
         })
-        .then(data => {
-          setState(data);
+        .then(({ data, copy }) => {
+          if (copy && data.countdown && !(new Date(data.countdown.targetTime).getTime() > serverNow())) data.countdown = null; // it ended meanwhile
+          setState(prev => (copy && prev ? prev : data));
           setCountdown(prev => reconcileCountdown(prev, data?.countdown));
           setLoadError(null);
           setLoading(false);
@@ -473,7 +489,7 @@ function AppContent() {
         break;
       case 'google-photos-update':
         // A photo sync completed — force re-fetch of state to get updated album data
-        fetch('/api/state').then(r => r.json()).then(d => setState(prev => prev ? { ...d, _blank: prev._blank } : d)).catch(() => {});
+        fetch('/api/state').then(r => (r.ok && !r.headers.get('x-tt-saved') ? r.json() : Promise.reject(new Error('no answer')))).then(d => setState(prev => prev ? { ...d, _blank: prev._blank } : d)).catch(() => {});
         break;
       case 'cache-refresh':
         setState(prev => prev ? { ...prev, cache: data } : prev);
@@ -485,7 +501,7 @@ function AppContent() {
         setState(prev => prev ? { ...prev, scheduleDates: data } : prev);
         break;
       case 'freeze-update':
-        setState(prev => prev ? { ...prev, freeze: data } : prev);
+        setState(prev => prev ? { ...prev, freeze: data, freezePlan: null } : prev); // (the plan comes with the next full state)
         break;
       case 'daily-words-update':
         setState(prev => prev ? { ...prev, dailyWords: data } : prev);
@@ -748,6 +764,9 @@ function AppContent() {
       </div>
     );
   }
+
+  // After a power cut without internet a stick may not know what day it is. Then nothing is claimed and nothing moves, on Shabbos either.
+  if (onTv && timeUnknown()) return <NoTime />;
 
   // Blank screen mode
   if (state?._blank) {
@@ -1018,7 +1037,8 @@ function AppContent() {
           </div>
         )}
 
-        {sseStatus === 'disconnected' && (
+        {onTv && lost && nowMs - contact.current > SIGN_MS && <OfflineSign text={lastUpdated(contact.current, nowMs)} />}
+        {sseStatus === 'disconnected' && !onTv && (
           <div style={{
             position: 'absolute', bottom: 8, left: 8, display: 'flex', alignItems: 'center', gap: 6,
             padding: '4px 10px', borderRadius: 8, background: 'rgba(0,0,0,.7)', zIndex: 9000,

@@ -88,7 +88,7 @@ async function programFile(request, url, env) {
   const out = new Response(r.body, r);
   out.headers.set('x-content-type-options', 'nosniff');
   out.headers.set('strict-transport-security', 'max-age=15552000');
-  out.headers.set('cache-control', url.pathname === '/sw.js' ? 'no-cache' : url.pathname.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'public, max-age=604800');
+  out.headers.set('cache-control', ['/sw.js', '/tv-sw.js'].includes(url.pathname) ? 'no-cache' : url.pathname.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'public, max-age=604800');
   return out;
 }
 

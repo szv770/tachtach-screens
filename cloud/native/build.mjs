@@ -3,6 +3,7 @@
  *   out/app.mjs     src/server as ONE function, makeApp(outside): every call gives a completely fresh copy of the app and of every package in it
  *   out/meta.mjs    version (hash of app.mjs), which node: modules the app may use, the two page shells, the list of public files
  *   out/assets/     the public files of dist/ (NOT dist/src: those pages sit behind the login)
+ *   out/assets/tv-sw.js   the worker that keeps a TV's own copy (tv-sw/sw.js), with the program files of this version
  *   out/worker.js, out/vault.js   what would be deployed
  * Needs dist/ (npx vite build) and the root node_modules. Usage: node build.mjs
  */
@@ -110,6 +111,20 @@ async function buildTvPage(files) {
   return read('index.html').replace('%CSS%', put('tv.css', read('welcome.css').replace('%FONT%', `/${font}`))).replace('%JS%', put('tv.js', js.outputFiles[0].text));
 }
 
+/** What a page needs to run: its shell, and every public file that is named in it, in those, and so on. Old .woff files stay out, a TV's browser takes .woff2. */
+function filesOf(html, files) {
+  const need = new Set(); const names = files.filter((f) => !f.endsWith('.woff'));
+  const look = (text) => { for (const f of names) if (!need.has(f) && text.includes(f)) { need.add(f); if (/\.(js|css|svg)$/.test(f)) look(fs.readFileSync(path.join(OUT, 'assets', f), 'utf8')); } };
+  look(html);
+  return [...need].sort();
+}
+/** The worker that keeps a TV's own copy (tv-sw/sw.js), with the list of the screen's program files of this version. */
+async function buildTvWorker(files, build, need) {
+  const r = await esbuildText({ entryPoints: [at('tv-sw/sw.js')], bundle: true, write: false, format: 'iife', target: 'es2019', minify: true, logLevel: 'error', define: { __BUILD__: JSON.stringify(build), __FILES__: JSON.stringify(need.map((f) => `/${f}`)) } });
+  fs.writeFileSync(path.join(OUT, 'assets/tv-sw.js'), r); files.push('tv-sw.js');
+}
+const esbuildText = async (o) => (await build(o)).outputFiles[0].text;
+
 const bundleWorker = (entry, outfile, app = 'app.mjs') => build({
   entryPoints: [entry], bundle: true, format: 'esm', target: 'es2022', outfile, external: ['cloudflare:*', 'node:*'], logLevel: 'error', legalComments: 'none',
   plugins: [{ name: 'which-app', setup(b) { b.onResolve({ filter: /\/out\/app\.mjs$/ }, () => ({ path: path.join(OUT, app) })); } }],
@@ -128,8 +143,12 @@ export async function buildAll({ test = false } = {}) {
   const app = await buildApp(at('app/entry.mjs'));
   fs.writeFileSync(path.join(OUT, 'app.mjs'), app.code);
   const hash = (text) => createHash('sha256').update(text).digest('hex').slice(0, 16);
-  const version = hash(app.code); const buildId = hash(app.code + JSON.stringify(pages)); // a page that is older than the school's build loads itself again (useSSE.js)
+  const version = hash(app.code); 
+  const need = filesOf(pages['src/screen/index.html'], files.filter((f) => f !== 'sw.js'));
+  const plain = need.filter((f) => !f.startsWith('assets/')).map((f) => hash(fs.readFileSync(path.join(OUT, 'assets', f)))); // those have no hash in their name
+  const buildId = hash(app.code + JSON.stringify([pages, plain])); // a page that is older than the school's build loads itself again (useSSE.js)
   const shells = Object.fromEntries(Object.entries(pages).map(([f, html]) => [f, asCloudPage(html, buildId)]));
+  await buildTvWorker(files, buildId, need);
   const constants = { VERSION: version, NODE_MODULES: app.used, SHELLS: shells, BUILD: buildId, TV_PAGE: tvPage, FILES: files.map((f) => `/${f}`), HIDDEN };
   fs.writeFileSync(path.join(OUT, 'meta.mjs'), Object.entries(constants).map(([k, v]) => `export const ${k} = ${JSON.stringify(v)};\n`).join(''));
 

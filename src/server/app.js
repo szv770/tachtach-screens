@@ -452,6 +452,10 @@ export function createApp() {
         // Video layout: only WHETHER a video link is saved and what kind it is. The address itself is never in here.
         videoLink: await videoLinkStore.status().then(({ set, kind }) => ({ set, kind })).catch(() => ({ set: false, kind: null })),
       };
+      if (cloudNative() && req.tv) { // a TV with a good pass: it may keep this for days without internet (cloud/native/tv-sw/), and the off-hours that begin then
+        res.set('x-tt-tv', '1'); const { by, ...manual } = freeze._config().manual ?? {}; // eslint-disable-line no-unused-vars
+        body.freezePlan = { ...freeze._config(), manual: manual.mode ? manual : null };
+      }
       if (cloudNative()) res.set('x-tt-now', String(Date.now())); // a TV can have a wrong clock (src/shared/serverClock.js); on the Pi it is the same clock
       res.json(req.liveViewer ? viewerState(body) : body); // live viewers get the allow-listed copy (src/server/live.js)
     } catch (err) {
