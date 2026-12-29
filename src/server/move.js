@@ -8,7 +8,6 @@
  * data/move.json (box scope) keeps one thing: this school has moved to <address>.
  */
 import crypto from 'node:crypto';
-import path from 'node:path';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { readJSON, writeJSON } from './storage.js';
 import { dataPath } from './dataDir.js';
@@ -30,7 +29,7 @@ const LOST = 'The connection to the cloud was lost. Nothing is broken: press Cop
 
 /** https only, a public address, and never on to another address: the code would go along. */
 const overHttps = async (url, { headers, body }) => {
-  const r = await safeFetch(url, { method: 'POST', headers: { ...headers, 'content-length': String(body.length) }, body, httpsOnly: true, maxRedirects: 0, timeoutMs: 5 * 60_000, maxBytes: 5_000_000 });
+  const r = await safeFetch(url, { method: 'POST', headers: { ...headers, 'user-agent': 'Mozilla/5.0 (compatible; TachTach-Mover/1)' /* Cloudflare can refuse a caller without one */, 'content-length': String(body.length) }, body, httpsOnly: true, maxRedirects: 0, timeoutMs: 5 * 60_000, maxBytes: 5_000_000 });
   return { status: r.status, retryAfter: Number(r.headers['retry-after']) || 0, body: r.body };
 };
 

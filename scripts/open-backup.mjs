@@ -16,7 +16,7 @@ function askPassword() {
     process.stderr.write('Password of the file: ');
     const rl = readline.createInterface({ input: process.stdin, output: process.stdin.isTTY ? process.stderr : undefined, terminal: !!process.stdin.isTTY });
     if (process.stdin.isTTY) rl._writeToOutput = () => {};
-    rl.once('line', (line) => { rl.close(); process.stderr.write('\n'); done(line); });
+    rl.once('line', (line) => { done(line); process.stderr.write('\n'); rl.close(); });
     rl.once('close', () => done(''));
   });
 }

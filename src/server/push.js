@@ -137,11 +137,13 @@ export async function startPushMonitor() {
   if (timer) return;
   // Lazy: sse.js starts a heartbeat interval on import (keeps tests alive).
   const { getKioskClientCount } = await import('./sse.js');
+  const { mover } = await import('./move.js');
   // The grace period starts at server start: the kiosk needs a moment to reconnect.
   let screen = { offlineSince: Date.now(), alerted: false };
   let zmanim = { alerted: false };
   timer = setInterval(async () => {
     try {
+      if (await mover.movedTo()) return; // the school is in the cloud now: this computer worries nobody
       const now = Date.now();
       const s = evaluateScreen(screen, getKioskClientCount() > 0, now);
       screen = s.state;

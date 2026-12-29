@@ -17,6 +17,8 @@ import SoftwareUpdateCard from './SoftwareUpdateCard.jsx';
 import LiveLinkCard from './LiveLinkCard.jsx';
 import DataPackCard from './DataPackCard.jsx';
 import ThisServerCard from './ThisServerCard.jsx';
+import MoveCard from './MoveCard.jsx';
+import BackupCard from './BackupCard.jsx';
 import { hasLine } from '../../../shared/liveLine.js';
 import { ATTRIBUTION } from '../../../shared/packUi.js';
 
@@ -82,6 +84,7 @@ export default function HealthPage({ me, onGo }) {
       {!hasLine() && <SoftwareUpdateCard me={me} />}
       <LiveLinkCard me={me} />
       {!hasLine() && <DataPackCard me={me} />}
+      {hasLine() ? <BackupCard me={me} /> : <MoveCard me={me} />}
       <section style={{ ...card, padding: '16px', display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap' }}>
         <span style={{ width: 48, height: 48, borderRadius: 14, display: 'grid', placeItems: 'center', background: colors.sunken,
           color: data?.overall === 'bad' ? colors.danger : data?.overall === 'warn' ? colors.warn : colors.success }}><Icon name="pulse" size={26} /></span>
