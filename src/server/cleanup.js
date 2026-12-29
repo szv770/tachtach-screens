@@ -8,6 +8,7 @@ import { uploadFilesFromSettings, uploadFilesFromOccasions, isFileReferenced } f
 import * as files from './fileStore.js';
 import { forgetDocument } from './cloudStore.js';
 import { cloudNative } from './cloudNative.js';
+import { keepsFiles } from './cloudSchool.js';
 import { extractAlbumId } from '../fetchers/google-photos.js';
 import { purgeArchived } from './announcements-store.js';
 import { shiurimPhotoIds } from './shiurimStore.js';
@@ -190,6 +191,7 @@ async function cleanBackupsAndTmp() {
 
 /** Pictures and albums nothing points at any more (also a job of the cloud version). */
 export async function cleanFiles() {
+  if (keepsFiles()) return { deletedFiles: [], freedBytes: 0 };
   const uploads = await cleanUploads();
   const gp = await cleanGooglePhotos();
   await files.sweep();

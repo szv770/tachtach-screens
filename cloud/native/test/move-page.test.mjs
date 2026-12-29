@@ -20,8 +20,8 @@ const press = async (page, sel, password) => { await page.$eval(sel, (e) => e.cl
 
 test('on the Pi: paste, copy, compare, finish; then every page says where the school is', opts, async () => {
   const admin = await pi.login('admin'); fs.writeFileSync(path.join(pi.dir, 'something-new.json'), '{}');
-  const counts = {}; mover.wait = async () => {};
-  mover.send = async (url, { headers, body }) => { const s = url.split('/').at(-1); if (s === 'doc') { const n = decodeURIComponent(headers['x-move-name']); counts[n] = countEntries(n, JSON.parse(body)); } return { status: 200, retryAfter: 0, body: Buffer.from(JSON.stringify(s === 'hello' ? { docs: {}, files: {} } : { docs: counts, areas: {}, live: true })) }; };
+  const counts = {}; let deaf = false; mover.wait = async () => {};
+  mover.send = async (url, { headers, body }) => { const s = url.split('/').at(-1); if (s === 'doc') { const n = decodeURIComponent(headers['x-move-name']); counts[n] = countEntries(n, JSON.parse(body)); } if (deaf && s === 'finish') throw new Error('no answer'); return { status: 200, retryAfter: 0, body: Buffer.from(JSON.stringify(s === 'hello' ? { docs: {}, files: {} } : { docs: counts, areas: {}, live: true })) }; };
   const browser = await launch();
   try {
     const page = await browser.newPage(); await page.setViewport({ width: 420, height: 900 }); const problems = []; page.on('pageerror', (e) => problems.push(e.message)); page.setDefaultTimeout(12_000);
@@ -34,7 +34,11 @@ test('on the Pi: paste, copy, compare, finish; then every page says where the sc
     await press(page, '[data-testid=move-copy]', 'Abcdefghij12'); await page.$eval('[role=dialog] form button[type=submit]', (e) => e.click());
     await page.waitForSelector('[data-testid=move-result]'); await shot(page, '[data-testid=move-card]', 'copied');
     assert.match(await text(page, '[data-testid=move-left]'), /something-new\.json/); assert.doesNotMatch(await page.content(), /mv_AAAA/);
+    deaf = true; // the answer to Finish gets lost: the page says so, and Finish can be pressed again
     await press(page, '[data-testid=move-finish]', 'Abcdefghij12'); await shot(page, '[role=dialog]', 'finish'); await page.$eval('[role=dialog] form button[type=submit]', (e) => e.click());
+    await page.waitForSelector('[data-testid=move-finishing]'); assert.match(await text(page, '[data-testid=move-error]'), /Press Finish again/); assert.equal(await page.$('[data-testid=move-copy]'), null); await shot(page, '[data-testid=move-card]', 'finishing');
+    assert.ok(await page.$('[data-testid=move-undo]')); deaf = false;
+    await press(page, '[data-testid=move-finish]', 'Abcdefghij12'); await page.$eval('[role=dialog] form button[type=submit]', (e) => e.click());
     await page.waitForFunction(() => /has moved to cloud\.example/.test(document.querySelector('[data-testid=move-card]')?.innerText || ''));
     await page.goto(`${at}/admin`, { waitUntil: 'load' }); await page.waitForSelector('[data-testid=move-banner]');
     assert.match(await text(page, '[data-testid=move-banner]'), /moved to cloud\.example/); assert.deepEqual(problems, []);

@@ -23,6 +23,7 @@ const MP4 = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom'), 
 const TTF = Buffer.concat([Buffer.from([0, 1, 0, 0]), randomBytes(500)]);
 let cloud; let mover; let admin; let editor; let bucket; const sent = [];
 let breakAt = null; // the connection dies at the n-th request
+let deaf = false; // the cloud gets the Finish, its answer gets lost
 
 const data = (...p) => path.join(pi.dir, ...p);
 const put = (name, v) => { fs.mkdirSync(path.dirname(data(name)), { recursive: true }); fs.writeFileSync(data(name), Buffer.isBuffer(v) ? v : JSON.stringify(v)); };
@@ -52,7 +53,7 @@ before(async () => {
   put('fonts/made-up.ttf', TTF);
   const { extractAlbumId } = await import('../../../src/fetchers/google-photos.js');
   const album = extractAlbumId('https://photos.google.com/share/AF1Qmadeup?key=k');
-  put(`google-photos/${album}.json`, { photos: [{ filename: 'one.jpg', width: 1600, height: 1200, sourceUrl: 'https://lh3.googleusercontent.com/pw/made-up-one' }] }); put(`google-photos/${album}/one.jpg`, JPG); put('google-photos/oldalbum/two.jpg', JPG);
+  put(`google-photos/${album}.json`, { photos: [{ filename: 'one.jpg', width: 1600, height: 1200, sourceUrl: 'https://lh3.googleusercontent.com/pw/made-up-one=w1920-h1080' }] }); put(`google-photos/${album}/one.jpg`, JPG); put('google-photos/oldalbum/two.jpg', JPG);
 
   const year = JSON.stringify({ format: 1, hayomYom: Object.fromEntries(['Tevet', 'Shevat', 'Adar', 'Adar I', 'Adar II', 'Nisan', 'Iyar', 'Sivan', 'Tamuz', 'Av', 'Elul', 'Tishrei', 'Cheshvan', 'Kislev'].flatMap((m) => Array.from({ length: 30 }, (_, i) => [perpetualKey(m, i + 1), { en: `Made-up text of ${m} ${i + 1}`, he: 'טקסט' }]))) }, null, 1);
   put('pack/perpetual.json', Buffer.from(year)); put('pack/manifest.json', { format: PACK_FORMAT, files: { 'perpetual.json': { sha256: sha(year) } } }); put('pack/notes.txt', Buffer.from('x'));
@@ -68,6 +69,7 @@ before(async () => {
     sent.push({ step: url.split('/').at(-1), name: decodeURIComponent(headers['x-move-name'] ?? ''), part: headers['x-move-part'], bytes: body.length });
     if (breakAt !== null && sent.length > breakAt) throw new Error('the cable was pulled');
     const r = await cloud.mf.dispatchFetch(url, { method: 'POST', headers: { ...headers, 'cf-connecting-ip': '198.51.100.8' }, body });
+    if (deaf && url.endsWith('/finish')) { breakAt = 0; await r.arrayBuffer(); throw new Error('no answer came'); }
     return { status: r.status, retryAfter: Number(r.headers.get('retry-after')) || 0, body: Buffer.from(await r.arrayBuffer()) };
   };
 });
@@ -173,7 +175,12 @@ test('while it moves: sign in with the same password, look at everything, change
 test('finish: the last changes come along, the cloud is live, the code is dead, the Pi refuses changes but goes on showing', async () => {
   assert.ok((await admin.call('POST', '/api/custom-days', { date: '2027-02-01', title: 'Late change' })).status < 300);
   fs.rmSync(data('uploads/a-picture.png'));
-  const s = await press('finish');
+  // The internet goes away just after the cloud became the school: until the cloud has said so, no change may be made here.
+  deaf = true; sent.length = 0; let s = await press('finish'); assert.equal(s.state, 'finishing'); assert.match(s.error, /Press Finish again/);
+  assert.equal(await cloud.probe(A, 'meta', 'moving'), null, 'the cloud is live'); assert.equal((await admin.call('POST', '/api/custom-days', { date: '2027-02-03', title: 'Would be lost' })).status, 409);
+  assert.equal((await editor.call('GET', '/api/move-note')).body.state, 'finishing');
+  deaf = false; breakAt = null; await cloud.probe(A, 'clock', { skew: 20 * 864e5 }); // also weeks later
+  s = await press('finish', link); await cloud.probe(A, 'clock', { skew: 0 });
   assert.equal(s.error, null); assert.equal(s.state, 'moved'); assert.equal(s.host, 'a.test');
   const code = link.split('#')[1];
   for (const step of ['hello', 'doc', 'apply', 'finish']) { const r = await call(step, code); assert.equal(r.status, 410); assert.deepEqual(Object.keys(await r.json()).sort(), ['error', 'finished']); }

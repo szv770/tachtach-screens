@@ -85,6 +85,27 @@ test('sending: waits when asked to, gives up in plain words, never says the code
   assert.equal(state.state, 'moved'); assert.equal(state.host, 'cloud.example'); assert.ok(!JSON.stringify(state).includes('mv_'));
   assert.equal(await gate('POST', '/api/slides'), 409); assert.equal(await gate('POST', '/API/slides'), 409); assert.equal(await gate('POST', '/api/system/move/undo'), 'next'); assert.equal(await gate('POST', '/api/screen/alive'), 'next'); assert.equal(await gate('DELETE', '/api/screens/x'), 409);
   await m.undo(); assert.equal(await gate('POST', '/api/slides'), 'next');
+
+  // Every answer to Finish gets lost: nobody knows which of the two is the school, so this one stays shut, also after a restart, until the cloud says it.
+  const gone = () => () => { throw new Error('lost'); };
+  answer = (s) => (s === 'finish' ? gone() : null); await m.finish(link);
+  let s = await m.status(); assert.equal(s.state, 'finishing'); assert.match(s.error, /Press Finish again/); assert.equal(state.state, 'finishing'); assert.ok(!JSON.stringify(state).includes('mv_'));
+  assert.equal(await gate('POST', '/api/slides'), 409); assert.equal(await gate('POST', '/api/system/move/undo'), 'next'); assert.deepEqual(await m.note(), { state: 'finishing', host: 'cloud.example' });
+  answer = gone; await m.finish(); s = await m.status(); assert.equal(s.state, 'finishing'); assert.doesNotMatch(s.error, /Copy again|Nothing was switched/);
+  answer = () => [404, {}]; await m.copy(); s = await m.status(); assert.equal(s.state, 'finishing'); assert.match(s.error, /press Undo/); // the cloud forgot the code: only a person can say it
+  const again = createMover({ readState: async () => state, writeState: async (d) => { state = d; }, wait: async () => {}, send: m.send });
+  assert.equal(await again.movedTo(), null); assert.equal((await again.status()).needsLink, true); await assert.rejects(async () => again.finish(), /Paste the move link/);
+  await assert.rejects(async () => again.finish(moveLink('other.example', code)), /cloud\.example is not finished/);
+  answer = () => [410, { finished: true }]; await again.copy(link, 'Somebody'); assert.equal((await again.status()).state, 'moved', 'Copy learns it too'); assert.equal(state.by, 'Somebody');
+  await again.undo(); assert.equal(state.state, null);
+
+  // The cloud says it still waits for the move: open again.
+  for (const no of [[400, { error: 'The list is not right.' }], [200, { again: { docs: ['slides.json'], files: [] } }]]) {
+    answer = (x) => (x === 'finish' ? no : null); await m.finish(link); s = await m.status(); assert.equal(s.state, 'copied'); assert.ok(s.error); assert.equal(state.state, null); assert.equal(await gate('POST', '/api/slides'), 'next');
+  }
+  answer = (x) => (x === 'finish' ? gone() : null); await m.finish(); assert.equal((await m.status()).state, 'finishing');
+  answer = (x) => (x === 'apply' ? gone() : null); await m.finish(); s = await m.status(); assert.equal(s.state, 'copied', 'the first question was answered: still moving'); assert.match(s.error, /Nothing was switched: press Finish again/);
+  answer = (x) => (x === 'finish' ? gone() : null); await m.finish(); await m.undo(); assert.equal((await m.status()).state, 'new'); assert.equal(await gate('POST', '/api/slides'), 'next', 'an admin can always take it back');
   assert.ok(!errors.join().includes(code)); assert.ok(!JSON.stringify(await m.status()).includes('mv_'));
 });
 

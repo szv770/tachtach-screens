@@ -5,7 +5,9 @@
  * lets the cloud count again. The Pi stays the school until "Finish": then it sends the last changes with editing held, the cloud
  * becomes the school, and this computer refuses edits (its screen goes on). The receiver: cloud/native/src/move.mjs and moving.mjs.
  * What goes and what stays: src/shared/moveSchool.js. The code is only ever in memory, never in a file or a log.
- * data/move.json (box scope) keeps one thing: this school has moved to <address>.
+ * data/move.json (box scope) keeps one thing: this school has moved to <address>, or "finishing": the cloud was asked to take over and
+ * its answer did not come. Then nobody knows which of the two is the school, so nothing can be changed here until the cloud says it
+ * (Finish or Copy pressed again), or an admin takes this computer back (Undo).
  */
 import crypto from 'node:crypto';
 import { readdir, readFile, stat } from 'node:fs/promises';
@@ -25,7 +27,10 @@ const SETTLE_MS = 1500; // an edit that began before editing was held is on disk
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 /** Words for the person who pressed the button; everything else is only logged. */
 const say = (message, more) => Object.assign(new Error(message), { forPeople: true, ...more });
-const LOST = 'The connection to the cloud was lost. Nothing is broken: press Copy again, and only what is missing is sent.';
+const lostWhile = (doing) => (doing === 'finish'
+  ? 'The connection to the cloud was lost. Nothing was switched: press Finish again, and only what is missing is sent.'
+  : 'The connection to the cloud was lost. Nothing is broken: press Copy again, and only what is missing is sent.');
+const unsure = (host) => `${host} did not answer, so it is not known yet if it is the school now. Until that is clear, nothing can be changed here. Press Finish again.`;
 
 /** https only, a public address, and never on to another address: the code would go along. */
 const overHttps = async (url, { headers, body }) => {
@@ -35,14 +40,17 @@ const overHttps = async (url, { headers, body }) => {
 
 export function createMover({ send = overHttps, wait = (ms) => new Promise((r) => { setTimeout(r, ms); }), readState = () => readJSON(FILE), writeState = (d) => writeJSON(FILE, d) } = {}) {
   const self = { send, wait }; // the tests put their own way of sending here
-  let moved; // undefined = not looked yet
+  let kept; // what move.json says: { state: 'moved' | 'finishing', host, at }, or null; undefined = not looked yet
   let held = false; // editing is held for the last copy
   let target = null; // { host, code }, in memory only
   let job = null; // { doing: 'copy' | 'finish', step, done, total } while it works
   let last = null; // the result of the last copy, or its error
   const known = new Map(); // file -> "size:mtime:sha", so pressing again does not read every picture again
 
-  async function movedTo() { if (moved === undefined) { const d = await readState().catch(() => null); moved = d?.state === 'moved' && typeof d.host === 'string' ? { host: d.host, at: d.at ?? null } : null; } return moved; }
+  async function stateNow() { if (kept === undefined) { const d = await readState().catch(() => null); kept = ['moved', 'finishing'].includes(d?.state) && typeof d.host === 'string' ? { state: d.state, host: d.host, at: d.at ?? null } : null; } return kept; }
+  const movedTo = async () => { const k = await stateNow(); return k?.state === 'moved' ? { host: k.host, at: k.at } : null; };
+  const finishing = async () => { const k = await stateNow(); return k?.state === 'finishing' ? k : null; };
+  const keep = async (state, by = '') => { const next = state && { state, host: target.host, at: new Date().toISOString() }; await writeState({ version: 1, ...(next ?? { state: null }), ...(by ? { by } : {}) }); kept = next; };
 
   /** One request to the cloud: its answer, or an error in plain words. */
   async function ask(step, body = '{}', headers = {}) {
@@ -53,16 +61,18 @@ export function createMover({ send = overHttps, wait = (ms) => new Promise((r) =
         r = await self.send(`https://${target.host}/move/${step}`, { headers: { authorization: `Bearer ${target.code}`, 'content-type': 'application/octet-stream', ...headers }, body: Buffer.isBuffer(body) ? body : Buffer.from(body) });
       } catch (e) {
         if (e.clientSafe && /private|not allowed|https/i.test(e.message)) throw say('That address can not be used. The move link has to be the https address of the cloud school.');
-        if (lost >= TRIES.length) throw say(LOST);
+        if (lost >= TRIES.length) throw say(await finishing() ? unsure(target.host) : lostWhile(job?.doing));
         await self.wait(TRIES[lost++]); continue;
       }
       let json = null; try { json = JSON.parse(r.body.toString('utf8')); } catch { /* not from our cloud */ }
       if (r.status === 200 && json) return json;
       if (r.status === 410 && json?.finished) throw say(`This move was already finished: the school is live at ${target.host}.`, { finished: true });
-      if (r.status === 404) throw say('The cloud does not take this code. It was made for another school, or it is too old. Ask the developer for a new link.');
+      if (r.status === 404) throw say(await finishing() ? `The cloud does not take this code any more. Ask the developer if the school is live at ${target.host}. If it is not, press Undo.` : 'The cloud does not take this code. It was made for another school, or it is too old. Ask the developer for a new link.');
       if ((r.status === 429 || r.status === 503) && busy < BUSY_TRIES) { busy++; await self.wait(Math.min(60, Math.max(2, r.retryAfter || 5)) * 1000); continue; }
       if (r.status >= 500 && lost < TRIES.length) { await self.wait(TRIES[lost++]); continue; }
-      throw say(typeof json?.error === 'string' ? json.error.slice(0, 300) : `The cloud did not answer as expected (${r.status}).`, { refused: r.status === 400 || r.status === 413 });
+      const stillMoving = typeof json?.error === 'string' && [400, 409, 413].includes(r.status); // it took the code and said no
+      if (!stillMoving && await finishing()) throw say(unsure(target.host));
+      throw say(typeof json?.error === 'string' ? json.error.slice(0, 300) : `The cloud did not answer as expected (${r.status}).`, { refused: r.status === 400 || r.status === 413, stillMoving });
     }
   }
 
@@ -103,6 +113,7 @@ export function createMover({ send = overHttps, wait = (ms) => new Promise((r) =
   async function copyAll(doing) {
     job = { doing, step: 'Asking the cloud what it already has', done: 0, total: 0 };
     const there = await ask('hello');
+    if (await finishing()) await keep(null); // it still waits for the move: the Finish of before did not get through
     const { docs, files, left } = await look();
     Object.assign(job, { step: 'Copying lists and settings', total: docs.length + files.length });
     const sent = { docs: {}, files: {} }; const here = {};
@@ -146,7 +157,7 @@ export function createMover({ send = overHttps, wait = (ms) => new Promise((r) =
 
     job.step = 'Counting on both sides';
     const said = await ask('apply', JSON.stringify(sent));
-    if (said.again) throw say(LOST); // something was lost on the way: the next press sends it
+    if (said.again) throw say(lostWhile(doing)); // something was lost on the way: the next press sends it
     const rows = Object.keys(sent.docs).map((name) => ({ name, label: docLabel(name), here: here[name], there: Number(said.docs?.[name] ?? 0), same: said.docs?.[name] === here[name] }));
     const areas = Object.keys(MOVE_AREAS).map((area) => { const yours = said.areas?.[area] ?? { files: 0, bytes: 0 }; const mine = total[area]; return { area, label: MOVE_AREAS[area], here: mine.files, there: Number(yours.files) || 0, hereBytes: mine.bytes, thereBytes: Number(yours.bytes) || 0, same: mine.files === yours.files && mine.bytes === yours.bytes }; });
     const result = { at: new Date().toISOString(), docs: rows, areas, left, ok: rows.every((r) => r.same), complete: rows.every((r) => r.same) && areas.every((a) => a.same) && !left.some((l) => l.file || l.unknown) };
@@ -162,46 +173,52 @@ export function createMover({ send = overHttps, wait = (ms) => new Promise((r) =
   }
 
   function aim(link) {
-    if (link !== undefined && link !== '') { const t = parseMoveLink(link); if (t.error) throw say(t.error); target = t; }
-    if (!target) throw say('Paste the move link first.');
     if (job) throw say('A copy is going on already.');
+    let to = target;
+    if (link !== undefined && link !== '') { to = parseMoveLink(link); if (to.error) throw say(to.error); }
+    if (!to) throw say('Paste the move link first.');
+    // move.json was read by now: the route asks movedTo() first
+    if (kept?.state === 'finishing' && to.host !== kept.host) throw say(`The move to ${kept.host} is not finished yet. Paste the link of ${kept.host}, or press Undo first.`); // another cloud school can not say how that one ended
+    target = to;
   }
+  /** The cloud is the school now. */
+  const done = async (by) => { await keep('moved', String(by ?? '').slice(0, 60)); target = null; };
   /** Runs on after the answer; the page asks status(). */
-  function start(doing, work) {
-    job = { doing, step: 'Starting', done: 0, total: 0 };
-    const run = work().catch((e) => { if (!e.forPeople) console.error('[move]', e.message); last = { ...(last ?? {}), error: e.forPeople ? e.message : 'Something went wrong on this computer. Try again; if it stays, tell the developer.', finishedThere: !!e.finished }; }).finally(() => { job = null; held = false; });
+  function start(doing, by, work) {
+    job = { doing, step: 'Starting', done: 0, total: 0 }; last = last?.result ? { result: last.result } : null;
+    const run = work().catch((e) => { if (!e.finished) throw e; return done(by); }).catch((e) => { if (!e.forPeople) console.error('[move]', e.message); last = { ...(last ?? {}), error: e.forPeople ? e.message : 'Something went wrong on this computer. Try again; if it stays, tell the developer.' }; }).finally(() => { job = null; held = false; });
     return run;
   }
 
   return Object.assign(self, {
     movedTo,
     async status() {
-      const to = await movedTo();
-      return { available: !cloudNative(), state: to ? 'moved' : job ? 'working' : last?.result ? 'copied' : 'new', host: to?.host ?? target?.host ?? null, movedAt: to?.at ?? null, job, result: last?.result ?? null, error: last?.error ?? null, finishedThere: !!last?.finishedThere };
+      const to = await stateNow();
+      return { available: !cloudNative(), state: to?.state === 'moved' ? 'moved' : job ? 'working' : to ? 'finishing' : last?.result ? 'copied' : 'new', host: to?.host ?? target?.host ?? null, movedAt: to?.at ?? null, needsLink: !target, job, result: last?.result ?? null, error: last?.error ?? null };
     },
     /** @returns the work itself, for the tests; the route does not wait for it */
-    copy(link) { aim(link); last = last?.result ? { result: last.result } : null; return start('copy', async () => { const { result } = await copyAll('copy'); last = { result }; }); },
+    copy(link, by) { aim(link); return start('copy', by, async () => { const { result } = await copyAll('copy'); last = { result }; }); },
     /** Everything once more, the last bit with editing held, and then the cloud is the school. */
     finish(link, by = '') {
       aim(link);
-      return start('finish', async () => {
-        const done = async () => { moved = { host: target.host, at: new Date().toISOString() }; await writeState({ version: 1, state: 'moved', ...moved, by: String(by).slice(0, 60) }); target = null; };
-        try {
-          await copyAll('finish');
-          held = true; await self.wait(SETTLE_MS);
-          const { result, sent } = await copyAll('finish');
-          last = { result };
-          if (!result.ok) throw say('The two sides do not have the same number of entries. Nothing was switched. Press Copy again.');
-          job.step = 'Switching over';
-          const r = await ask('finish', JSON.stringify(sent));
-          if (r.live !== true) throw say(LOST);
-        } catch (e) { if (!e.finished) throw e; } // the answer to an earlier try got lost
-        await done();
+      return start('finish', by, async () => {
+        await copyAll('finish');
+        held = true; await self.wait(SETTLE_MS);
+        const { result, sent } = await copyAll('finish');
+        last = { result };
+        if (!result.ok) throw say('The two sides do not have the same number of entries. Nothing was switched. Press Copy again.');
+        job.step = 'Switching over';
+        await keep('finishing'); // before it is asked: from now on the cloud can be the school without us knowing
+        let r;
+        try { r = await ask('finish', JSON.stringify(sent)); } catch (e) { if (e.stillMoving) await keep(null); throw e; }
+        if (r.live !== true) { await keep(null); throw say(lostWhile('finish')); }
+        await done(by);
       });
     },
-    async undo() { await writeState({ version: 1, state: null }); moved = null; last = null; },
+    finishing,
+    async undo() { if (job) throw say('A copy is going on. Wait until it ends.'); await keep(null); last = null; },
     /** What every signed-in person may know. */
-    async note() { if (moveGoingOn()) return { state: 'moving' }; const to = cloudNative() ? null : await movedTo(); return to ? { state: 'moved', host: to.host } : { state: null }; },
+    async note() { if (moveGoingOn()) return { state: 'moving' }; const to = cloudNative() ? null : await stateNow(); return to ? { state: to.state, host: to.host } : { state: null }; },
     /** After the role check: a change on the copy that is not the school would be lost. */
     async gate(req, res, next) {
       if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
@@ -212,7 +229,8 @@ export function createMover({ send = overHttps, wait = (ms) => new Promise((r) =
       if (cloudNative()) return next();
       if (/^\/api\/(system|screen)(\/|$)/.test(at)) return next(); // this computer and its own screen
       if (held) return res.status(409).json({ error: 'The move to the cloud is being finished. Please try again in a minute.', code: 'moving' });
-      const to = await movedTo();
+      const to = await stateNow();
+      if (to?.state === 'finishing') return res.status(409).json({ error: `The move to ${to.host} is not finished yet, so nothing can be changed here now. An admin can press Finish again on the Health page.`, code: 'moving' });
       return to ? res.status(409).json({ error: `This school has moved to ${to.host}. Change it there.`, code: 'moved' }) : next();
     },
   });

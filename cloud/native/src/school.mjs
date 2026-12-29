@@ -24,6 +24,7 @@ const MARKS = 'marks'; // a row of `meta`, sealed like a document: when each tim
 const SAFETY_MS = 10 * 60_000; // the alarm set before any work, so a crash half way never leaves a school without one
 const GAP_MS = 60_000; // the shortest time between two alarms of a school that is not being edited
 const START_RETRY = [5, 10, 20, 40, 60]; // minutes, when a school can not start
+const KEEP_FILES_MS = 30 * 864e5; // after a restore the clean-up waits this long: the copy made before it still needs its pictures
 const CUT_MS = 10 * 60_000; // all connections of a school are cut at most this often
 /** How long one job, and all jobs of one alarm together, may wait for other sites: a dead site must not keep a school awake. */
 export const LIMITS = { job: 30_000, alarm: 90_000 };
@@ -155,6 +156,7 @@ export class School extends DurableObject {
     LIVE.get(this.schoolId)?.close();
     LIVE.delete(this.schoolId);
     this.#zoneChanged = false;
+    await this.#afterRewind();
     const docs = await this.#readAll();
     if (!docs.has(KEYS)) {
       const json = JSON.stringify({ version: 1, previewKey: Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64') });
@@ -167,7 +169,7 @@ export class School extends DurableObject {
       line: this.#lines.forApp(),
       files: schoolBucket(this.env.FILES, this.schoolId), videos: schoolVideos(this.env.FILES, this.schoolId, this.env.OWN_VIDEOS === '1'),
       lobby: { look: (code) => this.env.LOBBY.getByName(lobbyOf(code)).look(String(code)), claim: (code, { words, host, ticket }) => this.env.LOBBY.getByName(lobbyOf(code)).claim(String(code), { words: String(words), host: String(host), ticket: String(ticket) }) },
-      school: { moving: () => this.#moving.on, lastBackup: () => this.#lastBackup(), backsUp: () => !!this.env.FILES && !this.#moving.on, backup: (date) => this.#nightly(date) },
+      school: { moving: () => this.#moving.on, lastBackup: () => this.#lastBackup(), backsUp: () => !!this.env.FILES && !this.#moving.on, backup: (date) => this.#nightly(date), keepsFiles: () => this.now() < Number(this.#meta('keep-files') ?? 0) },
       log: (level, args) => this.log(level, args),
     });
     try {
@@ -191,13 +193,14 @@ export class School extends DurableObject {
   }
   /**
    * Many documents at once (a move, a restore): the running copy is closed first, so nothing it still wants to save lands on the new
-   * ones; `change` happens whole or not at all; then a new copy starts from what is there.
+   * ones; `change` happens whole or not at all; then a new copy starts from what is there. `ready`: work for it that needs the app to be quiet.
    */
-  async #swap(change) {
+  async #swap(change, ready = null) {
     while (this.#starting) await this.#starting.catch(() => {});
     this.#starting = (async () => {
       if (this.#copy) { await this.#settled(); LIVE.delete(this.schoolId); this.#copy.close(); this.#copy = null; }
       await this.#writes;
+      await ready?.();
       this.ctx.storage.transactionSync(() => { change(); this.#dropMeta('setup'); this.#dropMeta(MARKS); this.#setMeta('ready', text.encode('1')); });
       this.#marks = {}; this.#sizes.clear(); // not null: a job may be on its way back with its mark
       await this.onDisk();
@@ -433,16 +436,20 @@ export class School extends DurableObject {
     let docs; try { docs = await this.#backup.open(name, { only, alive }); } catch (e) { if (!alive) { this.#dropMeta('key'); this.#key = null; } throw e; }
     let before = null; const was = new Map();
     if (alive) { await this.#settled(); before = (await this.backupNow()).date; }
+    const restored = [...docs.keys()];
     const put = (all) => () => {
+      this.#setMeta('keep-files', String(this.now() + KEEP_FILES_MS));
       if (!only) for (const { name: n } of this.sql.exec('SELECT DISTINCT name FROM docs').toArray()) { was.set(n, this.#rows('docs', n)); if (!(alive && this.#backup.keeps(n))) this.sql.exec('DELETE FROM docs WHERE name = ?', n); } else for (const n of only) was.set(n, this.#rows('docs', n));
       for (const [n, sealed] of all) if (sealed.length) this.#putRows('docs', n, sealed); else this.sql.exec('DELETE FROM docs WHERE name = ?', n);
     };
-    try { await this.#swap(put(docs)); } catch (e) {
+    try { await this.#swap(put(docs), () => this.#backup.fit(docs, { alive })); } catch (e) {
       this.log('error', ['[restore]', e]);
-      if (alive) { const old = new Map(was); await this.#swap(put(old)); }
+      if (alive && was.size) { // empty: it did not come to the change
+        const old = new Map(was); await this.#swap(put(old));
+      }
       throw new Error('The school could not start with that backup, so it is as it was.');
     }
-    return { restored: [...docs.keys()], before };
+    return { restored, before };
   }
   /** The whole database as it was at a moment of the last 30 days (Cloudflare's own point-in-time recovery). Starts this object anew. */
   async rewind({ to }) {
@@ -451,11 +458,26 @@ export class School extends DurableObject {
     if (this.#moving.on) throw new Error('This school is moving in. Finish the move first.');
     let moved = 0; try { moved = JSON.parse(this.#meta('moved') ?? '{}').at ?? 0; } catch { /* never moved */ }
     if (to <= moved) throw new Error('At that moment the school was still moving in.'); // the move's code would live again
+    await this.#settled();
     const before = this.env.FILES && this.#hasDocs() ? (await this.backupNow()).date : null;
-    const undo = await this.setRewind(await this.ctx.storage.getBookmarkForTime(to));
+    if (this.env.FILES) await this.#backup.noteRewind(before); // first: a restart in between then only signs everybody out
+    let undo; try { undo = await this.setRewind(await this.ctx.storage.getBookmarkForTime(to)); } catch (e) { if (this.env.FILES) await this.#backup.dropRewind(); throw e; }
     await this.onDisk();
     this.ctx.waitUntil((async () => { await new Promise((r) => { setTimeout(r, 300); }); this.restartNow(); })()); // after the answer
     return { undo, before };
+  }
+  /** At every start: when the database has just gone back in time, what must not go back is put right before anybody gets an answer. */
+  async #afterRewind() {
+    if (!this.env.FILES || this.#moving.on) return;
+    let all; try { all = await this.#backup.afterRewind(); } catch (e) { if (e.rewound) throw e; this.log('warn', ['[rewind] the bucket did not answer', e]); return; }
+    if (!all) return;
+    this.ctx.storage.transactionSync(() => {
+      for (const [n, sealed] of all) if (sealed) this.#putRows('docs', n, sealed); else this.sql.exec('DELETE FROM docs WHERE name = ?', n);
+      this.#dropMeta(MARKS); this.#setMeta('keep-files', String(this.now() + KEEP_FILES_MS));
+    });
+    this.#marks = {};
+    await this.onDisk(); await this.#backup.dropRewind();
+    await this.setAlarm(this.now() + 1000);
   }
   setRewind(bookmark) { return this.ctx.storage.onNextSessionRestoreBookmark(bookmark); }
   restartNow() { this.ctx.abort('back to an earlier moment'); }

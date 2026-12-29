@@ -39,7 +39,7 @@ export function createMoveRouter({ users = realUsers, activity = realActivity, m
       if (link) { const t = parseMoveLink(link); if (t.error) return res.status(400).json({ error: t.error }); } // before a password try is spent
       if (!(await really(req, res))) return undefined;
       if (await mover.movedTo()) return res.status(409).json({ error: 'This school has moved already.' });
-      if (doing === 'copy') mover.copy(link); else mover.finish(link, req.user.name);
+      if (doing === 'copy') mover.copy(link, req.user.name); else mover.finish(link, req.user.name);
       const { host } = await mover.status();
       note(req, doing === 'copy' ? `Started copying the school to ${host}` : `Asked to finish the move to ${host}`);
       return res.status(202).json(await mover.status());
@@ -47,7 +47,7 @@ export function createMoveRouter({ users = realUsers, activity = realActivity, m
   }
   router.post('/system/move/undo', run(async (req, res) => {
     if (!(await really(req, res))) return;
-    if (!(await mover.movedTo())) { res.status(409).json({ error: 'This school has not moved.' }); return; }
+    if (!(await mover.movedTo()) && !(await mover.finishing())) { res.status(409).json({ error: 'This school has not moved.' }); return; }
     await mover.undo();
     note(req, 'Made this computer the school again after the move to the cloud');
     res.json(await mover.status());

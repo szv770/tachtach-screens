@@ -34,7 +34,7 @@ export async function run([what, id, ...rest], { ask, write, sure, now = Date.no
   if (what === 'restore' || what === 'rewind') {
     if (!rest[0]) throw new Error(what === 'restore' ? 'Which copy?' : 'Which moment?');
     const to = Date.parse(rest[0]); if (what === 'rewind' && !Number.isFinite(to)) throw new Error('That is not a time.');
-    if (await sure(`This changes the live school. Everything changed since ${rest[0]}${rest.length > 1 ? ` in ${rest.slice(1).join(', ')}` : ''} is replaced, also people who were added or removed. Type the id of the school to go on: `) !== id) throw new Error('Not confirmed. Nothing was changed.');
+    if (await sure(`This changes the live school. Everything changed since ${rest[0]}${rest.length > 1 ? ` in ${rest.slice(1).join(', ')}` : ''} is replaced, also people who were added or removed, and their passwords. TVs, the live link and AI connections stay as they are today. ${rest.length > 1 ? '' : 'Everybody has to sign in again. '}Type the id of the school to go on: `) !== id) throw new Error('Not confirmed. Nothing was changed.');
     if (what === 'rewind') { const r = await ask('rewind', { to, sure: id }); return `Done. To undo it, restore ${r.before ?? '(no copy: there is no bucket)'}.`; }
     const r = await ask('restore', { name: rest[0], only: rest.length > 1 ? rest.slice(1) : null, sure: id });
     return `Restored ${r.restored.length} documents. What was there before: ${r.before ?? 'nothing'}`;
