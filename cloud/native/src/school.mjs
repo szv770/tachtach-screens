@@ -9,6 +9,8 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { startCopy } from './copy.mjs';
 import { Lines } from './lines.mjs';
 import { schoolFiles } from './videos.mjs';
+import { Moving } from './moving.mjs';
+import { Backup, beforeName } from './backup.mjs';
 import { zoneOr } from './schoolTime.mjs';
 import { withoutInternalHeaders } from './headers.mjs';
 import { VERSION } from '../out/meta.mjs';
@@ -42,13 +44,21 @@ const freePort = () => { nextPort = nextPort >= 60_000 ? 10_000 : nextPort + 1; 
 const plain = (status, message) => new Response(message, { status, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
 
 export class School extends DurableObject {
-  #key = null; #copy = null; #starting = null; #writes = Promise.resolve(); #sizes = new Map(); #busy = 0; #zoneChanged = false; #marks = null; #planAgain = false; #planned = {}; #working = null; #lines; #saves = 0; #cutting = false;
+  #key = null; #copy = null; #starting = null; #writes = Promise.resolve(); #sizes = new Map(); #busy = 0; #zoneChanged = false; #marks = null; #planAgain = false; #planned = {}; #working = null; #lines; #saves = 0; #cutting = false; #moving; #backup;
 
   constructor(ctx, env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
     this.sql.exec('CREATE TABLE IF NOT EXISTS docs(name TEXT, part INTEGER, data BLOB, PRIMARY KEY(name, part)) WITHOUT ROWID');
     this.sql.exec('CREATE TABLE IF NOT EXISTS meta(name TEXT PRIMARY KEY, value BLOB) WITHOUT ROWID');
+    const lend = {
+      sql: this.sql, school: this.schoolId, bucket: env.FILES ?? null, now: () => this.now(), tx: (fn) => ctx.storage.transactionSync(fn), onDisk: () => this.onDisk(),
+      meta: (n) => { const v = this.#meta(n); return v === null || typeof v === 'string' ? v : utf8.decode(v); }, setMeta: (n, v) => this.#setMeta(n, v), dropMeta: (n) => this.#dropMeta(n),
+      encrypt: (n, b) => this.encrypt(n, b), seal: async (n, b) => seal(await this.#cryptoKey(), this.schoolId, n, b), open: async (n, b) => new Uint8Array(await unseal(await this.#cryptoKey(), this.schoolId, n, b)),
+      readRows: (table, n) => this.#rows(table, n), writeRows: (table, n, b) => this.#putRows(table, n, b), names: () => this.sql.exec('SELECT DISTINCT name FROM docs ORDER BY name').toArray().map((r) => r.name),
+      wrappedKey: () => new Uint8Array(this.#meta('key')), swap: (change) => this.#swap(change), start: () => this.#running(), news: () => { this.#lines.checkAll(); this.#lines.news(); },
+    };
+    this.#moving = new Moving(lend); this.#backup = new Backup(lend);
     this.#lines = new Lines(ctx, {
       stillGood: async (grants) => (this.#copy ?? await this.#running()).line.stillGood(grants), // the copy that is there: asking for a new one here would close this one in the middle of its last saves
       busy: () => this.#busy > 0, cut: () => this.cut(), now: () => this.now(), log: (e) => this.log('error', ['[line]', e]),
@@ -60,6 +70,7 @@ export class School extends DurableObject {
   get schoolId() { return this.ctx.id.name; }
   #meta(name) { return this.sql.exec('SELECT value FROM meta WHERE name = ?', name).toArray()[0]?.value ?? null; }
   #setMeta(name, value) { this.sql.exec('INSERT OR REPLACE INTO meta VALUES(?, ?)', name, value); }
+  #dropMeta(name) { this.sql.exec('DELETE FROM meta WHERE name = ?', name); }
   #hasDocs() { return this.sql.exec('SELECT 1 FROM docs LIMIT 1').toArray().length > 0; }
 
   async #cryptoKey() {
@@ -103,10 +114,13 @@ export class School extends DurableObject {
     }
     return seal(await this.#cryptoKey(), this.schoolId, name, bytes);
   }
-  writeRows(name, sealed) {
-    this.sql.exec('DELETE FROM docs WHERE name = ?', name);
-    for (let part = 0; part * PART_BYTES < sealed.length; part++) this.sql.exec('INSERT INTO docs VALUES(?, ?, ?)', name, part, sealed.slice(part * PART_BYTES, (part + 1) * PART_BYTES));
+  writeRows(name, sealed) { this.#putRows('docs', name, sealed); }
+  /** `table` is only ever 'docs' or 'arriving' (moving.mjs). */
+  #putRows(table, name, sealed) {
+    this.sql.exec(`DELETE FROM ${table} WHERE name = ?`, name);
+    for (let part = 0; part * PART_BYTES < sealed.length; part++) this.sql.exec(`INSERT INTO ${table} VALUES(?, ?, ?)`, name, part, sealed.slice(part * PART_BYTES, (part + 1) * PART_BYTES));
   }
+  #rows(table, name) { return Buffer.concat(this.sql.exec(`SELECT data FROM ${table} WHERE name = ? ORDER BY part`, name).toArray().map((r) => new Uint8Array(r.data))); }
   onDisk() { return this.ctx.storage.sync(); }
 
   async removeDocument(name) {
@@ -151,6 +165,7 @@ export class School extends DurableObject {
       line: this.#lines.forApp(),
       videos: schoolFiles(this.env.VIDEOS, this.schoolId),
       lobby: { look: (code) => this.env.LOBBY.getByName(lobbyOf(code)).look(String(code)), claim: (code, { words, host, ticket }) => this.env.LOBBY.getByName(lobbyOf(code)).claim(String(code), { words: String(words), host: String(host), ticket: String(ticket) }) },
+      school: { moving: () => this.#moving.on, lastBackup: () => this.#lastBackup(), backsUp: () => !!this.env.FILES && !this.#moving.on, backup: (date) => this.#nightly(date) },
       log: (level, args) => this.log(level, args),
     });
     try {
@@ -171,6 +186,24 @@ export class School extends DurableObject {
     if (this.#copy && !moved) return this.#copy;
     this.#starting = (async () => { if (this.#copy) { await this.#settled(); this.#copy = null; } return this.#start(); })().finally(() => { this.#starting = null; });
     return this.#starting;
+  }
+  /**
+   * Many documents at once (a move, a restore): the running copy is closed first, so nothing it still wants to save lands on the new
+   * ones; `change` happens whole or not at all; then a new copy starts from what is there.
+   */
+  async #swap(change) {
+    while (this.#starting) await this.#starting.catch(() => {});
+    this.#starting = (async () => {
+      if (this.#copy) { await this.#settled(); LIVE.delete(this.schoolId); this.#copy.close(); this.#copy = null; }
+      await this.#writes;
+      this.ctx.storage.transactionSync(() => { change(); this.#dropMeta('setup'); this.#dropMeta(MARKS); this.#setMeta('ready', text.encode('1')); });
+      this.#marks = {}; this.#sizes.clear(); // not null: a job may be on its way back with its mark
+      await this.onDisk();
+      return this.#start();
+    })().finally(() => { this.#starting = null; });
+    await this.#starting;
+    await this.setAlarm(this.now() + 1000);
+    this.#lines.checkAll(); this.#lines.news(); await this.#lines.flush();
   }
   /** The history row and the undo of a change are saved after its answer: wait until a quarter of a second brought no new save, three seconds at most. */
   async #settled() {
@@ -357,7 +390,7 @@ export class School extends DurableObject {
    * ready, so it can never overwrite one. One call carries 32 MB at most (the engine's limit); a bigger school needs the move tool (step 8).
    */
   async provision(docs) {
-    const exists = () => { if (this.#meta('ready')) throw new Error('This school already exists.'); };
+    const exists = () => { if (this.#meta('ready')) throw new Error('This school already exists.'); if (this.#moving.on) throw new Error('This school waits for a move.'); };
     exists();
     if (!docs['users.json']) throw new Error('A school needs at least one login.');
     const all = [];
@@ -371,6 +404,57 @@ export class School extends DurableObject {
     await this.setAlarm(this.now() + 1000); // zmanim, weather and the rest come by themselves
     await this.onDisk();
   }
+  /** Waits for a school that comes from its own computer, or renews the code (moving.mjs). `hash` = of the code: the code itself never comes here. */
+  async openMove(o) { const r = this.#moving.open(o); await this.onDisk(); return r; }
+  /** From the front door only (move.mjs); every step looks at the code first. */
+  move(step, hash, o) { return this.#moving.step(step, hash, o); }
+
+  // ── Copies and the way back (backup.mjs). Only the developer's tool calls these (setup/door.mjs) ──
+  #lastBackup() { let last = {}; try { last = JSON.parse(this.#meta('backup') ?? '{}'); } catch { /* none */ } return { ready: !!this.env.FILES, at: null, date: null, docs: 0, ...last }; }
+  async #nightly(date) {
+    const made = await this.#backup.make(date);
+    this.#setMeta('backup', JSON.stringify(made));
+    await this.#backup.prune();
+    return true;
+  }
+  async backups() { return { last: this.#lastBackup(), all: await this.#backup.list(), ready: !!this.#meta('ready') }; }
+  async backupNow() { return this.#backup.make(beforeName(this.now())); }
+  /** Puts a copy back: checked whole, then today's state is kept as a copy of its own, then everything in one step. If the school can not start with it, back again. */
+  async restore({ name, only = null }) {
+    if (this.#moving.on) throw new Error('This school is moving in. Finish the move first.');
+    if (only !== null && !(Array.isArray(only) && only.length && only.every((d) => typeof d === 'string'))) throw new Error('Not a list of documents.');
+    const alive = this.#hasDocs();
+    if (!alive && only) throw new Error('This school is empty: restore everything.');
+    if (!alive && !this.#meta('key')) this.#setMeta('key', new Uint8Array(await this.#backup.keyOf(name))); // the vault opens it only for this very school
+    let docs; try { docs = await this.#backup.open(name, { only, alive }); } catch (e) { if (!alive) { this.#dropMeta('key'); this.#key = null; } throw e; }
+    let before = null; const was = new Map();
+    if (alive) { await this.#settled(); before = (await this.backupNow()).date; }
+    const put = (all) => () => {
+      if (!only) for (const { name: n } of this.sql.exec('SELECT DISTINCT name FROM docs').toArray()) { was.set(n, this.#rows('docs', n)); if (!(alive && this.#backup.keeps(n))) this.sql.exec('DELETE FROM docs WHERE name = ?', n); } else for (const n of only) was.set(n, this.#rows('docs', n));
+      for (const [n, sealed] of all) if (sealed.length) this.#putRows('docs', n, sealed); else this.sql.exec('DELETE FROM docs WHERE name = ?', n);
+    };
+    try { await this.#swap(put(docs)); } catch (e) {
+      this.log('error', ['[restore]', e]);
+      if (alive) { const old = new Map(was); await this.#swap(put(old)); }
+      throw new Error('The school could not start with that backup, so it is as it was.');
+    }
+    return { restored: [...docs.keys()], before };
+  }
+  /** The whole database as it was at a moment of the last 30 days (Cloudflare's own point-in-time recovery). Starts this object anew. */
+  async rewind({ to }) {
+    const now = this.now();
+    if (!Number.isFinite(to) || to >= now || to < now - 30 * 864e5) throw new Error('A moment within the last 30 days, please.');
+    if (this.#moving.on) throw new Error('This school is moving in. Finish the move first.');
+    let moved = 0; try { moved = JSON.parse(this.#meta('moved') ?? '{}').at ?? 0; } catch { /* never moved */ }
+    if (to <= moved) throw new Error('At that moment the school was still moving in.'); // the move's code would live again
+    const before = this.env.FILES && this.#hasDocs() ? (await this.backupNow()).date : null;
+    const undo = await this.setRewind(await this.ctx.storage.getBookmarkForTime(to));
+    await this.onDisk();
+    this.ctx.waitUntil((async () => { await new Promise((r) => { setTimeout(r, 300); }); this.restartNow(); })()); // after the answer
+    return { undo, before };
+  }
+  setRewind(bookmark) { return this.ctx.storage.onNextSessionRestoreBookmark(bookmark); }
+  restartNow() { this.ctx.abort('back to an earlier moment'); }
   /** For the test harness (test/harness-worker.mjs extends this class). */
   current() { return this.#copy; }
   running() { return this.#running(); }

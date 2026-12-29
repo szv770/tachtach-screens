@@ -27,6 +27,9 @@
   // Our own videos (src/videos.mjs): private, no public address. Needs R2 switched on in the account.
   // OFF until the owner says yes and the bucket is made; without it the app answers "no place for videos yet".
   // "r2_buckets": [{ "binding": "VIDEOS", "bucket_name": "tachtach-videos" }],
+  // The school's files (pictures, fonts, album photos: src/move.mjs) and the nightly encrypted copy of its documents (src/backup.mjs). Private too.
+  // OFF until the bucket is made; without it a move brings everything but pictures, and there is no nightly copy.
+  // "r2_buckets": [{ "binding": "FILES", "bucket_name": "tachtach-files" }],   (one list for both: add this entry to the one above)
   "services": [{ "binding": "VAULT", "service": "tachtach-vault" }],
   // host:<web address> -> { "id": "s-..." }. 
   "kv_namespaces": [{ "binding": "REGISTRY", "id": "86dc8aab696343b787f7370ea78ac536" }]

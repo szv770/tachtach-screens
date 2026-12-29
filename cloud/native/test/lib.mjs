@@ -17,7 +17,7 @@ const HASH = bcrypt.hashSync(PASSWORD, 4);
 export const tick = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** `outside(request)` answers every fetch a school makes to the internet; without it such a fetch fails and is counted. `alarms`: let the schools' alarms really ring. */
-export async function startCloud({ dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tt-native-')), masterKey = randomBytes(32).toString('base64'), extraEnv = {}, outside, inspectorPort, port, https = false, alarms = false, limits = {} } = {}) {
+export async function startCloud({ dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tt-native-')), masterKey = randomBytes(32).toString('base64'), extraEnv = {}, outside, inspectorPort, port, https = false, alarms = false, files = true, limits = {} } = {}) {
   const school = config('wrangler.jsonc'); const vault = config('wrangler.vault.jsonc');
   const outsideCalls = [];
   const mf = new Miniflare(convertV4MiniflareOptions({
@@ -26,7 +26,7 @@ export async function startCloud({ dir = fs.mkdtempSync(path.join(os.tmpdir(), '
       {
         name: school.name, modules: [{ type: 'ESModule', path: path.join(OUT, 'test/harness.js') }], modulesRoot: OUT,
         compatibilityDate: school.compatibility_date, compatibilityFlags: school.compatibility_flags,
-        durableObjects: { SCHOOL: { className: 'School', useSQLite: true }, LOBBY: { className: 'Lobby', useSQLite: true } }, kvNamespaces: { REGISTRY: 'registry' }, r2Buckets: { VIDEOS: 'videos' }, serviceBindings: { VAULT: { name: vault.name } },
+        durableObjects: { SCHOOL: { className: 'School', useSQLite: true }, LOBBY: { className: 'Lobby', useSQLite: true } }, kvNamespaces: { REGISTRY: 'registry' }, r2Buckets: { VIDEOS: 'videos', ...(files ? { FILES: 'files' } : {}) }, serviceBindings: { VAULT: { name: vault.name } },
         assets: { directory: path.join(OUT, 'assets'), binding: 'ASSETS', routerConfig: { has_user_worker: true, invoke_user_worker_ahead_of_assets: true }, assetConfig: { html_handling: 'none', not_found_handling: 'none' } },
         ratelimits: Object.fromEntries(school.ratelimits.map((l) => [l.name, { namespace_id: l.namespace_id, simple: { ...l.simple, ...(limits[l.name] ? { limit: limits[l.name] } : {}) } }])),
         bindings: { ...(alarms ? { ALARMS: 'on' } : {}), ...extraEnv },

@@ -59,7 +59,7 @@ export async function tellEdges(since, now) {
 /** What is due and when the alarm must ring next, from the documents as they are now. `Date` here is the school's own. */
 export async function plan({ marks, now, spread }) {
   const [settings, cache, feeds, averages] = await Promise.all(PLAN_DOCS.map((name) => readJSON(name).catch(() => null))); // one damaged document must not stop the rest
-  return planJobs({ docs: { settings, cache, feeds, averages }, marks, now, spread });
+  return planJobs({ docs: { settings, cache, feeds, averages, backup: __host.school.backsUp() }, marks, now, spread });
 }
 
 /** The fetchers keep the old value and never throw, so each job looks at what really arrived. */
@@ -106,6 +106,7 @@ const JOBS = {
   },
   averagesSheet: async () => { await syncSheet(); return true; },
   kiddushLevana: async () => { await recordKiddushLevana(); return true; },
+  backup: async () => { const d = new Date(); return __host.school.backup(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`); },
   cleanup: async () => { await purgeArchived(); await storedCodes().sweep(); return true; },
 };
 /** True only when it really worked. `ms` = how long it may wait for other sites. */

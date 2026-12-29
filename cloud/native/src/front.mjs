@@ -6,6 +6,7 @@ import { FILES, TV_PAGE } from '../out/meta.mjs';
 import { SCHOOL_ID } from './ids.mjs';
 import { cleanHeaders } from './headers.mjs';
 import { PART, withVideo } from './videos.mjs';
+import { MOVE_PATH, moveDoor } from './move.mjs';
 import { LOBBIES } from '../../../src/shared/screenCode.js';
 
 const files = new Set(FILES);
@@ -127,6 +128,10 @@ async function answer(request, env) {
   if (['GET', 'HEAD'].includes(request.method)) {
     if (url.pathname === '/tv') return tvPage(request, url);
     if (url.pathname === '/connect') return new Response(null, { status: 302, headers: { location: '/admin/screens', 'cache-control': 'no-store' } }); // short, to type on a phone; the code after # goes along
+  }
+  if (MOVE_PATH.test(url.pathname)) { // a program with a one-time code of its own, never a page
+    if (await tooMany(request, url, id, env, false)) return Response.json({ error: 'Too many requests. Please wait a minute.' }, { status: 429, headers: { 'cache-control': 'no-store', 'retry-after': '20' } });
+    return moveDoor(request, url, id, env);
   }
   const isLine = request.headers.get('upgrade') !== null;
   if ((isLine || !SAFE.includes(request.method)) && !NO_ORIGIN.test(url.pathname) && request.headers.get('origin') !== `https://${url.host}`) {

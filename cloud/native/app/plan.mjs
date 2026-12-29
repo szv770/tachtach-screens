@@ -24,7 +24,7 @@ const HOURLY = [NEW_DAY, ...range(1, 23).map((h) => `${pad(h)}:00`)];
 const FEED_TIMES = { hourly: HOURLY, every6hours: [NEW_DAY, '06:00', '12:00', '18:00'], daily: ['06:00'] };
 
 /** @returns {{ id: string, times?: string[], moments?: number[], key: string, cap: number, done?: number }[]} in the order they must run; done = the last time it worked according to the document itself, so also when a person did it */
-export function jobsFor({ settings, cache, feeds, averages }, now) {
+export function jobsFor({ settings, cache, feeds, averages, backup }, now) {
   const s = settings || {}; const place = s.location || {}; const wx = s.weather || {};
   const zip = wx.zip || place.zip;
   const own = /^([01]\d|2[0-3]):[0-5]\d$/.test(s.scheduler?.trackBTime ?? '') ? [s.scheduler.trackBTime] : [];
@@ -46,6 +46,7 @@ export function jobsFor({ settings, cache, feeds, averages }, now) {
     const kl = kiddushLevanaState(new Date(now), locationFrom(s, cache), s.kiddushLevana);
     jobs.push({ id: 'kiddushLevana', moments: [kl.firstEvening?.start, kl.lastNight?.start].filter(Number.isFinite), key: '', cap: 60 });
   }
+  if (backup) jobs.push({ id: 'backup', times: ['02:00'], key: '', cap: 360 }); // an encrypted copy of all documents (src/backup.mjs), when there is a bucket
   jobs.push({ id: 'cleanup', times: ['03:00'], key: '', cap: 360 });
   // Two feeds with one id (only a file edited by hand can have that) would share one mark and make each other due for ever: the first counts.
   const seen = new Set();
