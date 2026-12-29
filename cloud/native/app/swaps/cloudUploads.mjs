@@ -13,12 +13,15 @@ import { Router } from 'express';
 import * as files from '../../../../src/server/fileStore.js';
 import { readJSON, updateJSON } from '../../../../src/server/storage.js';
 import { clientError } from '../../../../src/server/safeError.js';
-import { LIMITS, fileKind, gifSize } from '../../../../src/shared/pictureFile.js';
+import { LIMITS, fileKind, notForTv, gifSize } from '../../../../src/shared/pictureFile.js';
 import { PDF_MAX_PAGES, pageFilename } from '../../../../src/shared/pdfPages.js';
 import { taking, checked } from './sent.mjs';
 
-const COMING = 'files-coming.json'; // what has begun and is not finished: { "<id>": { kind, bytes, at, pages, done: { "<n>": [bytes, width, height] } } }
-const HOUR = 3_600_000; const MOST = 6; const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const COMING = 'files-coming.json'; // what has begun and is not finished: { "<id>": { kind, bytes, by, at, sending, pages, done: { "<n>": [bytes, width, height] } } }
+const MIN = 60_000; const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const MOST = 3; // begun by one person at the same time; that person's oldest one makes room for a fourth
+/** Nobody goes on with it: no news for a quarter of an hour. A file that is on its way says nothing until it is there. */
+const left = (c, now) => Math.abs(now - c.at) > (c.sending ? 60 : 15) * MIN;
 const BIG = { gif: 'gif', mp4: 'video', webm: 'video' };
 const blurName = (id) => `${id}-blur.jpg`;
 const smallBlur = (buf) => checked(buf, { types: ['jpeg'], side: 64 }).clean;
@@ -35,6 +38,13 @@ const namesOf = (id, c) => (c.kind === 'pages' ? Object.keys(c.done).map((n) => 
 /** Nobody can go on with it from now on. False when somebody else was faster. */
 const take = async (id) => { let had = false; await updateJSON(COMING, (all) => { had = Object.hasOwn(all, id); const { [id]: _, ...rest } = all; return rest; }, () => ({})); return had; };
 const drop = async (id, c) => { if (await take(id)) await files.remove('uploads', namesOf(id, c)); };
+
+const finishing = new Set(); // between "nobody can go on with it" and "it is in the library"
+/** The front door put a file into the bucket: was it cancelled, or did it make room, while it was on its way? Then it goes again (src/files.mjs). */
+export async function fileCame(name) {
+  const id = name.split('.')[0]; if (finishing.has(id) || Object.hasOwn((await readJSON(COMING)) ?? {}, id) || await files.has('uploads', name)) return true;
+  await files.remove('uploads', name); return false;
+}
 
 const router = Router();
 
@@ -55,18 +65,20 @@ router.post('/begin', run(async (req, res) => {
   if (kind === 'pages' ? !whole(pages, PDF_MAX_PAGES) : !Object.hasOwn(BIG, String(kind)) || !whole(bytes, LIMITS.bigBytes)) {
     throw Object.assign(clientError(kind === 'pages' ? `A PDF can have up to ${PDF_MAX_PAGES} pages.` : 'Use a GIF, MP4 or WebM of up to 50 MB.'), { status: Number(bytes) > LIMITS.bigBytes ? 413 : 400 });
   }
-  const now = Date.now(); const old = Object.entries((await readJSON(COMING)) ?? {}).filter(([, c]) => Math.abs(now - c.at) > HOUR);
-  for (const [k, c] of old) await drop(k, c);
-  await files.mustFit(kind === 'pages' ? pages * 500_000 : bytes);
+  await files.mustFit(kind === 'pages' ? pages * 500_000 : bytes); await files.firstList('uploads');
+  const now = Date.now(); const by = req.user.id; let old = [];
   await updateJSON(COMING, (all) => {
-    if (Object.keys(all).length >= MOST) throw Object.assign(clientError('Other files are still being added. Wait a moment, then try again.'), { status: 429 });
-    return { ...all, [id]: kind === 'pages' ? { kind, pages, at: now, done: {} } : { kind, bytes, at: now } };
+    const begun = Object.entries(all).sort(([, a], [, b]) => a.at - b.at); const mine = begun.filter(([, c]) => c.by === by && !left(c, now));
+    old = [...begun.filter(([, c]) => left(c, now)), ...mine.slice(0, Math.max(0, mine.length - MOST + 1))]; const gone = new Set(old.map(([k]) => k));
+    return { ...Object.fromEntries(begun.filter(([k]) => !gone.has(k))), [id]: { kind, by, at: now, ...(kind === 'pages' ? { pages, done: {} } : { bytes }) } };
   }, () => ({}));
+  for (const [k, c] of old) await files.remove('uploads', namesOf(k, c));
   res.status(201).json({ id });
 }));
 
 router.put('/:id/file', run(async (req, res) => {
   const c = await find(req.params.id); if (c.kind === 'pages') throw gone();
+  await updateJSON(COMING, (all) => (Object.hasOwn(all, req.params.id) ? { ...all, [req.params.id]: { ...all[req.params.id], at: Date.now(), sending: true } } : all), () => ({}));
   res.set({ 'x-tt-in': `uploads/${req.params.id}.${c.kind}`, 'x-tt-bytes': String(c.bytes) }).status(204).end();
 }));
 
@@ -79,7 +91,7 @@ router.post('/:id/pages', taking([{ name: 'page', maxCount: LIMITS.pagesAtOnce }
   let there = true;
   await updateJSON(COMING, (all) => {
     if (!Object.hasOwn(all, id)) { there = false; return all; }
-    return { ...all, [id]: { ...all[id], done: { ...all[id].done, ...Object.fromEntries(list.map((p) => [p.n, [p.bytes.length, p.width, p.height]])) } } };
+    return { ...all, [id]: { ...all[id], at: Date.now(), done: { ...all[id].done, ...Object.fromEntries(list.map((p) => [p.n, [p.bytes.length, p.width, p.height]])) } } };
   }, () => ({}));
   if (!there) { await files.remove('uploads', list.map((p) => p.name)); throw gone(); }
   res.json({ success: true });
@@ -97,13 +109,16 @@ router.post('/:id/finish', taking([{ name: 'blur', maxCount: 1 }], { bytes: LIMI
   const name = `${id}.${c.kind}`; const there = await __host.files.look('uploads', name);
   if (!there) throw clientError('The file did not arrive. Try again.');
   const size = c.kind === 'gif' ? gifSize(there.first) : {};
-  const wrong = there.size !== c.bytes || fileKind(there.first) !== c.kind ? 'That file is not a GIF, MP4 or WebM, or it did not arrive whole.'
+  const wrong = there.size !== c.bytes || fileKind(there.first) !== c.kind ? notForTv(there.first) ?? 'That file is not a GIF, MP4 or WebM, or it did not arrive whole.'
     : !size ? 'That picture could not be read. Try another one.' : size.width * size.height > LIMITS.gifPixels ? 'That GIF is too large. Make it smaller and try again.' : null;
   if (wrong) { await drop(id, c); throw clientError(wrong); }
   const [blur] = sent('blur'); const small = c.kind === 'gif' && blur ? smallBlur(blur) : null;
-  if (!(await take(id))) throw gone();
-  if (small) await files.put('uploads', blurName(id), small);
-  await files.note('uploads', [{ name, bytes: c.bytes, ...size }]);
+  finishing.add(id);
+  try {
+    if (!(await take(id))) throw gone();
+    if (small) await files.put('uploads', blurName(id), small);
+    await files.note('uploads', [{ name, bytes: c.bytes, ...size }]);
+  } finally { finishing.delete(id); }
   return res.status(201).json({ id, filename: name, ...(small ? { blurFilename: blurName(id) } : {}), ...size, mediaType: BIG[c.kind] });
 }));
 

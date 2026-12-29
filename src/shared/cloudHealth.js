@@ -11,10 +11,10 @@ export const GONE_MS = 15 * MIN;
 /**
  * Which TVs are missing: connected once, not here, last seen more than 15 minutes ago, and the screen was meant to be on all that time
  * (`resting(ms)`: the screen is dark on purpose then). So a TV that is switched off for the night is not reported the minute the day begins.
- * @param {{ id: string, name: string, online: boolean, lastSeenAt: string|null, joinedAt?: string|null }[]} screens
+ * @param {{ id: string, name: string, online: boolean, lastSeenAt: string|null, joinedAt?: string|null }[]} screens  goneMs: a phone alert does not wait that long (cloud/native/app/alerts.mjs)
  */
-export function goneTvs(screens, resting, now) {
-  const gone = (screens || []).filter((s) => !s.online && now - Date.parse(s.lastSeenAt ?? s.joinedAt ?? '') > GONE_MS);
+export function goneTvs(screens, resting, now, goneMs = GONE_MS) {
+  const gone = (screens || []).filter((s) => !s.online && now - Date.parse(s.lastSeenAt ?? s.joinedAt ?? '') > goneMs);
   if (!gone.length) return [];
   for (let t = now - GONE_MS; t <= now; t += MIN) if (resting(t)) return [];
   return gone.map((s) => s.id);

@@ -5,7 +5,7 @@
  */
 import { hasLine } from '../shared/liveLine.js';
 import { getCsrfToken } from './components/look/kit.jsx';
-import { fileKind, LIMITS } from '../shared/pictureFile.js';
+import { fileKind, notForTv, LIMITS } from '../shared/pictureFile.js';
 import { uploadBox } from '../shared/screenSize.js';
 import { isPdfBuffer, PDF_MAX_BYTES } from '../shared/pdfPages.js';
 
@@ -68,7 +68,12 @@ async function ready(from, w, h, box) {
   const color = mainColor(small.getContext('2d').getImageData(0, 0, sw, sh).data);
   return { media: await toFile(c), blur: await blurred(c, cw, ch), color };
 }
-const kindOf = async (file) => fileKind(new Uint8Array(await file.slice(0, 64).arrayBuffer()));
+/** What the file is, from its first bytes. An iPhone photo (HEIC) and the like are refused with what to do about it. */
+async function kindOf(file) {
+  const first = new Uint8Array(await file.slice(0, 64).arrayBuffer()); const no = notForTv(first);
+  if (no) throw new Error(no);
+  return fileKind(first);
+}
 const checkedKind = async (file) => { if (!['jpeg', 'png', 'webp'].includes(await kindOf(file))) throw new Error('Use a JPEG, PNG or WebP picture.'); };
 
 /** The box pictures are made to fit into, as the server of the Pi works it out. */

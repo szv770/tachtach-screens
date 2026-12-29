@@ -2,7 +2,7 @@
 import multer from 'multer';
 import { clientError } from '../../../../src/server/safeError.js';
 import { createGate, BusyError } from '../../../../src/server/imageLimits.js';
-import { readPicture, fileKind } from '../../../../src/shared/pictureFile.js';
+import { readPicture, fileKind, notForTv } from '../../../../src/shared/pictureFile.js';
 
 const gate = createGate({ concurrency: 2, maxQueue: 8, waitMs: 45_000 });
 const say = (e) => (e instanceof BusyError ? [503, 'Many pictures are being added right now. Try again in a minute.']
@@ -31,7 +31,7 @@ const NAME = { jpeg: 'JPEG', png: 'PNG', webp: 'WebP' };
 export function checked(buf, { types = ['jpeg', 'png', 'webp'], side, hint = '' }) {
   if (!buf?.length) throw clientError('No picture was sent.');
   const kind = fileKind(buf);
-  if (!types.includes(kind)) throw clientError(`Use a ${types.map((t) => NAME[t]).join(', ').replace(/, ([^,]+)$/, ' or $1')} picture.`);
+  if (!types.includes(kind)) throw clientError(notForTv(buf) ?? `Use a ${types.map((t) => NAME[t]).join(', ').replace(/, ([^,]+)$/, ' or $1')} picture.`);
   const p = readPicture(buf);
   if (!p) throw clientError('That picture could not be read. Try another one.');
   if (p.animated) throw clientError('Moving pictures of this kind are not possible. Use a GIF.');

@@ -4,6 +4,7 @@ import Collapsible from '../ui/Collapsible.jsx';
 import SaveBar from '../ui/SaveBar.jsx';
 import SegmentedControl from '../ui/SegmentedControl.jsx';
 import { apiFetch } from '../../hooks/useAdminState.js';
+import { hasLine } from '../../../shared/liveLine.js';
 import { candleAdvice, candleMinutesOf, candleSentence, CANDLE_USUAL, CANDLE_MIN, CANDLE_MAX, DEFAULT_CANDLE_MINUTES } from '../../../shared/candleLighting.js';
 import { Page, Field, Choices, Hint, SwitchRow, LinkButton, useSettingsForm, useInstant, fieldStyle, firstSet } from './kit.jsx';
 
@@ -164,7 +165,7 @@ export default function LocationPage({ settings = {}, onSave, onNavigate }) {
           <Hint>
             {isLocal
               ? 'The screen calculates its own times (Data source: Local), so this number decides the candle time shown.'
-              : 'Right now the screen takes its times from Chabad.org, which uses its own minutes for your city, so this number is not used until you switch the data source to Local (Health > Offline data). The example above shows the calculated time.'}
+              : `Right now the screen takes its times from Chabad.org, which uses its own minutes for your city, so this number is not used${hasLine() ? '' : ' until you switch the data source to Local (Health > Offline data)'}. The example above shows the calculated time.`}
           </Hint>
         </div>
       </Collapsible>

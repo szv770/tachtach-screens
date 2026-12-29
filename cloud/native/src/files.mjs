@@ -64,14 +64,15 @@ async function sendFile(request, file, bytes, bucket, school) {
   return new Response(got.body, { status: range ? 206 : 200, headers: { ...headers, ...more } });
 }
 
-/** Only once per name: what was looked at can not be swapped for something else afterwards. */
-async function takeFile(request, file, bytes, bucket, school) {
+/** `came(file)`: the school says whether it still wants it (somebody may have cancelled meanwhile), and throws it away when not. Only once per name: what was looked at can not be swapped for something else afterwards. */
+async function takeFile(request, file, bytes, bucket, school, came) {
   const at = file.indexOf('/'); const key = keyOf(school, file.slice(0, at), file.slice(at + 1));
   if (Number(request.headers.get('content-length')) !== bytes || !request.body) return no(400, 'The file has the wrong size.');
   try {
     const made = await bucket.put(key, request.body, { onlyIf: { etagDoesNotMatch: '*' } });
     const size = made ? made.size : (await bucket.head(key))?.size; // it is there already: the answer to the first try got lost
     if (size !== bytes) { if (made) await bucket.delete(key); return no(400, 'The file has the wrong size.'); }
+    if (!(await came(file))) return no(404, 'That upload is not known any more. Start again.');
     return Response.json({ success: true }, { headers: { 'cache-control': 'no-store' } });
   } catch (e) { console.error(`[files] in: ${e.name}`); return no(502, 'The file could not be saved. Please try again.'); }
 }
@@ -85,11 +86,11 @@ function withoutOurs(said) {
   return out;
 }
 /** `said` = the school's answer. When it is a yes to a file, do what it allows; every other answer goes back as it is. */
-export async function withFile(request, said, bucket, school) {
+export async function withFile(request, said, bucket, school, came = async () => true) {
   const h = (k) => said.headers.get(`x-tt-${k}`); const bytes = Number(h('bytes'));
   if (said.status !== 204) return withoutOurs(said);
   if (h('file')) return sendFile(request, h('file'), bytes, bucket, school);
-  if (request.method === 'PUT' && h('in')) return takeFile(request, h('in'), bytes, bucket, school);
+  if (request.method === 'PUT' && h('in')) return takeFile(request, h('in'), bytes, bucket, school, came);
   if (request.method === 'PUT' && h('part')) return takePart(request, { part: h('part'), upload: h('upload'), bytes }, bucket, school);
   return withoutOurs(said);
 }

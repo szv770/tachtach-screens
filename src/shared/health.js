@@ -162,8 +162,10 @@ export function buildHealth(f = {}, now = Date.now()) {
     if (usesForDate && today && item?.forDate && item.forDate !== today && status === 'ok') {
       status = 'warn'; summary = `${label} is still showing an earlier day (${item.forDate}).`;
     }
+    if (item?.missing) { if (status === 'ok') status = 'warn'; summary = `There is no text of ${id === 'hayom-yom' ? 'Hayom Yom' : 'the daily study'} for today.`; }
+    // In the cloud Hayom Yom comes only from the texts that moved along with the school: asking again brings nothing.
     checks.push(row(id, 'Data', label, status, summary,
-      status === 'ok' ? {} : { help: 'The website this comes from may have blocked or timed out. Refreshing tries again; the old text stays on screen meanwhile.', fix: REFRESH }));
+      status === 'ok' ? {} : f.cloud && id === 'hayom-yom' ? { help: 'The texts of Hayom Yom come along when a school moves to the cloud, and here they are missing. Tell the developer. Until then you can turn the Hayom Yom slide off.' } : { help: 'The website this comes from may have blocked or timed out. Refreshing tries again; the old text stays on screen meanwhile.', fix: REFRESH }));
   }
   if (c.weatherEnabled !== false) {
     const j = judgeAge(c.weather?.fetchedAt, now, T.weatherWarnMs, T.weatherBadMs);
@@ -260,7 +262,7 @@ export function buildHealth(f = {}, now = Date.now()) {
   if (f.push) {
     const on = (f.push.subscribedHere || 0) > 0;
     checks.push(row('push', 'Alerts', 'Phone alerts for you', on ? 'ok' : 'info',
-      on ? 'This account gets alerts on at least one phone.' : 'Alerts are off for your account. Turn them on under My account to hear when the screen goes offline.',
+      on ? 'This account gets alerts on at least one phone.' : `Alerts are off for your account. Turn them on under My account to hear when ${f.cloud ? 'a TV' : 'the screen'} goes offline.`,
       on ? { fix: { action: 'push-test', label: 'Send a test alert', needs: null } } : { go: 'account' }));
   }
   checks.push(row('audit', 'Alerts', 'Software updates', 'info', 'Dependency security checks are not run live here. Run "npm audit" on the server after updating, and see docs/security for the last review.'));

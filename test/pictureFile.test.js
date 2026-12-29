@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import sharp from 'sharp';
-import { readPicture, fileKind, gifSize } from '../src/shared/pictureFile.js';
+import { readPicture, fileKind, notForTv, gifSize } from '../src/shared/pictureFile.js';
 
 const made = (w, h, alpha) => sharp({ create: { width: w, height: h, channels: alpha ? 4 : 3, background: { r: 200, g: 40, b: 90, ...(alpha ? { alpha: 0.5 } : {}) } } });
 const SECRET = 'Made-Up Phone 9';
@@ -45,6 +45,10 @@ test('kinds from the first bytes only', async () => {
   const gif = await made(33, 21).gif().toBuffer();
   assert.equal(fileKind(gif), 'gif'); assert.deepEqual(gifSize(gif), { width: 33, height: 21 }); assert.equal(readPicture(gif), null);
   assert.equal(fileKind(Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom0000')])), 'mp4');
+  const box = (brand) => Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from(`ftyp${brand}0000`)]);
+  for (const brand of ['isom', 'mp42', 'avc1', 'M4V ', 'iso5']) { assert.equal(fileKind(box(brand)), 'mp4', brand); assert.equal(notForTv(box(brand)), null); }
+  for (const [brand, words] of [['heic', /HEIC/], ['heix', /HEIC/], ['mif1', /HEIC/], ['msf1', /HEIC/], ['avif', /AVIF/], ['avis', /AVIF/], ['qt  ', /MOV.*MP4/]]) { assert.equal(fileKind(box(brand)), null, brand); assert.match(notForTv(box(brand)), words); }
+  assert.equal(notForTv(null), null); assert.equal(notForTv(Buffer.from('short')), null);
   assert.equal(fileKind(Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.alloc(20), Buffer.from('webm')])), 'webm');
   assert.equal(fileKind(Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.alloc(20), Buffer.from('matroska')])), null);
   for (const no of [null, Buffer.alloc(0), Buffer.from('<svg xmlns="x"></svg>'), Buffer.from('%PDF-1.7 aaaaaaaaaa'), Buffer.from('<html><script>'), Buffer.alloc(64)]) { assert.equal(fileKind(no), null); assert.equal(readPicture(no), null); }

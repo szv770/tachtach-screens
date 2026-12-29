@@ -25,7 +25,7 @@ export class School extends RealSchool {
   setRewind(bookmark) { if (!this.fakeTime) return super.setRewind(bookmark); this.rewound = bookmark; return 'made-up-undo'; }
   restartNow() { if (this.fakeTime) this.restarted = true; else super.restartNow(); }
   async probe(what, arg) {
-    if (['openMove', 'backups', 'backupNow', 'restore', 'rewind'].includes(what)) return this[what](arg); // as the setup door does
+    if (['openMove', 'backups', 'backupNow', 'restore', 'rewind', 'fileCame'].includes(what)) return this[what](arg); // as the setup door does
     if (what === 'fakeTime') { this.fakeTime = true; this.ctx.storage.getBookmarkForTime = async (t) => `bookmark-${t}`; return null; }
     if (what === 'rewound') return { rewound: this.rewound, restarted: !!this.restarted };
     if (what === 'tables') return this.sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").toArray().map((r) => r.name);
