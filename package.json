@@ -19,6 +19,7 @@
     "reset-admin": "node scripts/reset-admin-credentials.js",
     "build-pack": "node scripts/build-data-pack.js --fetch --install",
     "test": "node --test test/*.test.js",
+    "cloud:deploy": "vite build && npm --prefix cloud/native run build && npx wrangler@4.177.0 deploy -c cloud/native/wrangler.jsonc",
     "test:cloud": "vite build && npm --prefix cloud/native test",
     "test:hayom-yom": "node scripts/test-hayom-yom.js",
     "test:google-album": "node scripts/test-google-album.js",

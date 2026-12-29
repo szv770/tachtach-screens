@@ -36,3 +36,12 @@ Static gradients and big art as one picture per theme (`takeover/css.js`); lette
 
 ## Unknown
 Real speed; JEMStream all day in a WebView; WebView updates with no Google account; whether the stick can open its own temporary Wi-Fi for a phone QR (fallback: the remote, or we load the Wi-Fi before shipping); switching the TV off (a normal app cannot: black page at night or the TV's own timer).
+
+## Real Onn, report of 2026-12-28 19:23 (kit 7, app 0.3) and what app 0.4 does about it
+- Good: 59 pictures a second, locked, back by itself 46 s after a restart, page shown after 49 s.
+- **"No connection" for some seconds at power-up:** there is no Wi-Fi yet and the stick's clock stands months back until it has one (the diary shows June), so no safe connection is possible. App 0.4 shows our logo and "Starting..." for the first two minutes and tries every 3 seconds.
+- **The microphone button opened a window over our screen** (the Assistant): 0.4 hides that app as long as the lock is on. Not proven on the real stick yet.
+- **Google's logo at power-up can not be swapped.** It lies in the part of the stick that is checked at every start; changing it means breaking that protection, and then the stick may not start at all. Only a stick made by a maker for us would have our logo.
+
+## Casting from a phone (owner's idea, 2026-12-29)
+The Onn can be cast to. Under our lock it should not work, because only our app may be in front (not tried). That is also what we want by default: **a TV that takes casts takes them from everybody on the same Wi-Fi**, a boy's phone too. Good shape for later: "Let people cast for an hour", switched on by an admin, then the lock closes again by itself; off on Shabbos and Yom Tov. First thing to try on the real stick: does Google's cast app start when it is on the list of allowed apps, and does our screen come back by itself after it.

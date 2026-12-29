@@ -1,6 +1,6 @@
 # TachTach-Screens
 
-A digital signage system for shuls, yeshivas, and Jewish community spaces. Runs on a Raspberry Pi, displays zmanim, limudim, Hayom Yom, schedules, photos, and announcements on a TV -- all managed from a mobile-friendly admin panel.
+A digital signage system for shuls, yeshivas, and Jewish community spaces. Runs in the cloud with a cheap TV stick on each screen (`cloud/native/README.md`, in testing), or on one Raspberry Pi or Windows PC per screen. It displays zmanim, limudim, Hayom Yom, schedules, photos, and announcements on a TV -- all managed from a mobile-friendly admin panel.
 
 ## Key Features
 
@@ -16,7 +16,8 @@ A digital signage system for shuls, yeshivas, and Jewish community spaces. Runs 
 - **Mobile-responsive admin** -- full admin panel works on phones with horizontal tab navigation
 - **Light and dark admin themes** -- toggle between admin panel themes
 - **Storage cleanup** -- automatic daily cleanup of orphaned files, plus manual cleanup button
-- **Runs headless on Raspberry Pi 5** with systemd services and kiosk mode
+- **Connect a TV with your phone** (cloud version): it shows a QR code, you scan it
+- **Or one box per screen**: Raspberry Pi 5 with systemd services and kiosk mode, or a Windows PC
 
 ---
 
