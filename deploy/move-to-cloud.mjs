@@ -48,7 +48,11 @@ export async function run([what = 'move', which], io) {
   await io.allowed();
   /** One copy or finish, with a line whenever the step changes. */
   const work = async (doing) => {
-    let was = ''; const tell = async () => { const { job } = await mover.status(); if (job && job.step !== was) { was = job.step; say(`  ${job.step}...`); } };
+    let was = ''; let at = 0;
+    const tell = async () => {
+      const { job } = await mover.status(); if (!job) return;
+      if (job.step !== was) { was = job.step; at = Date.now(); say(`  ${job.step}...`); } else if (job.total && Date.now() - at > 10_000) { at = Date.now(); say(`    ${n(job.done)} of ${n(job.total)}`); } // hundreds of photos take minutes: show that it goes on
+    };
     const timer = setInterval(() => { tell().catch(() => {}); }, 300);
     try { await mover[doing](doing === 'copy' ? link : undefined, 'the terminal of this computer'); } finally { clearInterval(timer); }
     return mover.status();
