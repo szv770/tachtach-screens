@@ -15,6 +15,7 @@ import { getScreenState, getAlive, getWatchdogStatus } from './screenState.js';
 import { kioskRestartState } from './kioskRestart.js';
 import { judgeAlive, CLOUD_LIMITS } from '../shared/kioskAlive.js';
 import { cloudNative } from './cloudNative.js';
+import { nightlyBackup } from './cloudSchool.js';
 import { getKioskClientCount, getKioskLastSeenAt, getKioskConnectedSince } from './sse.js';
 import { getAlbumStatus } from './google-photos.js';
 import { pdfToolsAvailable } from './pdf.js';
@@ -159,7 +160,7 @@ export async function collectHealth({ userId, clientNow } = {}) {
     backups: bak,
     poppler,
     clock: { skewMs: skew, ntpSynced: ntp },
-    platform: process.platform, cloud: cloudNative(),
+    platform: process.platform, cloud: cloudNative(), nightly: nightlyBackup(),
     largeDocuments: largeDocuments(),
   };
   return buildHealth(facts, now);

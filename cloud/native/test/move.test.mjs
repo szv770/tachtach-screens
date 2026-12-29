@@ -54,6 +54,7 @@ before(async () => {
   put(`google-photos/${album}.json`, { photos: [{ filename: 'one.jpg' }] }); put(`google-photos/${album}/one.jpg`, JPG); put('google-photos/oldalbum/two.jpg', JPG);
 
   assert.deepEqual(await (await import('../app/jobs.mjs')).runLocalSetup(), []); // what a Pi does two seconds after it starts
+  await admin.call('GET', '/api/quick-templates'); // makes its first templates, with random ids
   cloud = await startCloud();
   bucket = await cloud.mf.getR2Bucket('FILES', 'tachtach');
   for (const [host, id] of [['a.test', A], ['b.test', B]]) await (await cloud.registry()).put(`host:${host}`, JSON.stringify({ id }));
