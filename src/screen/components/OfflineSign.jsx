@@ -5,8 +5,8 @@ import { F } from '../design/ui.jsx';
 export default function OfflineSign({ text }) {
   return (
     <div data-testid="offline-sign" dir="ltr" style={{ position: 'absolute', bottom: 8, left: 14, display: 'flex', alignItems: 'center', gap: 7, zIndex: 9000, pointerEvents: 'none', opacity: 0.75 }}>
-      <span style={{ width: 7, height: 7, borderRadius: '50%', background: 'var(--inkDim)' }} />
-      <span className="tt-num" style={{ fontFamily: F.en, fontSize: 14, fontWeight: 500, color: 'var(--inkDim)', whiteSpace: 'nowrap' }}>{text}</span>
+      <div style={{ flex: 'none', width: 8, height: 8, borderRadius: '50%', background: 'var(--dim)' }} />
+      <span className="tt-num" style={{ fontFamily: F.en, fontSize: 14, fontWeight: 500, color: 'var(--dim)', whiteSpace: 'nowrap' }}>{text}</span>
     </div>
   );
 }

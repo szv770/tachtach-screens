@@ -16,23 +16,23 @@ export const PASSWORD = 'Made-Up-Password-12';
 const HASH = bcrypt.hashSync(PASSWORD, 4);
 export const tick = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** `outside(request)` answers every fetch a school makes to the internet; without it such a fetch fails and is counted. `alarms`: let the schools' alarms really ring. */
-export async function startCloud({ dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tt-native-')), masterKey = randomBytes(32).toString('base64'), extraEnv = {}, outside, inspectorPort, port, https = false, alarms = false, limits = {} } = {}) {
+/** `out`: another build than the one in out/. `outside(request)` answers every fetch a school makes to the internet; without it such a fetch fails and is counted. `alarms`: let the schools' alarms really ring. */
+export async function startCloud({ dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tt-native-')), masterKey = randomBytes(32).toString('base64'), extraEnv = {}, outside, inspectorPort, port, https = false, alarms = false, limits = {}, out = OUT } = {}) {
   const school = config('wrangler.jsonc'); const vault = config('wrangler.vault.jsonc');
   const outsideCalls = [];
   const mf = new Miniflare(convertV4MiniflareOptions({
     resourcePersistencePath: dir, telemetry: { enabled: false }, cf: false, https, ...(port ? { port } : {}), ...(inspectorPort ? { inspectorPort } : {}),
     workers: [
       {
-        name: school.name, modules: [{ type: 'ESModule', path: path.join(OUT, 'test/harness.js') }], modulesRoot: OUT,
+        name: school.name, modules: [{ type: 'ESModule', path: path.join(out, 'test/harness.js') }], modulesRoot: out,
         compatibilityDate: school.compatibility_date, compatibilityFlags: school.compatibility_flags,
         durableObjects: { SCHOOL: { className: 'School', useSQLite: true }, LOBBY: { className: 'Lobby', useSQLite: true } }, kvNamespaces: { REGISTRY: 'registry' }, r2Buckets: { VIDEOS: 'videos' }, serviceBindings: { VAULT: { name: vault.name } },
-        assets: { directory: path.join(OUT, 'assets'), binding: 'ASSETS', routerConfig: { has_user_worker: true, invoke_user_worker_ahead_of_assets: true }, assetConfig: { html_handling: 'none', not_found_handling: 'none' } },
+        assets: { directory: path.join(out, 'assets'), binding: 'ASSETS', routerConfig: { has_user_worker: true, invoke_user_worker_ahead_of_assets: true }, assetConfig: { html_handling: 'none', not_found_handling: 'none' } },
         ratelimits: Object.fromEntries(school.ratelimits.map((l) => [l.name, { namespace_id: l.namespace_id, simple: { ...l.simple, ...(limits[l.name] ? { limit: limits[l.name] } : {}) } }])),
         bindings: { ...(alarms ? { ALARMS: 'on' } : {}), ...extraEnv },
         outboundService: async (request) => { outsideCalls.push(request.url); return outside ? outside(request) : new Response('no internet in this test', { status: 503 }); },
       },
-      { name: vault.name, modules: [{ type: 'ESModule', path: path.join(OUT, 'vault.js') }], modulesRoot: OUT, compatibilityDate: vault.compatibility_date, compatibilityFlags: vault.compatibility_flags, bindings: { MASTER_KEY: masterKey } },
+      { name: vault.name, modules: [{ type: 'ESModule', path: path.join(out, 'vault.js') }], modulesRoot: out, compatibilityDate: vault.compatibility_date, compatibilityFlags: vault.compatibility_flags, bindings: { MASTER_KEY: masterKey } },
     ],
   }));
   await mf.ready;

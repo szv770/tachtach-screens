@@ -20,10 +20,10 @@ const APP = `tt-tv-app-${__BUILD__}`;
 const FILES = __FILES__; // [address, ...] of this version
 const DONE = '/__done'; const STAMP = '/__stamp'; const INDEX = '/__index';
 const DATA_BOX = 'tt-tv-data'; const MEDIA_BOX = 'tt-tv-media';
-const PAGE_MS = 10_000; const ANSWER_MS = 8000; const FILE_MS = 15_000; const DOWN_MS = 30_000;
+const PAGE_MS = 10_000; const ANSWER_MS = 8000; const FILE_MS = 15_000; const DOWN_MS = 30_000; const SOON_MS = 3000;
 const hashed = (path) => path.startsWith('/assets/');
 
-let downUntil = 0; // the network just failed: pictures do not each wait for it again
+let downUntil = 0; // the network just failed: not every file waits for it again
 let lastText = null; // the state as it lies in the box: written again only when it changed (a stick's memory wears out)
 
 /** fetch with a time limit. */
@@ -110,7 +110,7 @@ async function answerCopy(path) {
 /** The admin's preview is the same page in a frame: it never gets the copy. */
 const forPreview = async (e) => { const c = e.clientId ? await self.clients.get(e.clientId).catch(() => null) : null; return !!c && /[?&]preview/.test(new URL(c.url).search); };
 async function answer(e, path) {
-  const r = await ask(e.request, ANSWER_MS).catch(() => null);
+  const r = await ask(e.request, Date.now() < downUntil ? SOON_MS : ANSWER_MS).catch(() => null);
   if (!r || noAnswer(r)) return (!await forPreview(e) && await answerCopy(path)) || r || gone();
   // Only what a TV is given: the same browser signed in as a person gets another state.
   if (r.ok && (path !== '/api/state' || r.headers.get('x-tt-tv') === '1')) e.waitUntil(keepAnswer(path, r.clone()).catch(() => {}));
@@ -218,7 +218,8 @@ self.addEventListener('fetch', (e) => {
   else if (mayKeep(path)) e.respondWith(file(e, r.url.replace(self.location.origin, '')));
 });
 async function programFile(request, path) {
-  if (hashed(path)) return (await programCopy(path)) ?? fetch(request);
+  if (hashed(path) || Date.now() < downUntil) { const c = await programCopy(path); if (c) return c; }
+  if (hashed(path)) return fetch(request);
   const r = await ask(request, FILE_MS).catch(() => null);
   return r && !noAnswer(r) ? r : (await programCopy(path)) ?? r ?? gone();
 }

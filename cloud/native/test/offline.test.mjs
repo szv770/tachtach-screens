@@ -14,7 +14,9 @@ import tls from 'node:tls';
 import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import { startCloud, tick } from './lib.mjs';
+import { BUILD, FILES } from '../out/meta.mjs';
 const { calculatedDay } = await import('../../../src/shared/offlineDay.js');
 const { localHebrewDate, localISO } = await import('../../../src/shared/localData.js');
 
@@ -29,10 +31,11 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 async function internet() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tt-net-'));
   execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', `/CN=${HOST}`, '-keyout', `${dir}/k`, '-out', `${dir}/c`], { stdio: 'ignore' });
-  const net = { shut: false, to: 0, asks: [], files: new Map(), wrong: null }; const sockets = new Set();
+  const net = { shut: false, to: 0, asks: [], files: new Map(), wrong: null, block: null, hang: false }; const sockets = new Set();
   const server = https.createServer({ key: fs.readFileSync(`${dir}/k`), cert: fs.readFileSync(`${dir}/c`) }, (req, res) => {
     const p = req.url.split('?')[0]; net.asks.push(p);
-    if (net.wrong) { res.writeHead(net.wrong).end('made-up trouble'); return; }
+    if (net.hang) return; // the line is there, and nothing ever comes back
+    if (net.wrong || net.block?.test(p)) { res.writeHead(net.wrong || 503).end('made-up trouble'); return; }
     if (net.files.has(p)) { res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'no-store' }).end(net.files.get(p)); return; }
     if (p.startsWith('/uploads/')) { res.writeHead(404).end(); return; }
     const up = https.request({ port: net.to, host: '127.0.0.1', method: req.method, path: req.url, headers: req.headers, rejectUnauthorized: false }, (r) => { res.writeHead(r.statusCode, r.headers); r.pipe(res); });
@@ -163,5 +166,58 @@ test('disconnected while its plug was out: the first page it opens says so', { s
     await s.browser.close(); await disconnect(s.school); await s.power();
     await s.tv.goto(`${s.at}/tv`, { waitUntil: 'load' }); assert.match(s.tv.url(), /\/tv$/); await tick(1500); assert.deepEqual(Object.keys(await s.boxes()), []);
     s.net.close(); await assert.rejects(s.tv.goto(`${s.at}/screen`), /ERR_/);
+  } finally { await s.stop(); }
+});
+
+/** The same program as a later version: another build number, and the screen's script under another name. */
+function laterVersion() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tt-later-')); fs.cpSync(fileURLToPath(new URL('../out', import.meta.url)), dir, { recursive: true });
+  const js = FILES.find((f) => /^\/assets\/screen-.*\.js$/.test(f)).slice(8); const later = js.replace(/-.*\./, '-Later001.'); const build = BUILD.split('').reverse().join('');
+  fs.renameSync(`${dir}/assets/assets/${js}`, `${dir}/assets/assets/${later}`);
+  for (const f of ['test/harness.js', 'test/app.mjs', 'assets/tv-sw.js']) fs.writeFileSync(`${dir}/${f}`, fs.readFileSync(`${dir}/${f}`, 'utf8').replaceAll(js, later).replaceAll(BUILD, build));
+  return { dir, build, later, js };
+}
+test('a new version while the TV has no internet: it comes by itself, whole or not at all', { skip, timeout: 170_000 }, async () => {
+  const s = await setUp(); const { net, tv } = s; const v = laterVersion();
+  const runs = () => tv.evaluate(() => ({ build: document.documentElement.dataset.build, script: document.querySelector('script[type=module]').src.split('/').pop() }));
+  try {
+    assert.equal((await runs()).build, BUILD); net.close(); await s.cloud.stop();
+    s.cloud = await startCloud({ https: true, dir: s.cloud.dir, masterKey: s.cloud.masterKey, out: v.dir }); net.to = Number((await s.cloud.mf.ready).port);
+    net.block = /rubik-hebrew.*woff2$/; net.open(); // one file of the new version does not come
+    await tv.waitForFunction((b) => document.documentElement.dataset.build === b, { timeout: 60_000, polling: 200 }, v.build); await s.shows('Everyday words'); await tick(4000);
+    assert.deepEqual(await runs(), { build: v.build, script: v.later }); const boxes = Object.keys(await s.boxes()).filter((n) => n.startsWith('tt-tv-app-')); assert.ok(boxes.includes(`tt-tv-app-${BUILD}`), `the old one is not thrown away yet: ${boxes}`);
+    net.close(); await tv.reload({ waitUntil: 'load' }); await s.shows('Everyday words'); assert.deepEqual(await runs(), { build: BUILD, script: v.js }, 'the old version, all of it');
+    net.block = null; await tv.evaluate(() => sessionStorage.removeItem('tt.reloaded')); net.open(); // (the page itself waits ten minutes before it loads itself again)
+    await tv.waitForFunction((b) => document.documentElement.dataset.build === b, { timeout: 90_000, polling: 200 }, v.build); await s.ready(v.build); await tick(1500);
+    assert.deepEqual(Object.keys(await s.boxes()).filter((n) => n.startsWith('tt-tv-app-')), [`tt-tv-app-${v.build}`]);
+    net.close(); await tv.reload({ waitUntil: 'load' }); await s.shows('Everyday words'); assert.deepEqual(await runs(), { build: v.build, script: v.later }); assert.deepEqual(s.errors, []);
+  } finally { await s.stop(); fs.rmSync(v.dir, { recursive: true, force: true }); }
+});
+
+test('a full stick: pictures make room, the program and the last state stay; a line that is there but dead', { skip, timeout: 150_000 }, async (t) => {
+  const big = 1.5 * 1024 * 1024; const many = Array.from({ length: 12 }, (_, i) => `/uploads/big-${i}.png`);
+  const s = await setUp({ change: (all) => { all['slides.json'].push(...many.map((imageUrl, i) => ({ id: `b${i}`, type: 'IMAGE_SLIDE', imageUrl, duration: 2, enabled: true }))); } }); const { net, tv } = s;
+  try {
+    for (const f of many) net.files.set(f, Buffer.concat([PNG, randomBytes(big)]));
+    const cdp = await tv.createCDPSession(); const quota = 12 * 1024 * 1024; await cdp.send('Storage.overrideQuotaForOrigin', { origin: s.at, quotaSize: quota });
+    await tv.reload({ waitUntil: 'load' }); await s.shows('Everyday words'); await s.watch(28_000); // the pictures come by
+    const kept = await s.boxes(); const pictures = kept['tt-tv-media'].filter((p) => p.includes('big-')).length; const e = await tv.evaluate(() => navigator.storage.estimate());
+    t.diagnostic(`${pictures} of 12 big pictures kept, ${e.usage} of ${e.quota} bytes`); assert.ok(pictures > 0 && pictures < 12); assert.ok(e.usage <= quota); assert.ok(kept['tt-tv-data'].includes('/api/state') && kept[`tt-tv-app-${BUILD}`].includes('/__done'));
+    // the newest state still gets in when there is no room at all
+    await s.school.probe('save', { name: 'custom-days.json', json: JSON.stringify([{ id: 'x', title: 'Made up day', filler: 'y'.repeat(200_000) }]) }); await s.school.nap();
+    await cdp.send('Storage.overrideQuotaForOrigin', { origin: s.at, quotaSize: e.usage + 60_000 }); await tv.evaluate(() => fetch('/api/state').then((r) => r.text())); await tick(1500);
+    assert.ok((await tv.evaluate(async () => (await (await caches.open('tt-tv-data')).match('/api/state')).text())).includes('Made up day'), 'pictures made room for it');
+    net.hang = true; const start = Date.now(); await tv.reload({ waitUntil: 'load', timeout: 60_000 }); await s.shows('Everyday words', 40_000); const took = Date.now() - start; t.diagnostic(`a dead line: the screen is there after ${took} ms`); assert.ok(took < 25_000); assert.deepEqual(s.errors, []);
+  } finally { net.hang = false; await s.stop(); }
+});
+
+test('off-hours that begin and end while there is no internet, and who gets that plan', { skip, timeout: 90_000 }, async () => {
+  const hm = (h) => { const d = new Date(Date.now() + h * H); return `${String(d.getHours()).padStart(2, '0')}:00`; };
+  const s = await setUp({ change: (all) => { all['freeze.json'] = { manual: null, scheduleEnabled: true, windows: [{ id: 'night', days: [0, 1, 2, 3, 4, 5, 6], from: hm(3), to: hm(6), mode: 'message', message: 'Made-up night' }], resumed: [], emergency: true }; } });
+  try {
+    const asTv = await s.tv.evaluate(async () => { const r = await fetch('/api/state'); const j = await r.json(); return { tv: r.headers.get('x-tt-tv'), plan: j.freezePlan }; });
+    assert.equal(asTv.tv, '1'); assert.equal(asTv.plan.windows[0].message, 'Made-up night');
+    const person = s.school.browser(); await person.login(); const his = await person.get('/api/state'); assert.equal(his.status, 200); assert.equal(his.headers.get('x-tt-tv'), null); assert.equal(his.body.freezePlan, undefined);
+    s.net.close(); await tick(500); await s.shift(4 * H); await s.shows('Made-up night'); await s.shift(7 * H); await s.shows('Everyday words');
   } finally { await s.stop(); }
 });
