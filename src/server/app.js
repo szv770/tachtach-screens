@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { noteAlbums } from './albumTrouble.js';
 import express from 'express';
 import './asyncErrors.js';
 import cookieParser from 'cookie-parser';
@@ -530,6 +531,7 @@ export function createApp() {
   app.post('/api/screen/alive', tvOr(localhostOnly), (req, res) => {
     const note = sanitizeAlive(req.body);
     if (!note) return res.status(400).json({ error: 'Not an alive note.' });
+    if (note.noPhotos) noteAlbums(note.noPhotos);
     if (req.tv) noteScreen(req.tv, { at: Date.now(), frameAgeMs: note.frameAgeMs, visible: note.visible }); else setAlive(note);
     res.json({ success: true });
   });

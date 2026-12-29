@@ -192,6 +192,8 @@ export function buildHealth(f = {}, now = Date.now()) {
     else if (a.status === 'syncing') { status = 'info'; summary = 'Syncing right now.'; }
     else if (lastSync == null) { status = 'warn'; summary = 'Never synced.'; }
     else if (now - lastSync > T.albumWarnMs) { status = 'warn'; summary = `Last synced ${ago(now - lastSync)}.`; }
+    if (a.troubleSince && status !== 'bad') { status = 'bad'; summary = 'A TV could not load its photos just now. The slide is left out until they load again.'; help = 'Sync it again. If that does not help, open the album link on your phone and check that it still works.'; }
+    else if (status === 'ok' && a.photoCount === 0) { status = 'warn'; summary = 'There are no photos in it, so the slide is left out.'; help = 'Check the shared album link, then sync again.'; }
     checks.push(row(`album-${a.id}`, 'Feeds and photos', `Photo album: ${name}`, status, summary,
       status === 'ok' || status === 'info' ? {} : { help, fix: { action: 'sync-album', id: a.id, label: 'Sync it now', needs: 'feeds.edit' } }));
   }

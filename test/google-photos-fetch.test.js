@@ -138,3 +138,11 @@ test('broken browser path falls back to the plain result', async () => {
     assert.equal(urls.length, CHUNK); // plain result, not an error
   } finally { process.env.CHROMIUM_PATH = prev; }
 });
+
+test('faces of the people of an album are not photos: every shape of avatar, and anything without /pw/ next to real photos', () => {
+  const lh = 'https://lh3.googleusercontent.com'; const long = 'x'.repeat(60);
+  for (const u of [`${lh}/a/ACg8oc${long}=s64-c-k`, `${lh}/a-/ALV-Uj${long}=w48-h48-p`, `${lh}/a-/ALV-Uj${long}`, `${lh}/a/default-user=s64`]) assert.ok(isProfilePicUrl(u), u);
+  assert.ok(!isProfilePicUrl(`${lh}/pw/AP1G${long}=w1920-h1080`));
+  const { photos } = extractPhotoUrls(`["${lh}/pw/AP1G${long}1"] ["${lh}/a-/ALV-Uj${long}=s64"] ["${lh}/${long}face=s80"] ["${lh}/pw/AP1G${long}2=w600-h400"]`);
+  assert.deepEqual(photos, [`${lh}/pw/AP1G${long}1`, `${lh}/pw/AP1G${long}2`]);
+});

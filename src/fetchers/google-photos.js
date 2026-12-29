@@ -14,7 +14,7 @@ const QUIET_PASSES = 3;
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 const LH3_RE = /https:\/\/lh3\.googleusercontent\.com\/[a-zA-Z0-9_\-\/=]+/g;
 const PROFILE_PATTERNS = [
-  /\/a\/[A-Za-z0-9_-]+$/, // Google account avatar
+  /\/a-?\/[A-Za-z0-9_/-]+(=.*)?$/, // Google account avatar, also with a size behind it (/a/ACg8..., /a-/ALV-...)
   /\/a\/default$/,
   /\/og\//, // other Google avatars
 ];
@@ -60,7 +60,10 @@ export function extractPhotoUrls(text, knownProfilePics = new Set()) {
     seen.add(b);
     photos.push(b);
   }
-  return { photos, profilePics };
+  // Photos of an album have addresses with /pw/. Where there are such, everything else on the page is a face or a button (real album, 2026-12-29).
+  const own = photos.filter((b) => b.includes('.com/pw/'));
+  if (own.length) for (const b of photos) if (!b.includes('.com/pw/')) profilePics.add(b);
+  return { photos: own.length ? own : photos, profilePics };
 }
 
 /** Google's own number of each photo, as the page's data has it: ["AF1Qip...",["https://lh3...". Base URL -> number; empty when the page looks different. */

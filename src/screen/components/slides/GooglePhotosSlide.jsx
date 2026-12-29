@@ -83,7 +83,8 @@ function CrossFade({ k, ms = 800, anim = 'ttGpIn', children }) {
   );
 }
 
-export default function GooglePhotosSlide({ slide, tokens }) {
+/** `onNothing`: this album has no photo that can be shown now; the screen goes on without the slide for a while (App.jsx). */
+export default function GooglePhotosSlide({ slide, tokens, onNothing }) {
   const {
     googleAlbumId,
     displayMode = 'single',
@@ -103,6 +104,8 @@ export default function GooglePhotosSlide({ slide, tokens }) {
   const [slow, setSlow] = useState(false);
   const photosRef = useRef(photos);
   photosRef.current = photos;
+  const nothing = useRef(onNothing); nothing.current = onNothing;
+  const failed = useRef(0); // photos in a row that did not load
   const viewRef = useRef(view);
   viewRef.current = view;
 
@@ -114,7 +117,8 @@ export default function GooglePhotosSlide({ slide, tokens }) {
     const load = () => fetch(`/api/google-album/${googleAlbumId}/photos`)
       .then(res => res.ok ? res.json() : [])
       .then(data => {
-        if (dead || !Array.isArray(data) || data.length === 0) return;
+        if (dead || !Array.isArray(data)) return;
+        if (data.length === 0) { if (!photosRef.current.length) nothing.current?.(); return; }
         LISTS.set(googleAlbumId, data);
         const cur = photosRef.current;
         if (cur.length && samePhotoSet(cur, data)) return;
@@ -153,10 +157,12 @@ export default function GooglePhotosSlide({ slide, tokens }) {
     const show = () => { if (!dead) setView({ list: photos, index: photoIndex }); };
     let again = null;
     const ready = Promise.all(urls.map(loadDecoded)).then((ok) => {
-      if (dead || !hasLine() || group.every((_, i) => ok[i])) return true;
+      if (dead || !hasLine() || group.every((_, i) => ok[i])) { failed.current = 0; return true; }
       // Cloud version: a TV without a connection may have only a part of the album. What does not load leaves the round, instead of a broken picture.
       const left = photos.filter((p) => !group.some((g, i) => g === p && !ok[i]));
-      if (left.length) { setPhotos(left); setPhotoIndex(photoIndex % left.length); } else again = setTimeout(() => setPhotos([...photos]), 30000);
+      failed.current += 1;
+      if (nothing.current && (!left.length || (failed.current >= 8 && !viewRef.current))) nothing.current();
+      else if (left.length) { setPhotos(left); setPhotoIndex(photoIndex % left.length); } else again = setTimeout(() => setPhotos([...photos]), 30000);
       return false;
     });
     // a file that never arrives must not hold the slideshow for ever

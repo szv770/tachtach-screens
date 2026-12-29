@@ -42,7 +42,7 @@ const hash = (s, n) => crypto.createHash('sha256').update(s).digest('hex').slice
 const doc = (folder) => `${AREA}/${folder}.json`;
 async function stateOf(folder) {
   let was = [];
-  try { const st = JSON.parse(await fs.promises.readFile(dataPath(doc(folder)), 'utf8')); if (st.v === 1) return st; if (Array.isArray(st.photos)) was = st.photos.filter((p) => typeof p?.sourceUrl === 'string' && typeof p.filename === 'string'); } catch { /* none yet */ }
+  try { const st = JSON.parse(await fs.promises.readFile(dataPath(doc(folder)), 'utf8')); if (st.v === 1) return st; if (Array.isArray(st.photos)) was = st.photos.filter((p) => typeof p?.sourceUrl === 'string' && typeof p.filename === 'string' && !isProfilePicUrl(p.sourceUrl)); } catch { /* none yet */ }
   // `old`: photos that came with a move from the school's own computer, where they had other names: the hash of the address -> [file, width, height, and Google's number once the page told it].
   const old = Object.fromEntries(was.map((p) => [hash(baseUrl(p.sourceUrl), 20), [p.filename, p.width, p.height]]));
   return { v: 1, ...(was.length ? { old } : {}), key: null, status: 'new', photos: Object.keys(old), todo: null, found: 0, missed: 0, lastSync: null, listedAt: 0, doubt: null, error: null };

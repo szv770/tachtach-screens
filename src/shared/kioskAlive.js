@@ -26,6 +26,7 @@ export function sanitizeAlive(body) {
     clientNow: num(b.clientNow, 0, 8.64e15),
     uptimeMs: num(b.uptimeMs, 0, 30 * 24 * 3600_000),
     visible: b.visible !== false, // a page the browser says is hidden may legitimately stop painting
+    ...(Array.isArray(b.noPhotos) ? { noPhotos: b.noPhotos.filter((x) => typeof x === 'string' && /^[\w-]{1,128}$/.test(x)).slice(0, 10) } : {}),
   };
 }
 

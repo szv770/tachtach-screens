@@ -272,10 +272,16 @@ function AppContent() {
   );
   const repeatedSlides = React.useMemo(() => withRepeat(allSlides, spotRepeat, 'OCCASION'), [allSlides, spotRepeat]);
   // Slides marked 'Hide on Shabbos and Yom Tov' drop out from candle lighting to nightfall (re-checked each minute).
-  const rotationSlides = React.useMemo(
-    () => withoutShabbosSlides(repeatedSlides, shabbosNow.at, zmanimToday),
-    [repeatedSlides, shabbosNow.at, zmanimToday],
-  );
+  // A photo album without one photo that can be shown is left out for ten minutes, then tried again. Never the last slide.
+  const [noPhotos, setNoPhotos] = useState({}); // album id -> until (ms)
+  const handleNoPhotos = useCallback((slide) => { if (slide?.googleAlbumId) setNoPhotos((was) => ({ ...was, [slide.googleAlbumId]: Date.now() + 10 * 60_000 })); }, []);
+  const noPhotosKey = Object.keys(noPhotos).filter((id) => noPhotos[id] > nowMs).sort().join('|');
+  const rotationSlides = React.useMemo(() => {
+    const list = withoutShabbosSlides(repeatedSlides, shabbosNow.at, zmanimToday);
+    const bad = noPhotosKey ? noPhotosKey.split('|') : [];
+    const rest = bad.length ? list.filter((sl) => !(sl.type === 'GOOGLE_PHOTOS_SLIDE' && bad.includes(sl.googleAlbumId))) : list;
+    return rest.some((sl) => sl.enabled) ? rest : list;
+  }, [repeatedSlides, shabbosNow.at, zmanimToday, noPhotosKey]);
   // During Shabbos itself (settings.shabbos.during): 'sign' = one still page, 'off' = blank, both only with exact
   // zmanim and back to normal at nightfall by themselves; a manual Freeze still wins over them.
   const shabbosCover = shabbosNow.mode === 'off' || shabbosNow.mode === 'sign' ? shabbosNow.mode : null;
@@ -611,7 +617,7 @@ function AppContent() {
   }, []);
 
   const { status: sseStatus } = useSSE(handleSSE, handleFullState, { enabled: !_isDatePreview });
-  useAliveReport(!_isPreview && !_isDatePreview); // "I am painting": the server restarts a frozen screen (src/server/kioskWatchdog.js)
+  useAliveReport(!_isPreview && !_isDatePreview, noPhotosKey); // "I am painting": the server restarts a frozen screen (src/server/kioskWatchdog.js)
 
   // Report slide state to server on every slide change (real screen only, not preview or date preview).
   // The server stamps its own clock and rebroadcasts it to the admin Live Preview as `screen-slide`.
@@ -913,6 +919,7 @@ function AppContent() {
         settings={settings}
         hold={holdSlide}
         onVideoEnded={slideRotation.advance}
+        onNoPhotos={handleNoPhotos}
         onRequestDuration={slideRotation.currentSlide?.vlBig === 'short' ? undefined : slideRotation.setOverrideDuration}
         googleAlbums={state?.googleAlbums || []}
         schedule={effectiveSchedule}

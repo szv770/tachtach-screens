@@ -66,7 +66,7 @@ const VARIANTS = {
 };
 
 export default function SlideCarousel({
-  currentSlide, currentIndex, cache, tokens, settings, hold, onVideoEnded, onRequestDuration, googleAlbums,
+  currentSlide, currentIndex, cache, tokens, settings, hold, onVideoEnded, onRequestDuration, onNoPhotos,
   schedule, countdown, onCountdownComplete, rssCache, rssFeeds, portrait = false, portraitLayout = 'compact',
   dailyWords, dailyStories, dailyLetters, menu, menuNow, menuTz, averages, shiurim, shiurimCtx, shiurTags, occasions, occasionOffset = 0, dateISO, roster, chazan, customDays, shabbosModel,
 }) {
@@ -110,7 +110,7 @@ export default function SlideCarousel({
       case 'custom':
       case 'PINNED_SLIDE':
       case 'BOARD_SLIDE': return <AnnouncementSlide item={legacyItem(slide)} />;
-      case 'GOOGLE_PHOTOS_SLIDE': return <GooglePhotosSlide slide={slide} tokens={tokens} googleAlbums={googleAlbums} />;
+      case 'GOOGLE_PHOTOS_SLIDE': return <GooglePhotosSlide slide={slide} tokens={tokens} onNothing={onNoPhotos && !hold ? () => onNoPhotos(slide) : undefined} />;
       case 'RSS_SLIDE': return <RSSSlide slide={slide} tokens={tokens} rssCache={rssCache} rssFeeds={rssFeeds} />;
       case 'WEATHER': return <WeatherSlide cache={cache} settings={settings} />;
       case 'MIVTZAH_LEADERBOARD': return <MivtzahLeaderboardSlide cache={cache} tokens={tokens} />;

@@ -2,6 +2,7 @@
  * Gathers the plain facts the health check needs (src/shared/health.js judges them).
  * Read-only, nothing here writes. Relative names only; no secrets, no absolute paths.
  */
+import { albumTrouble } from './albumTrouble.js';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { readdir, stat, readFile } from 'fs/promises';
@@ -146,7 +147,7 @@ export async function collectHealth({ userId, clientNow } = {}) {
   const cloud = cloudNative() ? { ...(await cloudScreens(now)), storage: storageUsed(), jobs: await timedWork().catch(() => null) } : {};
   const albumRows = await Promise.all((Array.isArray(albums) ? albums : []).map(async (a) => {
     const st = await getAlbumStatus(a.url).catch(() => ({}));
-    return { id: a.id, name: a.name || a.title || '', status: st.status || 'not_synced', photoCount: st.photoCount || 0, lastSync: st.lastSync || null, error: st.error || null };
+    return { id: a.id, name: a.name || a.title || '', status: st.status || 'not_synced', photoCount: st.photoCount || 0, lastSync: st.lastSync || null, error: st.error || null, troubleSince: albumTrouble(a.id, now) };
   }));
   const tz = settings?.location?.timezone;
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: tz || undefined, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(now));

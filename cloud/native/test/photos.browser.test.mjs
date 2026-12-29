@@ -21,7 +21,7 @@ test('an album from the admin page to a screen that is open', { skip: chrome ? f
     return new Response('nothing here', { status: 404 });
   };
   const token = randomBytes(32).toString('hex'); const word = 'made-up-river-4821'; const cloud = await startCloud({ https: true, outside, alarms: true });
-  const school = await cloud.addSchool({ host: 'album.test', docs: { ...(await madeUpSchool({ adminToken: token })), 'live.json': { enabled: true, word, secret: randomBytes(32).toString('hex'), touchScreen: true, touchLive: true } } });
+  const school = await cloud.addSchool({ host: 'album.test', docs: { ...(await madeUpSchool({ adminToken: token })), 'slides.json': [{ id: 'other', type: 'SCHEDULE', enabled: true, duration: 5, order: 0 }], 'live.json': { enabled: true, word, secret: randomBytes(32).toString('hex'), touchScreen: true, touchLive: true } } });
   const at = `https://album.test:${(await cloud.mf.ready).port}`; const browser = await launch('album.test');
   try {
     const problems = []; const watch = (p) => { p.on('pageerror', (e) => problems.push(e.message)); p.on('console', (m) => { if (/Content Security|Refused/i.test(m.text())) problems.push(m.text()); }); };
@@ -38,6 +38,13 @@ test('an album from the admin page to a screen that is open', { skip: chrome ? f
     const seen = await (await visitor.waitForFunction(() => { const i = [...document.querySelectorAll('img')].find((x) => x.src.includes('/google-photos/')); if (!i?.complete || !i.naturalWidth) return null; const back = [...document.querySelectorAll('div')].map((d) => d.style.backgroundImage).find((b) => b.startsWith('url("data:image/jpeg')); return back ? [i.naturalWidth, i.naturalHeight, back.length] : null; }, { timeout: 40_000, polling: 300 })).jsonValue();
     assert.deepEqual(seen.slice(0, 2), [810, 1080]); assert.ok(seen[2] < 4000, `the soft backdrop is small: ${seen[2]}`);
     if (process.env.TT_SHOT) { await new Promise((r) => { setTimeout(r, 1500); }); await visitor.screenshot({ path: process.env.TT_SHOT.replace('.png', '-screen.png') }); }
+    // A screen that can not load one photo of it leaves the slide out instead of standing on an empty page.
+    const poor = await (await browser.createBrowserContext()).newPage(); let asked = 0; await poor.setRequestInterception(true);
+    poor.on('request', (r) => { if (/\/google-photos\/.+\.jpg/.test(r.url())) { asked++; r.abort(); } else r.continue(); });
+    await poor.goto(`${at}/live/${word}`, { waitUntil: 'load' });
+    for (let i = 0; i < 100 && asked < 8; i++) await new Promise((r) => { setTimeout(r, 200); });
+    await poor.waitForFunction(() => !/Loading photos/.test(document.body.innerText), { timeout: 8000, polling: 200 }).catch(() => {}); const then = asked; assert.ok(then >= 8, `${then} asked`);
+    assert.ok(!/Loading photos/.test(await poor.evaluate(() => document.body.innerText))); assert.ok(then < 40, 'it does not go through the whole album');
     assert.deepEqual(problems, []); assert.equal((await school.probe('timers')).open, 0);
   } finally { await browser.close(); await cloud.stop(); cloud.remove(); }
 });
