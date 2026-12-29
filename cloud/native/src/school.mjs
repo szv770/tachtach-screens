@@ -8,7 +8,8 @@ import { keyFrom, seal, unseal, validKey } from '../../gateway.mjs';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { startCopy } from './copy.mjs';
 import { Lines } from './lines.mjs';
-import { schoolFiles } from './videos.mjs';
+import { schoolBucket } from './files.mjs';
+import { schoolVideos } from './videos.mjs';
 import { zoneOr } from './schoolTime.mjs';
 import { withoutInternalHeaders } from './headers.mjs';
 import { VERSION } from '../out/meta.mjs';
@@ -25,6 +26,7 @@ const CUT_MS = 10 * 60_000; // all connections of a school are cut at most this 
 /** How long one job, and all jobs of one alarm together, may wait for other sites: a dead site must not keep a school awake. */
 export const LIMITS = { job: 30_000, alarm: 90_000 };
 /** Saving one of these changes nothing on a screen, so nobody is told. Anything else, also a document that is new one day, is news. */
+const FILE_LIST = /^files-/; // which files there are (app/swaps/fileStore.mjs): the slide or setting that shows one is the news
 const QUIET_DOCS = new Set([KEYS, 'users.json', 'activity.json', 'undo.json', 'push.json', 'oauth-codes.json', 'oauth-clients.json']);
 /** Who may hold a line depends on these. */
 const LINE_DOCS = new Set(['users.json', 'live.json', 'screens.json']);
@@ -94,7 +96,7 @@ export class School extends DurableObject {
     if (copy.jobs.PLAN_DOCS.includes(name) || (this.#lines.count() && copy.jobs.EDGE_DOCS.includes(name))) this.#planAgain = true;
     if (LINE_DOCS.has(name)) this.#lines.checkAll();
     if (HISTORY_DOCS.has(name)) this.#lines.tell('previews', 'history', {});
-    if (!QUIET_DOCS.has(name) && !reading.getStore()) this.#lines.news();
+    if (!QUIET_DOCS.has(name) && !FILE_LIST.test(name) && !reading.getStore()) this.#lines.news();
   }
   // Three steps of a save with a name of their own, so the tests can make each one slow or fail (test/harness-worker.mjs).
   async encrypt(name, bytes) {
@@ -149,7 +151,7 @@ export class School extends DurableObject {
       dir: `/tmp/${crypto.randomUUID()}`, port: freePort(), timezone: this.#zoneOf(docs.get('settings.json')), docs, previewKey: JSON.parse(docs.get(KEYS)).previewKey,
       store: { put: (n, j) => this.putDocument(n, j), remove: (n) => this.removeDocument(n), large: () => this.#large() },
       line: this.#lines.forApp(),
-      videos: schoolFiles(this.env.VIDEOS, this.schoolId),
+      files: schoolBucket(this.env.FILES, this.schoolId), videos: schoolVideos(this.env.FILES, this.schoolId, this.env.OWN_VIDEOS === '1'),
       lobby: { look: (code) => this.env.LOBBY.getByName(lobbyOf(code)).look(String(code)), claim: (code, { words, host, ticket }) => this.env.LOBBY.getByName(lobbyOf(code)).claim(String(code), { words: String(words), host: String(host), ticket: String(ticket) }) },
       log: (level, args) => this.log(level, args),
     });

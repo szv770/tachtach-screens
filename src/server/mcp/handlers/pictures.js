@@ -10,6 +10,7 @@ import crypto from 'node:crypto';
 import { apiOk, ToolError, result, clip } from './common.js';
 import { safeFetch, resolvePublic } from '../../safeFetch.js';
 import { readHeader } from '../../imageLimits.js';
+import { cloudUploads } from '../../cloudUploads.js';
 import { MAX_PICTURE_BYTES, MAX_BASE64_CHARS } from '../../../shared/pictureLimits.js';
 
 const FETCH_TIMEOUT_MS = 20_000;
@@ -60,7 +61,7 @@ async function plan(ctx, args) {
       const buf = decodeBase64(args.imageBase64);
       const kind = sniffImage(buf);
       if (!kind) throw new ToolError(WRONG_TYPE);
-      const h = await readHeader(buf);
+      const h = cloudUploads ? cloudUploads.asItIs(buf) : await readHeader(buf);
       size = ` (${h.width}x${h.height}, ${kind.ext.toUpperCase()}, ${Math.round(buf.length / 1024)} KB)`;
     }
   } catch (e) {

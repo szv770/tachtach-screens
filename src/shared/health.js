@@ -195,7 +195,7 @@ export function buildHealth(f = {}, now = Date.now()) {
   const d = f.disk;
   if (d && d.freeBytes != null) {
     const status = d.freeBytes < T.diskBadBytes ? 'bad' : d.freeBytes < T.diskWarnBytes ? 'warn' : 'ok';
-    checks.push(row('disk', 'This computer', 'Disk space', status, `${bytesLabel(d.freeBytes)} free${d.totalBytes ? ` of ${bytesLabel(d.totalBytes)}` : ''}.`,
+    checks.push(row('disk', 'This computer', f.cloud ? 'Room for pictures and files' : 'Disk space', status, `${bytesLabel(d.freeBytes)} free${d.totalBytes ? ` of ${bytesLabel(d.totalBytes)}` : ''}.`,
       status === 'ok' ? {} : { help: 'Clearing old uploads and backups frees space. If it stays low, delete pictures you no longer show.', fix: { action: 'cleanup', label: 'Clear old uploads', needs: 'settings.change' } }));
   } else {
     checks.push(row('disk', 'This computer', 'Disk space', 'info', 'Disk space could not be read on this computer.'));
@@ -262,8 +262,8 @@ export function buildHealth(f = {}, now = Date.now()) {
   }
   checks.push(row('audit', 'Alerts', 'Software updates', 'info', 'Dependency security checks are not run live here. Run "npm audit" on the server after updating, and see docs/security for the last review.'));
 
-  // A cloud school has no computer of its own: nobody there can look at its disk, its backups or its programs.
-  if (f.cloud) checks.splice(0, checks.length, ...checks.filter((k) => k.id !== 'audit' && (k.group !== 'This computer' || k.id.startsWith('large-'))).map((k) => ({ ...k, ...(k.group === 'This computer' ? { group: 'Storage' } : {}), ...(k.fix?.action === 'restart-screen' ? { fix: undefined } : {}) })));
+  // A cloud school has no computer of its own: nobody there can look at its backups or its programs. `disk` is the room for its files there.
+  if (f.cloud) checks.splice(0, checks.length, ...checks.filter((k) => k.id !== 'audit' && (k.group !== 'This computer' || ['disk', 'uploads'].includes(k.id) || k.id.startsWith('large-'))).map((k) => ({ ...k, ...(k.group === 'This computer' ? { group: 'Storage' } : {}), ...(k.fix?.action === 'restart-screen' ? { fix: undefined } : {}) })));
 
   const counts = { ok: 0, warn: 0, bad: 0, info: 0 };
   for (const k of checks) counts[k.status]++;

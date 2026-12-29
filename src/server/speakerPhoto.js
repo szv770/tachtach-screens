@@ -13,10 +13,7 @@
 import multer from 'multer';
 import sharp from 'sharp';
 import { v4 as uuidv4 } from 'uuid';
-import path from 'path';
-import { mkdir, unlink, writeFile } from 'fs/promises';
-import { existsSync } from 'fs';
-import { dataPath } from './dataDir.js';
+import * as files from './fileStore.js';
 import { clientError, isClientError } from './safeError.js';
 import { photoFile } from '../shared/shiurim.js';
 import { mediaGate } from './imageLimits.js';
@@ -25,10 +22,13 @@ export const MAX_BYTES = 10 * 1024 * 1024;
 const FULL = 800, THUMB = 160;
 const MAX_PIXELS = 40_000_000; // 40 MP is plenty for any phone
 
-export const photoUpload = multer({
+/** Reads the request: the picture is in req.file afterwards. The cloud version has its own (app/swaps/speakerPhoto.mjs): its pages send both sizes ready made. */
+export const photoForm = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: MAX_BYTES, files: 1, fields: 4 },
-});
+}).single('photo');
+/** Stores what photoForm read; null when there was no picture. */
+export const storeSent = async (req) => (req.file ? storePhoto(req.file.buffer) : null);
 
 /** 'jpeg' | 'png' | 'webp' from the first bytes, or null. */
 export function sniffPhoto(buf) {
@@ -39,9 +39,7 @@ export function sniffPhoto(buf) {
   return null;
 }
 
-const dir = () => dataPath('uploads');
-export const photoPath = (id, thumb = false) => path.join(dir(), photoFile(id, thumb));
-export const photoExists = (id) => existsSync(photoPath(id));
+export const photoExists = (id) => files.has('uploads', photoFile(id));
 
 /** Re-encode and store; returns { id }. Throws a client error for anything that is not a plain picture. */
 export async function storePhoto(buffer) {
@@ -61,12 +59,10 @@ async function storePhotoNow(buffer) {
     if (isClientError(e)) throw e;
     throw clientError('That picture could not be read. Try another one.');
   }
-  await mkdir(dir(), { recursive: true });
   try {
     const full = await img.clone().resize(FULL, FULL, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 84, mozjpeg: true }).toBuffer();
     const thumb = await img.clone().resize(THUMB, THUMB, { fit: 'cover', position: 'attention' }).jpeg({ quality: 78 }).toBuffer();
-    await writeFile(photoPath(id), full);
-    await writeFile(photoPath(id, true), thumb);
+    await files.putAll('uploads', [{ name: photoFile(id), bytes: full }, { name: photoFile(id, true), bytes: thumb }]);
   } catch {
     await removePhoto(id);
     throw clientError('That picture could not be processed. Try another one.');
@@ -77,5 +73,5 @@ async function storePhotoNow(buffer) {
 /** Delete both files of a photo asset id (a no-op for anything that is not a plain uuid). */
 export async function removePhoto(id) {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(String(id))) return;
-  await Promise.all([unlink(photoPath(id)).catch(() => {}), unlink(photoPath(id, true)).catch(() => {})]);
+  await files.remove('uploads', [photoFile(id), photoFile(id, true)]).catch(() => {});
 }

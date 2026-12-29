@@ -10,6 +10,7 @@ import { ensureMigrated, purgeArchived } from '../../../src/server/announcements
 import { migrateSettingsKeys } from '../../../src/server/settings-migrate.js';
 import { ensureBuiltinSlides } from '../../../src/server/builtin-slides.js';
 import { ensureDefaultCategories, ensureCategoryDefaultAlerts, ensureCategoryKinds } from '../../../src/server/scheduleStore.js';
+import { cleanFiles } from '../../../src/server/cleanup.js';
 import { freeze } from '../../../src/server/freeze.js';
 import { initCountdowns, countdownEdge, tellCountdownEdges } from '../../../src/server/countdown.js';
 import { fetchAll, fetchZmanimOnly } from '../../../src/fetchers/index.js';
@@ -106,7 +107,7 @@ const JOBS = {
   },
   averagesSheet: async () => { await syncSheet(); return true; },
   kiddushLevana: async () => { await recordKiddushLevana(); return true; },
-  cleanup: async () => { await purgeArchived(); await storedCodes().sweep(); return true; },
+  cleanup: async () => { await cleanFiles(); await purgeArchived(); await storedCodes().sweep(); return true; },
 };
 /** True only when it really worked. `ms` = how long it may wait for other sites. */
 export async function runJob(id, ms) {

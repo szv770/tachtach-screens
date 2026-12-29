@@ -48,6 +48,8 @@ import { forKiosk as storiesForKiosk, lettersForKiosk } from '../shared/dailySto
 import menuRouter from './routes/menu.js';
 import videoLinkRouter from './routes/videoLink.js';
 import { videoLinkStore } from './videoLinkStore.js';
+import * as files from './fileStore.js';
+import { filesGate } from './filesGate.js';
 import videosRouter from './routes/videos.js';
 import { videoStore } from './videoStore.js';
 import { send as sendVideo } from './videoFiles.js';
@@ -567,31 +569,13 @@ export function createApp() {
     app.use(express.static(DIST_DIR, { maxAge: '7d' }));
 
     // Serve uploaded fonts
-    app.use('/fonts', express.static(dataPath('fonts'), {
-      maxAge: '30d',
-      setHeaders: (res) => {
-        res.setHeader('X-Content-Type-Options', 'nosniff');
-        res.setHeader('Access-Control-Allow-Origin', '*');
-      },
-    }));
+    app.use('/fonts', filesGate, files.serve('fonts'));
 
     // Serve uploaded images with safe content-type restrictions
-    app.use('/uploads', express.static(dataPath('uploads'), {
-      maxAge: '7d',
-      setHeaders: (res) => {
-        res.setHeader('X-Content-Type-Options', 'nosniff');
-        res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; media-src 'self'");
-      },
-    }));
+    app.use('/uploads', filesGate, files.serve('uploads'));
 
     // Serve Google Photos cached images
-    app.use('/google-photos', googlePhotosGate, express.static(dataPath('google-photos'), {
-      maxAge: '1d',
-      setHeaders: (res) => {
-        res.setHeader('X-Content-Type-Options', 'nosniff');
-        res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'");
-      },
-    }));
+    app.use('/google-photos', googlePhotosGate, files.serve('google-photos'));
 
     // Kiosk screen SPA (also handles /error page — same SPA, pathname detected client-side)
     app.get('/screen', (_req, res) => {
@@ -608,31 +592,13 @@ export function createApp() {
     });
   } else {
     // Serve uploaded fonts (dev mode)
-    app.use('/fonts', express.static(dataPath('fonts'), {
-      maxAge: '30d',
-      setHeaders: (res) => {
-        res.setHeader('X-Content-Type-Options', 'nosniff');
-        res.setHeader('Access-Control-Allow-Origin', '*');
-      },
-    }));
+    app.use('/fonts', filesGate, files.serve('fonts'));
 
     // Serve uploaded images (dev mode) with safe content-type restrictions
-    app.use('/uploads', express.static(dataPath('uploads'), {
-      maxAge: '7d',
-      setHeaders: (res) => {
-        res.setHeader('X-Content-Type-Options', 'nosniff');
-        res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; media-src 'self'");
-      },
-    }));
+    app.use('/uploads', filesGate, files.serve('uploads'));
 
     // Serve Google Photos cached images (dev mode)
-    app.use('/google-photos', googlePhotosGate, express.static(dataPath('google-photos'), {
-      maxAge: '1d',
-      setHeaders: (res) => {
-        res.setHeader('X-Content-Type-Options', 'nosniff');
-        res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'");
-      },
-    }));
+    app.use('/google-photos', googlePhotosGate, files.serve('google-photos'));
 
     // Development — no built files
     const devMsg = 'Run `npm run build` first, or use the Vite dev server on port 5173.';

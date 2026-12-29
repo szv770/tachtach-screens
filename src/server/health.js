@@ -4,12 +4,13 @@
  */
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { readdir, stat, statfs, readFile } from 'fs/promises';
+import { readdir, stat, readFile } from 'fs/promises';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { X509Certificate } from 'crypto';
 import { readJSON } from './storage.js';
 import { dataDir } from './dataDir.js';
+import * as files from './fileStore.js';
 import { largeDocuments } from './cloudStore.js';
 import { getScreenState, getAlive, getWatchdogStatus } from './screenState.js';
 import { kioskRestartState } from './kioskRestart.js';
@@ -62,23 +63,6 @@ export function screenStatus() {
   };
 }
 
-let dirMemo = { mtime: null, v: null };
-// Uploads are write-once, so the folder's own modified time says when to look again (a Fix that clears files shows at once).
-async function uploadsInfo() {
-  const dir = path.join(DATA, 'uploads');
-  let mtime = null;
-  try { mtime = (await stat(dir)).mtimeMs; } catch { /* no uploads dir yet */ }
-  if (dirMemo.v && mtime !== null && dirMemo.mtime === mtime) return dirMemo.v;
-  let bytes = 0; let count = 0;
-  try {
-    for (const f of await readdir(dir)) {
-      try { const st = await stat(path.join(dir, f)); if (st.isFile()) { bytes += st.size; count++; } } catch { /* vanished */ }
-    }
-  } catch { /* no uploads dir yet */ }
-  dirMemo = { mtime, v: { bytes, count } };
-  return dirMemo.v;
-}
-
 async function backupsInfo() {
   let count = 0; let newest = 0;
   try {
@@ -111,13 +95,6 @@ async function ntpSynced() {
   return v;
 }
 
-async function diskInfo() {
-  try {
-    const s = await statfs(DATA);
-    return { freeBytes: Number(s.bavail) * Number(s.bsize), totalBytes: Number(s.blocks) * Number(s.bsize) };
-  } catch { return null; }
-}
-
 /** @param {{ userId: string, clientNow?: number }} who */
 export async function collectHealth({ userId, clientNow } = {}) {
   const now = Date.now();
@@ -126,7 +103,7 @@ export async function collectHealth({ userId, clientNow } = {}) {
     readJSON('settings.json').catch(() => null),
     readJSON('rss-feeds.json').catch(() => []),
     readJSON('google-albums.json').catch(() => []),
-    uploadsInfo(), backupsInfo(), certInfo(), diskInfo(),
+    files.usage('uploads'), backupsInfo(), certInfo(), files.space(),
     pdfToolsAvailable().catch(() => null), ntpSynced(),
     userId ? subscriptionCount(userId).catch(() => 0) : 0,
   ]);

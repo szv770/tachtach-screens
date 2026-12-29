@@ -5,7 +5,8 @@ import { v4 as uuidv4 } from 'uuid';
 import path from 'path';
 import { dataPath } from './dataDir.js';
 import { fileURLToPath } from 'url';
-import { mkdir, unlink, readdir, writeFile, stat } from 'fs/promises';
+import { mkdir } from 'fs/promises';
+import * as files from './fileStore.js';
 import { extraPagesIn } from '../shared/pdfPages.js';
 import { safeSharp, readHeader, mediaGate } from './imageLimits.js';
 
@@ -62,14 +63,14 @@ async function convertImage(buffer, mimetype, box) {
     .toBuffer();
   const { dominant } = await sharp(fitted).stats();
   const dominantColor = `rgb(${dominant.r},${dominant.g},${dominant.b})`;
-  await writeFile(path.join(UPLOAD_DIR, filename), fitted);
+  await files.put('uploads', filename, fitted);
 
   const blurFilename = `${id}-blur.jpg`;
-  await sharp(fitted)
+  await files.put('uploads', blurFilename, await sharp(fitted)
     .resize(64, 36, { fit: 'cover' })
     .blur(8)
     .jpeg({ quality: 60 })
-    .toFile(path.join(UPLOAD_DIR, blurFilename));
+    .toBuffer());
 
   return { id, filename, blurFilename, width: metadata.width, height: metadata.height, dominantColor, mediaType: 'image' };
 }
@@ -82,16 +83,16 @@ export async function processGif(buffer) {
   const id = uuidv4();
   const filename = `${id}.gif`;
   const meta = await readHeader(buffer);
-  await writeFile(path.join(UPLOAD_DIR, filename), buffer);
+  await files.put('uploads', filename, buffer);
 
   // Create a static blur placeholder from the first frame
   const blurFilename = `${id}-blur.jpg`;
   try {
-    await mediaGate.run(() => sharp(buffer, safeSharp({ animated: false }))
+    await files.put('uploads', blurFilename, await mediaGate.run(() => sharp(buffer, safeSharp({ animated: false }))
       .resize(64, 36, { fit: 'cover' })
       .blur(8)
       .jpeg({ quality: 60 })
-      .toFile(path.join(UPLOAD_DIR, blurFilename)));
+      .toBuffer()));
   } catch {
     // If sharp can't handle the GIF, skip blur
   }
@@ -106,7 +107,7 @@ export async function processVideo(buffer, mimetype) {
   const id = uuidv4();
   const ext = mimetype === 'video/webm' ? 'webm' : 'mp4';
   const filename = `${id}.${ext}`;
-  await writeFile(path.join(UPLOAD_DIR, filename), buffer);
+  await files.put('uploads', filename, buffer);
 
   return { id, filename, mediaType: 'video' };
 }
@@ -121,12 +122,7 @@ export async function deleteMedia(id) {
   if (!id || !UUID_REGEX.test(id)) {
     throw new Error('Invalid media ID format');
   }
-  const files = await readdir(UPLOAD_DIR);
-  for (const file of files) {
-    if (file.startsWith(id)) {
-      await unlink(path.join(UPLOAD_DIR, file)).catch(() => {});
-    }
-  }
+  await files.remove('uploads', (await files.names('uploads')).filter((f) => f.startsWith(id))).catch(() => {});
 }
 
 // Keep backward compat alias
@@ -138,19 +134,16 @@ const MAIN_FILE = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 const sizeCache = new Map(); // filename -> { width, height } (pictures only; files never change once written)
 
 export async function listMedia() {
-  let files = [];
-  try { files = await readdir(UPLOAD_DIR); } catch { return []; }
-  const names = new Set(files);
+  const all = await files.list('uploads').catch(() => []);
+  const names = new Set(all.map((f) => f.name));
   const items = [];
-  for (const filename of files) {
+  for (const { name: filename, bytes, at, width, height } of all) {
     const m = filename.match(MAIN_FILE);
     if (!m) continue;
     const [, id, extRaw] = m;
     const ext = extRaw.toLowerCase();
     const mediaType = ext === 'gif' ? 'gif' : (ext === 'mp4' || ext === 'webm') ? 'video' : 'image';
-    let st;
-    try { st = await stat(path.join(UPLOAD_DIR, filename)); } catch { continue; }
-    let dims = sizeCache.get(filename);
+    let dims = width ? { width, height } : sizeCache.get(filename); // the cloud version keeps the size in its list
     if (!dims && mediaType !== 'video') {
       try {
         const meta = await sharp(path.join(UPLOAD_DIR, filename), { animated: false }).metadata();
@@ -161,7 +154,7 @@ export async function listMedia() {
     // A PDF is page 1 as <id>.jpg plus <id>-p02.jpg ... : one library row, mediaType 'pdf'.
     const extra = mediaType === 'image' ? extraPagesIn(id, names) : [];
     items.push({
-      id, filename, mediaType: extra.length ? 'pdf' : mediaType, pages: extra.length ? 1 + extra.length : undefined, bytes: st.size, uploadedAt: st.mtimeMs,
+      id, filename, mediaType: extra.length ? 'pdf' : mediaType, pages: extra.length ? 1 + extra.length : undefined, bytes, uploadedAt: at,
       width: dims?.width, height: dims?.height,
       blurFilename: names.has(`${id}-blur.jpg`) ? `${id}-blur.jpg` : undefined,
     });

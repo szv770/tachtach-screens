@@ -1,10 +1,12 @@
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { readdir, unlink, stat, rmdir } from 'fs/promises';
+import { readdir, unlink, stat } from 'fs/promises';
 import { existsSync } from 'fs';
 import { readJSON } from './storage.js';
 import { dataDir } from './dataDir.js';
 import { uploadFilesFromSettings, uploadFilesFromOccasions, isFileReferenced } from '../shared/uploadRefs.js';
+import * as files from './fileStore.js';
+import { forgetDocument } from './cloudStore.js';
 import { purgeArchived } from './announcements-store.js';
 import { shiurimPhotoIds } from './shiurimStore.js';
 import { photoFile } from '../shared/shiurim.js';
@@ -13,7 +15,6 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PROJECT_ROOT = path.resolve(__dirname, '../..');
 const DATA_DIR = dataDir();
-const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
 const GP_DIR = path.join(DATA_DIR, 'google-photos');
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -72,28 +73,19 @@ async function getReferencedUploadFiles() {
 async function cleanUploads() {
   const result = { deletedFiles: [], freedBytes: 0 };
 
-  if (!existsSync(UPLOADS_DIR)) return result;
-
   const referencedFiles = await getReferencedUploadFiles();
-  const files = await readdir(UPLOADS_DIR);
   const now = Date.now();
 
-  for (const file of files) {
-    if (isFileReferenced(file, referencedFiles)) continue;
-
-    const filePath = path.join(UPLOADS_DIR, file);
+  for (const { name, bytes, at } of await files.list('uploads')) {
+    if (isFileReferenced(name, referencedFiles)) continue;
+    // Grace period: skip files newer than 24 hours
+    if (now - at < DAY_MS) continue;
     try {
-      const info = await stat(filePath);
-      // Grace period: skip files newer than 24 hours
-      if (now - info.mtimeMs < DAY_MS) continue;
-
-      await unlink(filePath);
-      result.deletedFiles.push(`uploads/${file}`);
-      result.freedBytes += info.size;
+      await files.remove('uploads', name);
+      result.deletedFiles.push(`uploads/${name}`);
+      result.freedBytes += bytes;
     } catch (err) {
-      if (err.code !== 'ENOENT') {
-        console.error(`[cleanup] Failed to delete ${file}:`, err.message);
-      }
+      console.error(`[cleanup] Failed to delete ${name}:`, err.message);
     }
   }
 
@@ -108,8 +100,6 @@ async function cleanUploads() {
 async function cleanGooglePhotos() {
   const result = { deletedFiles: [], freedBytes: 0 };
 
-  if (!existsSync(GP_DIR)) return result;
-
   const albums = (await readJSON('google-albums.json')) ?? [];
 
   // Collect all referenced album IDs from the config
@@ -118,29 +108,18 @@ async function cleanGooglePhotos() {
     if (album.albumId) referencedAlbumIds.add(album.albumId);
   }
 
-  const entries = await readdir(GP_DIR, { withFileTypes: true });
-
-  for (const entry of entries) {
-    // Album directories
-    if (entry.isDirectory()) {
-      if (referencedAlbumIds.has(entry.name)) continue;
-
-      const dirPath = path.join(GP_DIR, entry.name);
-      try {
-        const files = await readdir(dirPath);
-        for (const file of files) {
-          const filePath = path.join(dirPath, file);
-          const info = await stat(filePath);
-          result.freedBytes += info.size;
-          await unlink(filePath);
-        }
-        await rmdir(dirPath);
-        result.deletedFiles.push(`google-photos/${entry.name}/`);
-      } catch (err) {
-        console.error(`[cleanup] Failed to remove album dir ${entry.name}:`, err.message);
-      }
+  for (const album of await files.folders('google-photos')) {
+    if (referencedAlbumIds.has(album)) continue;
+    try {
+      result.freedBytes += await files.removeFolder('google-photos', album);
+      result.deletedFiles.push(`google-photos/${album}/`);
+    } catch (err) {
+      console.error(`[cleanup] Failed to remove album dir ${album}:`, err.message);
     }
+  }
 
+  if (!existsSync(GP_DIR)) return result;
+  for (const entry of await readdir(GP_DIR, { withFileTypes: true })) {
     // Manifest JSON files (albumId.json)
     if (entry.isFile() && entry.name.endsWith('.json')) {
       const albumId = entry.name.replace('.json', '');
@@ -151,6 +130,7 @@ async function cleanGooglePhotos() {
         const info = await stat(filePath);
         result.freedBytes += info.size;
         await unlink(filePath);
+        await forgetDocument(`google-photos/${entry.name}`);
         result.deletedFiles.push(`google-photos/${entry.name}`);
       } catch (err) {
         if (err.code !== 'ENOENT') {
@@ -204,6 +184,14 @@ async function cleanBackupsAndTmp() {
   return result;
 }
 
+/** Pictures and albums nothing points at any more (also a job of the cloud version). */
+export async function cleanFiles() {
+  const uploads = await cleanUploads();
+  const gp = await cleanGooglePhotos();
+  await files.sweep();
+  return { deletedFiles: [...uploads.deletedFiles, ...gp.deletedFiles], freedBytes: uploads.freedBytes + gp.freedBytes };
+}
+
 /**
  * Run the full cleanup: uploads, Google Photos, backups, and tmp files.
  * @returns {Promise<{ deletedFiles: string[], freedBytes: number }>}
@@ -211,8 +199,7 @@ async function cleanBackupsAndTmp() {
 export async function runCleanup() {
   console.log('[cleanup] Starting storage cleanup...');
 
-  const uploads = await cleanUploads();
-  const gp = await cleanGooglePhotos();
+  const kept = await cleanFiles();
   const bak = await cleanBackupsAndTmp();
 
   // Archived announcements (ended N days ago, settings.announcements.archiveDays,
@@ -223,8 +210,8 @@ export async function runCleanup() {
     console.error('[cleanup] Announcement archive purge failed:', err.message);
   }
 
-  const deletedFiles = [...uploads.deletedFiles, ...gp.deletedFiles, ...bak.deletedFiles];
-  const freedBytes = uploads.freedBytes + gp.freedBytes + bak.freedBytes;
+  const deletedFiles = [...kept.deletedFiles, ...bak.deletedFiles];
+  const freedBytes = kept.freedBytes + bak.freedBytes;
 
   if (deletedFiles.length > 0) {
     const freedMB = (freedBytes / (1024 * 1024)).toFixed(2);

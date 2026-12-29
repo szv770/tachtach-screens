@@ -10,7 +10,7 @@ import express, { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { shiurimStore } from '../shiurimStore.js';
 import * as S from '../../shared/shiurim.js';
-import { photoUpload, storePhoto, removePhoto, photoExists, MAX_BYTES } from '../speakerPhoto.js';
+import { photoForm, storeSent, removePhoto, photoExists, MAX_BYTES } from '../speakerPhoto.js';
 import { isClientError } from '../safeError.js';
 import { effectiveCaps, can } from '../../shared/permissions.js';
 
@@ -67,10 +67,10 @@ function refuseTakeover(req, res) {
 }
 
 /** A photo id in a body must be one this server made (the file exists); anything else is dropped. */
-function checkPhoto(input) {
+async function checkPhoto(input) {
   if (!input || !('photo' in input) || input.photo == null) return input;
   const p = S.normalizePhoto(input.photo);
-  if (!p || !photoExists(p.id)) throw new S.ShiurimError('That photo is not on the screen box any more. Add it again.');
+  if (!p || !(await photoExists(p.id))) throw new S.ShiurimError('That photo is not on the screen box any more. Add it again.');
   return { ...input, photo: p };
 }
 
@@ -85,13 +85,16 @@ router.put('/shiurim/settings', async (req, res) => {
 // People (the rebbeim) ─ { name, nameHe, photo? }
 router.post('/shiurim/people', async (req, res) => {
   try {
-    const input = checkPhoto(body(req));
+    const input = await checkPhoto(body(req));
     const r = await shiurimStore.mutateWith(undefined, (f) => S.upsertPerson(f, input));
     await send(res, r.file, { id: r.id });
   } catch (e) { fail(res, e); }
 });
 router.put('/shiurim/people/:id', async (req, res) => {
-  try { await send(res, (await shiurimStore.mutateWith(undefined, (f) => S.upsertPerson(f, checkPhoto(body(req)), req.params.id))).file); } catch (e) { fail(res, e); }
+  try {
+    const input = await checkPhoto(body(req));
+    await send(res, (await shiurimStore.mutateWith(undefined, (f) => S.upsertPerson(f, input, req.params.id))).file);
+  } catch (e) { fail(res, e); }
 });
 router.post('/shiurim/people/:id/move', async (req, res) => {
   try { await send(res, await shiurimStore.mutate(undefined, (f) => S.movePerson(f, req.params.id, Number(body(req).dir) < 0 ? -1 : 1))); } catch (e) { fail(res, e); }
@@ -124,7 +127,7 @@ router.delete('/shiurim/shiurim/:id', async (req, res) => {
 router.post('/shiurim/guests', guestPost, async (req, res) => {
   try {
     if (refuseTakeover(req, res)) return;
-    const input = checkPhoto(body(req));
+    const input = await checkPhoto(body(req));
     const r = await shiurimStore.mutateWith(undefined, tk(req, (f) => S.upsertGuest(f, input)));
     await send(res, r.file, { id: r.id });
   } catch (e) { fail(res, e); }
@@ -132,7 +135,8 @@ router.post('/shiurim/guests', guestPost, async (req, res) => {
 router.put('/shiurim/guests/:id', async (req, res) => {
   try {
     if (refuseTakeover(req, res)) return;
-    await send(res, (await shiurimStore.mutateWith(undefined, tk(req, (f) => S.upsertGuest(f, checkPhoto(body(req)), req.params.id)))).file);
+    const input = await checkPhoto(body(req));
+    await send(res, (await shiurimStore.mutateWith(undefined, tk(req, (f) => S.upsertGuest(f, input, req.params.id)))).file);
   } catch (e) { fail(res, e); }
 });
 router.delete('/shiurim/guests/:id', async (req, res) => {
@@ -153,15 +157,16 @@ async function dropPhoto(res, kind, id) {
 
 // Upload one photo: multipart field 'photo' -> { id }. It is only attached when a person/guest is saved with { photo: { id, focus } }.
 router.post('/shiurim/photo', photoPost, (req, res, next) => {
-  photoUpload.single('photo')(req, res, (err) => {
+  photoForm(req, res, (err) => {
     if (!err) return next();
     if (err.code === 'LIMIT_FILE_SIZE') return res.status(413).json({ error: `That picture is too big (the limit is ${MAX_BYTES / 1024 / 1024} MB).` });
     return res.status(400).json({ error: isClientError(err) ? err.message : 'Upload rejected.' });
   });
 }, async (req, res) => {
   try {
-    if (!req.file) return res.status(400).json({ error: 'No picture was sent.' });
-    res.status(201).json(await storePhoto(req.file.buffer));
+    const saved = await storeSent(req);
+    if (!saved) return res.status(400).json({ error: 'No picture was sent.' });
+    res.status(201).json(saved);
   } catch (e) { fail(res, e); }
 });
 

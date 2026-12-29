@@ -31,7 +31,8 @@ const PACKAGE_SWAPS = {
 };
 const SOURCE_SWAPS = {
   'src/server/safeFetch.js': 'safeFetch.mjs', 'src/server/cloudStore.js': 'cloudStore.mjs', 'src/server/selfFetch.js': 'selfFetch.mjs',
-  'src/server/sse.js': 'sse.mjs', 'src/server/lobby.js': 'lobby.mjs', 'src/server/videoFiles.js': 'videoFiles.mjs', 'src/server/mcp/executor.js': 'executor.mjs', 'src/server/mcp/previewToken.js': 'previewToken.mjs',
+  'src/server/sse.js': 'sse.mjs', 'src/server/lobby.js': 'lobby.mjs', 'src/server/videoFiles.js': 'videoFiles.mjs', 'src/server/fileStore.js': 'fileStore.mjs', 'src/server/cloudUploads.js': 'cloudUploads.mjs', 'src/server/speakerPhoto.js': 'speakerPhoto.mjs',
+  'src/server/mcp/executor.js': 'executor.mjs', 'src/server/mcp/previewToken.js': 'previewToken.mjs',
 };
 
 const appPlugin = (seen) => ({
