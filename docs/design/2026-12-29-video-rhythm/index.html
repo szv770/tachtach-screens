@@ -37,7 +37,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2
 .box .r{padding:5px 0}.box{background:var(--card);border-radius:24px;padding:26px 30px;transition:opacity .55s,transform 1.1s var(--e);overflow:hidden}
 .box h3{margin:0 0 12px;font:700 29px/1.2 Manrope;color:var(--gold)}
 .hid{opacity:0;pointer-events:none}
-.pg{left:420px;top:36px;width:1144px;height:828px;padding:44px 54px;z-index:2}
+.pg{left:688px;top:24px;width:888px;height:852px;padding:44px 48px;z-index:2}
 .pg h3{font-size:44px;margin-bottom:22px}
 .box.big .r{font-size:44px;padding:12px 0;border-top:1px solid var(--line)}.now{color:var(--gold)}
 .ph{display:grid;grid-template-columns:1.6fr 1fr;grid-template-rows:1fr 1fr;gap:18px;height:650px}.ph i{border-radius:18px}.ph i:first-child{grid-row:span 2}
@@ -76,15 +76,15 @@ ul{padding-left:20px;margin:0;max-width:72ch}li{margin:7px 0;color:var(--dim)}
 <h2>Rules so that it stays readable</h2>
 <ul><li><b>The clock never leaves its corner.</b> Whatever changes, people know where to look.</li><li><b>Nothing moves while you read it.</b> A page stays as long as its text needs, and at least 20 seconds.</li><li><b>One movement at a time,</b> about a second and a half, and always the same way back.</li><li><b>Text on a page is half again as big</b> as in the small boxes, so it can be read from across the hall.</li><li><b>The video is moved, never loaded again,</b> so it goes on in the same sentence.</li></ul>
 <h2>Pausing: one thing to know</h2>
-<p>Our own videos can really pause and go on where they stopped. A live stream from another company probably can't: a "pause" there means it is taken away, and when it comes back you have missed that minute. That is why the video in "Step aside" and "Changing shapes" gets small and keeps talking.</p>
+<p>Our own videos can really pause and go on where they stopped. A live stream from another company probably can't: a "pause" there means it is taken away, and when it comes back you have missed that minute. That is why the video in "Step aside" and "Changing shapes" gets smaller and keeps talking.</p>
 <script>{
 const $=i=>document.getElementById(i),row=(a,b,c)=>`<div class="r ${c||''}"><span>${a}</span><b>${b}</b></div>`;
 const SCHED=row('Shacharis','8:30')+row('Seder','10:00')+row('Lunch, now','12:15','now')+row('Mincha','1:15')+row('Seder','1:40')+row('Supper','6:30')+row('Night seder','7:30')+row('Maariv','9:15');
 const PAGES=[['Today',SCHED],['Test averages',row('1&ensp;Mendy K.','98','now')+row('2&ensp;Levi R.','96')+row('3&ensp;Shmuel G.','95')+row('4&ensp;Yossi B.','93')+row('5&ensp;Dovid L.','92')+row('6&ensp;Zalman F.','90')+row('7&ensp;Moshe S.','89')+row('8&ensp;Avi W.','88')],['Zmanim',row('Netz','7:06')+row('Shema','9:41')+row('Tefilla','10:32')+row('Chatzos','12:14')+row('Mincha Gedola','12:39')+row('Plag','3:46','now')+row('Shkia','4:39')+row('Tzeis','5:07')],['This week in pictures','<div class="ph"><i style="background:linear-gradient(150deg,#c08a4a,#5b3a22)"></i><i style="background:linear-gradient(150deg,#5f8a86,#24413c)"></i><i style="background:linear-gradient(150deg,#8579a8,#363149)"></i></div>']];
 const SMALL=[['Chazan today',row('Mincha','Levi R.')+row('Maariv','Avi W.')],['Weather',row('Now','51°')+row('Tonight','38°')],['Birthday',row('Shmuel G.','15')+row('Dovid L.','14')],['Daily study',row('Chumash','Shemos, 3rd')+row('Tehillim','90 to 96')],['Countdown',row('Test in Gemara','3 days')+row('Shabbos in','3 days')]];
-const POS={W:[400,0,1],R:[24,672,.29],P:[24,672,.29],S:[400,0,.6667],C:[0,0,1.33334]};
-const NAME={W:'Video big',R:'Reading, video small',P:'Reading, video paused',S:'Side by side',C:'Full screen'};
-const RH={A:['Step aside','The video gets small, keeps playing, and a page to read takes its place'],B:['Pause and read','The video stops, you read, then it goes on where it was'],C:['Changing shapes','Big, side by side, reading and full screen take turns']};
+const POS={W:[400,0,1],R:[24,516,.5334],P:[24,516,.5334],S:[400,0,.6667],C:[0,0,1.33334]};
+const NAME={W:'Video big',R:'Reading, video beside it',P:'Reading, video paused',S:'Side by side',C:'Full screen'};
+const RH={A:['Step aside','The video gets smaller, keeps playing, and a page to read takes its place'],B:['Pause and read','The video stops, you read, then it goes on where it was'],C:['Changing shapes','Big, side by side, reading and full screen take turns']};
 let rh='C',every=4,stay=60,x=15,on=true,t=0,vt=754,seg=null,last=performance.now(),plan=[],page=-1,sm=0,smAt=0;
 const build=()=>{const w=every*60;plan=rh==='C'?[['W',w*.75],['S',stay],['W',w*.6],['R',stay],['C',w*.6],['S',stay]]:[['W',w],[rh==='A'?'R':'P',stay],['W',w],[rh==='A'?'R':'P',stay]];let s=0;plan=plan.map(([k,d])=>{const o={k,d,s};s+=d;return o});plan.sum=s;$('tl').innerHTML=plan.map((p,i)=>`<button data-i="${i}" data-k="${p.k}" style="flex:${p.d} 1 0" aria-label="${NAME[p.k]}">${NAME[p.k]}</button>`).join('')+'<s id="head"></s>';seg=null};
 const small=()=>{for(const[i,e]of[[0,$('a')],[1,$('b')]]){const m=SMALL[(sm+i)%SMALL.length];e.innerHTML=`<h3>${m[0]}</h3>${m[1]}`}};

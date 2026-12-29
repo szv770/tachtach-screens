@@ -111,6 +111,7 @@ Owner: "every couple of minutes the video gets paused for a minute maybe, or min
 - Proposed: the rhythm follows the schedule (before davening mostly reading, meals and breaks changing shapes, seder calm, night step aside).
 - Rules: the clock never leaves its corner; nothing moves while it is read (time follows length, 20 s at least); one movement at a time; the player is only moved with `transform` from its fixed 1200x675 place, never loaded again or resized (that would reload a frame).
 - A strange site's player can not be paused: there "paused" = taken away. Small and still talking works for every kind.
+- **Owner 2026-12-29: likes a few of them; the small video in the corner (348x196) was too small.** Now 640x360 (3.4 times the area), the page beside it 888 wide. Never smaller than that.
 - To measure on the real stick before building: a playing video that is scaled, in the stick's web view.
 
 ## Open
