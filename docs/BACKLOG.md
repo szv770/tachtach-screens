@@ -74,3 +74,8 @@ Also: collect the owner's real-use annoyances in `docs/BACKLOG.md` as they come.
 ## 2026-11-17 (owner)
 - **Desktop click-to-edit**: on a computer, let the owner click a thing on the preview (a letter's line, a Spotlight text, a day's name) and edit that exact piece in place, instead of hunting through the forms. Start with letters (Daily Letter + posts) and the Spotlight story.
 - **A letter that stays up after its day**: a letter from a few days ago was still on the screen. Cause to confirm on the Pi (the Daily Letter rotation repeats the same letter when the pool has only one; or a posted letter without an end date). Idea: a letter can have 'show until' / 'only on its day', and the Daily Letter slide skips itself when nothing is planned for today (owner to confirm).
+
+## 2026-12-29 (owner, not now: usage)
+- **Video layout, English and Hebrew together:** the choice "both" shows only one language in the layout with video. Wanted: (1) the setting says what really happens, or a popup tells it; (2) both languages at once if the owner really wants it.
+- **Preview of posts and messages in the layout that is on:** the preview shows how it looks in the video layout too, not only in Classic.
+- **A rail that moves:** the rail can scroll or change by itself and show several things in turn (fits the settled "three-row carousel"; one moving element only, see GOTCHAS).
