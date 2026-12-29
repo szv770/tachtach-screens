@@ -201,7 +201,7 @@ export function buildHealth(f = {}, now = Date.now()) {
     checks.push(row('disk', 'This computer', f.cloud ? 'Room for pictures and files' : 'Disk space', status, `${bytesLabel(d.freeBytes)} free${d.totalBytes ? ` of ${bytesLabel(d.totalBytes)}` : ''}.`,
       status === 'ok' ? {} : { help: 'Clearing old uploads and backups frees space. If it stays low, delete pictures you no longer show.', fix: { action: 'cleanup', label: 'Clear old uploads', needs: 'settings.change' } }));
   } else {
-    checks.push(row('disk', 'This computer', 'Disk space', 'info', 'Disk space could not be read on this computer.'));
+    if (!f.cloud) checks.push(row('disk', 'This computer', 'Disk space', 'info', 'Disk space could not be read on this computer.'));
   }
   if (f.uploadsBytes != null) {
     const big = f.uploadsBytes >= T.uploadsWarnBytes;

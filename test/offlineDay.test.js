@@ -112,5 +112,12 @@ test('the clock of a stick that starts from its own copy', async () => {
   c.learnFromCopy(copy(now - H, now - 30 * 864e5), { sameSession: false }); assert.equal(c.timeUnknown(), false); near(c.serverNow(), now); // was a month behind and is right now
   c.learnFromCopy(copy(now + 5 * H, now - H), { sameSession: false }); assert.equal(c.timeUnknown(), true, 'it was wrong and may have been reset');
   c.learnFromCopy(copy(now + 5 * H, now - H), { sameSession: true }); assert.equal(c.timeUnknown(), false, 'only the page was loaded again'); near(c.serverNow(), now + 6 * H);
+  // In the cloud's pages `Date` itself is put right (cloud/native/page/clock.js): from the copy it must not be put right a second time.
+  const said = []; globalThis.__ttClock = { device: () => now - 60_000, learn: (at, zone) => said.push([at, zone]) };
+  try {
+    const r = copy(now - 5 * H, now - 5 * H - 60_000); r.headers.set('x-tt-zone', 'America/Chicago'); c.learnFromCopy(r);
+    assert.deepEqual(said, [[now, 'America/Chicago']]); near(c.serverNow(), now); assert.equal(c.fromCopy(), true);
+    c.learnServerTime(new Response('', { headers: { 'x-tt-now': String(now), 'x-tt-zone': 'America/Chicago' } })); assert.equal(c.fromCopy(), false, 'online again'); assert.equal(c.lastHeard(), now);
+  } finally { delete globalThis.__ttClock; }
   c.learnServerTime({ ok: true, headers: new Headers({ 'x-tt-now': String(now) }) }); near(c.serverNow(), now); assert.equal(c.fromCopy(), false); assert.equal(c.timeUnknown(), false);
 });

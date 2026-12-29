@@ -76,9 +76,10 @@ async function takeFile(request, file, bytes, bucket, school) {
   } catch (e) { console.error(`[files] in: ${e.name}`); return no(502, 'The file could not be saved. Please try again.'); }
 }
 
-/** `x-tt-now` is for the page (its clock may be wrong); every other x-tt- header is between the school and this door. */
+/** For the page: the school's clock and zone (its own may be wrong), and "you are a TV, keep a copy". Every other x-tt- header is between the school and this door. */
+const FOR_PAGES = new Set(['x-tt-now', 'x-tt-zone', 'x-tt-tv']);
 function withoutOurs(said) {
-  const ours = [...said.headers.keys()].filter((k) => k.startsWith('x-tt-') && k !== 'x-tt-now');
+  const ours = [...said.headers.keys()].filter((k) => k.startsWith('x-tt-') && !FOR_PAGES.has(k));
   if (!ours.length) return said;
   const out = new Response(said.body, said); for (const k of ours) out.headers.delete(k);
   return out;

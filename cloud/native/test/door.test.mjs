@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { startCloud } from './lib.mjs';
+import { randomBytes } from 'node:crypto';
+import { madeUpSchool, startCloud } from './lib.mjs';
 
 let cloud; let school;
 before(async () => { cloud = await startCloud({ extraEnv: { SOME_SECRET: 'worker-env-marker-5521' } }); school = await cloud.addSchool({ host: 'one.test' }); });
@@ -109,13 +110,15 @@ test('wrong passwords lock the address Cloudflare saw, not one the visitor made 
   assert.equal((await target.browser({ ip: '198.51.100.8' }).login()).status, 200, 'someone at another address still gets in');
 });
 
-test('what is not there yet says so, and only to someone who may use it', async () => {
-  const b = school.browser(); await b.login();
-  const r = await b.post('/api/screen/restart', 'x', { headers: { 'content-type': 'text/plain' } });
+test('what is not there says so, and only to someone who may use it', async () => {
+  const token = randomBytes(32).toString('hex'); const later = await cloud.addSchool({ host: 'later.test', docs: await madeUpSchool({ adminToken: token }) });
+  const boss = later.browser({ jar: new Map([['__Host-tachtach_session', token]]) }); await boss.get('/api/state');
+  const r = await boss.post('/api/system/update', 'x', { headers: { 'content-type': 'text/plain' } });
   assert.equal(r.status, 501); assert.match(r.body.error, /not available in the cloud version yet/);
-  assert.equal((await b.post('/API/Screen/Restart/', {})).status, 501, 'spelling does not get around it');
+  assert.equal((await boss.post('/API/System/Update/', {})).status, 501, 'spelling does not get around it');
+  const b = school.browser(); await b.login();
   assert.equal((await b.post('/api/system/update', {})).status, 403, 'an editor may not, cloud or not');
-  assert.equal((await school.browser().post('/api/screen/restart', {})).status, 401);
+  assert.equal((await school.browser().post('/api/system/update', {})).status, 401);
 });
 
 test('the app can not see our secrets', async () => {

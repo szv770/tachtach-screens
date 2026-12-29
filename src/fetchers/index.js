@@ -8,7 +8,7 @@ import { sourceFor } from "./dataSource.js";
 import { localTehillim, locationFor } from "../shared/localData.js";
 import { zmanMinutes } from "../shared/dayNight.js";
 import { hebrewDateOf } from "../shared/hebrewCalendar.js";
-import { packToCache } from "../shared/dataPack.js";
+import { hayomYomLookup, packToCache } from "../shared/dataPack.js";
 import { getPackDay, getPerpetual, getWeekly, getManifest } from "../server/dataPackStore.js";
 import { geocodeZip } from "./weather.js";
 
@@ -217,6 +217,10 @@ export async function fetchAll(config) {
   };
 
   if (local) await applyLocalDay(cache, { now, localDate, parsha });
+  else if (!hayomYom && cloudNative()) { // Chabad.org turns the cloud's computers away; the pack that came with the move has every day of the year
+    const h = hebrewDateOf(localDate); const hy = hayomYomLookup(await getPerpetual().catch(() => null), h.hebrewMonth, h.hebrewDay);
+    if (hy !== undefined) cache.hayomYom = { en: hy?.en ?? '', he: hy?.he ?? '', ...(hy ? {} : { none: true }), fetchedAt: now, forDate: localDate, source: 'pack' };
+  }
 
   // Log warnings for failed fetches
   if (!zmanim && !skipZmanim) console.warn("[fetchAll] zmanim fetch failed, using cached value");

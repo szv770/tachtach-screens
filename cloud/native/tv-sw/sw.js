@@ -94,18 +94,18 @@ async function startPage(request) {
 
 // ── the answers ─────────────────────────────────────────────────────────────
 async function keepAnswer(path, r) {
-  const at = Number(r.headers.get('x-tt-now')); const text = await r.text(); const box = await caches.open(DATA_BOX);
+  const at = Number(r.headers.get('x-tt-now')); const zone = r.headers.get('x-tt-zone') ?? ''; const text = await r.text(); const box = await caches.open(DATA_BOX);
   const json = (t, h = {}) => new Response(t, { headers: { 'content-type': 'application/json; charset=utf-8', ...h } });
   if (path !== '/api/state') { const had = await box.match(path); if (!had || await had.text() !== text) await put(box, path, () => json(text)); return; }
   if (!(at > 0)) return;
   if (lastText === null) lastText = await box.match(path).then((x) => (x ? x.text() : null));
   if (lastText !== text || !await box.match(path)) { if (!await put(box, path, () => json(text))) return; lastText = text; } // the old one stays, with its old time
-  await put(box, STAMP, () => json(JSON.stringify({ saved: at, device: Date.now() })));
+  await put(box, STAMP, () => json(JSON.stringify({ saved: at, device: Date.now(), zone })));
 }
 async function answerCopy(path) {
   const box = await caches.open(DATA_BOX); const r = await box.match(path); if (!r) return null;
   const s = await box.match(STAMP).then((x) => x?.json()).catch(() => null); if (!s) return null;
-  return new Response(r.body, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-tt-saved': String(s.saved), 'x-tt-device': String(s.device) } });
+  return new Response(r.body, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-tt-saved': String(s.saved), 'x-tt-device': String(s.device), 'x-tt-zone': s.zone ?? '' } });
 }
 /** The admin's preview is the same page in a frame: it never gets the copy. */
 const forPreview = async (e) => { const c = e.clientId ? await self.clients.get(e.clientId).catch(() => null) : null; return !!c && /[?&]preview/.test(new URL(c.url).search); };

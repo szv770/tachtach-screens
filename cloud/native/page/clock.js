@@ -20,6 +20,8 @@ function live(tz) {
 live(zoneOr(root.dataset.zone));
 
 window.__ttClock = {
+  /** What the device itself thinks. */
+  device: () => RealDate.now(),
   /** What the school said just now. Two seconds are the network's: a countdown must not jump for them. */
   learn(at, tz) {
     const off = at - RealDate.now();

@@ -7,6 +7,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { run } from '../setup/school-tool.mjs';
 import { MOVE_DOCS, PART } from '../../../src/shared/moveSchool.js';
 import { READ_ROUTES } from '../../../src/shared/permissions.js';
+import { PACK_FORMAT, perpetualKey } from '../../../src/shared/dataPack.js';
 
 // The app reads its folder's name once, when it loads, and lib.mjs loads a part of it: realApp.js must have made the folder before that.
 const ZONE = 'America/New_York';
@@ -52,6 +53,9 @@ before(async () => {
   const { extractAlbumId } = await import('../../../src/fetchers/google-photos.js');
   const album = extractAlbumId('https://photos.google.com/share/AF1Qmadeup?key=k');
   put(`google-photos/${album}.json`, { photos: [{ filename: 'one.jpg', width: 1600, height: 1200, sourceUrl: 'https://lh3.googleusercontent.com/pw/made-up-one' }] }); put(`google-photos/${album}/one.jpg`, JPG); put('google-photos/oldalbum/two.jpg', JPG);
+
+  const year = JSON.stringify({ format: 1, hayomYom: Object.fromEntries(['Tevet', 'Shevat', 'Adar', 'Adar I', 'Adar II', 'Nisan', 'Iyar', 'Sivan', 'Tamuz', 'Av', 'Elul', 'Tishrei', 'Cheshvan', 'Kislev'].flatMap((m) => Array.from({ length: 30 }, (_, i) => [perpetualKey(m, i + 1), { en: `Made-up text of ${m} ${i + 1}`, he: 'טקסט' }]))) }, null, 1);
+  put('pack/perpetual.json', Buffer.from(year)); put('pack/manifest.json', { format: PACK_FORMAT, files: { 'perpetual.json': { sha256: sha(year) } } }); put('pack/notes.txt', Buffer.from('x'));
 
   assert.deepEqual(await (await import('../app/jobs.mjs')).runLocalSetup(), []); // what a Pi does two seconds after it starts
   await admin.call('GET', '/api/quick-templates'); // makes its first templates, with random ids
@@ -199,6 +203,12 @@ test('after the move the read addresses say the same on both', async (t) => {
   t.diagnostic(`${n} addresses compared`); assert.ok(n >= 8);
   assert.ok((await boss.get('/api/custom-days')).text.includes('Late change'));
   assert.ok((await boss.post('/api/custom-days', { date: '2027-03-01', title: 'Made in the cloud' })).status < 300);
+});
+
+test('Hayom Yom comes from the data pack that moved along: Chabad.org turns the cloud away', async () => {
+  assert.ok((await boss.post('/api/refresh', {})).status < 500);
+  const { hayomYom } = (await boss.get('/api/state')).body.cache; const { hebrewDateOf } = await import('../../../src/shared/hebrewCalendar.js');
+  const h = hebrewDateOf(hayomYom.forDate); assert.equal(hayomYom.en, `Made-up text of ${h.hebrewMonth} ${h.hebrewDay}`); assert.equal(hayomYom.source, 'pack');
 });
 
 test('undo on the Pi: needs the password, then it can be changed again', async () => {

@@ -48,7 +48,8 @@ async function school(docs = {}) {
   const token = randomBytes(32).toString('hex');
   const s = await cloud.addSchool({ host: `photos${++n}.test`, docs: { ...(await madeUpSchool({ adminToken: token })), 'settings.json': { location: { timezone: 'America/New_York' } }, 'live.json': { enabled: true, word: WORD, secret: randomBytes(32).toString('hex'), touchScreen: true, touchLive: true }, ...docs } });
   s.admin = s.browser({ jar: new Map([['__Host-tachtach_session', token]]) }); await s.admin.get('/api/state');
-  s.keys = async () => { const out = []; for (let cursor; ;) { const r = await bucket.list({ prefix: `${s.id}/`, cursor }); out.push(...r.objects.map((o) => o.key.slice(s.id.length + 1))); if (!r.truncated) return out; cursor = r.cursor; } };
+  /** Its files; the nightly copy of the documents (backup.test.mjs) lies in the same bucket. */
+  s.keys = async () => { const out = []; for (let cursor; ;) { const r = await bucket.list({ prefix: `${s.id}/`, cursor }); out.push(...r.objects.map((o) => o.key.slice(s.id.length + 1)).filter((k) => !k.startsWith('backup/'))); if (!r.truncated) return out; cursor = r.cursor; } };
   s.status = async (id) => (await s.admin.get(`/api/google-album/${id}/status`)).body;
   s.photos = async (id, b = s.tv, o = { headers: { 'x-made-up-tv': 'tv1' } }) => { const r = await b.get(`/api/google-album/${id}/photos`, o); return r.status === 200 ? r.body : r.status; };
   s.tv = s.browser();

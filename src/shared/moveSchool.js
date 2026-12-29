@@ -49,19 +49,22 @@ export const STAYS = Object.freeze({
   'cache.json': 'Zmanim, weather and daily study: the cloud fetches them itself',
   'zmanim-dates.json': '', 'rss-cache/': '',
   'videos.json': 'Your own videos: add them again in the cloud', 'videos/': '',
-  'pack/': 'The offline data pack: it belongs to this computer', 'pack-work/': '',
+  'pack/': '', 'pack-work/': '', // its files go one by one as documents: isPackDoc
   'messages.json': '', 'pinned.json': '', 'legacy/': '', // emptied long ago: their content is in announcements.json
   'auth.json': '', // the old one-password login: users.json took it over
   'move.json': '', 'tls/': '', 'vitals.jsonl': '', '.puppeteer-tmp/': '', '.gitkeep': '',
   'update-request.json': '', 'update-status.json': '', 'update-installed.json': '', 'update-notified.json': '', 'update-cache.git/': '',
   'kiosk-restart-request.json': '', 'kiosk-restart-installed.json': '',
-  'cloud-keys.json': '', 'oauth-codes.json': '', 'screens.json': '', // made by each cloud school for itself: never taken from outside
+  'cloud-keys.json': '', 'files-coming.json': '', 'files-uploads.json': '', 'files-fonts.json': '', 'oauth-codes.json': '', 'screens.json': '', // made by each cloud school for itself: never taken from outside
 });
 
 const ALBUM = /^google-photos\/[A-Za-z0-9_-]{1,64}\.json$/; // the list of photos of one album, a document like the others
 export const isAlbumList = (name) => typeof name === 'string' && ALBUM.test(name);
-export const isMoveDoc = (name) => typeof name === 'string' && (Object.hasOwn(MOVE_DOCS, name) || isAlbumList(name));
-export const docLabel = (name) => (isAlbumList(name) ? 'Photos of an album' : MOVE_DOCS[name]?.[0] ?? name);
+/** The data pack: the cloud can not ask Chabad.org for Hayom Yom itself (it turns away computers in data centers). Its files carry their own checksums, so they go byte for byte. */
+const PACK = /^pack\/(manifest|perpetual|weekly|days-\d{4}-\d{2})\.json$/;
+export const isPackDoc = (name) => typeof name === 'string' && PACK.test(name);
+export const isMoveDoc = (name) => typeof name === 'string' && (Object.hasOwn(MOVE_DOCS, name) || isAlbumList(name) || isPackDoc(name));
+export const docLabel = (name) => (name === 'pack/perpetual.json' ? 'Hayom Yom of the whole year' : isPackDoc(name) ? 'Daily study texts' : isAlbumList(name) ? 'Photos of an album' : MOVE_DOCS[name]?.[0] ?? name);
 
 /** 'move' | 'area' | 'stay' | 'spare' (a .bak or .tmp copy) | 'unknown', for one name in data/ */
 export function placeOf(name, isFolder = false) {
@@ -76,7 +79,7 @@ const isThing = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 export function countEntries(name, doc) {
   if (Array.isArray(doc)) return doc.length;
   if (!isThing(doc)) return 0;
-  const key = isAlbumList(name) ? 'photos' : MOVE_DOCS[name]?.[2];
+  const key = isAlbumList(name) ? 'photos' : name === 'pack/perpetual.json' ? 'hayomYom' : MOVE_DOCS[name]?.[2];
   const at = key ? doc[key] : doc;
   return Array.isArray(at) ? at.length : isThing(at) ? Object.keys(at).length : 0;
 }
@@ -86,7 +89,7 @@ const HASH = /^\$2[aby]\$(0[4-9]|1[0-4])\$[./A-Za-z0-9]{53}$/;
 /** null when this can be kept, else what is wrong. Everything that arrives is judged by this, whoever sent it. */
 export function docProblem(name, doc) {
   if (!isMoveDoc(name)) return 'This is not a document of a school.';
-  const [, shape, key] = isAlbumList(name) ? ['', 'thing', 'photos'] : MOVE_DOCS[name];
+  const [, shape, key] = isAlbumList(name) ? ['', 'thing', 'photos'] : isPackDoc(name) ? ['', 'thing', ''] : MOVE_DOCS[name];
   if (shape === 'list' ? !Array.isArray(doc) : !isThing(doc)) return 'It has the wrong form.';
   if (key && doc[key] != null && typeof doc[key] !== 'object') return 'It has the wrong form.';
   if (name === 'users.json') return usersProblem(doc);

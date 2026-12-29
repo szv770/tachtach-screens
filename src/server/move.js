@@ -15,7 +15,7 @@ import { safeFetch } from './safeFetch.js';
 import { cloudNative } from './cloudNative.js';
 import { moveGoingOn } from './cloudSchool.js';
 import { extractAlbumId } from '../fetchers/google-photos.js';
-import { MOVE_AREAS, MOVE_DOCS, MAX_DOC, MAX_FILE, PART, STAYS, countEntries, docLabel, docProblem, fileNameOk, isAlbumList, parseMoveLink, placeOf, signedOut } from '../shared/moveSchool.js';
+import { MOVE_AREAS, MOVE_DOCS, MAX_DOC, MAX_FILE, PART, STAYS, countEntries, docLabel, docProblem, fileNameOk, isAlbumList, isPackDoc, parseMoveLink, placeOf, signedOut } from '../shared/moveSchool.js';
 
 const FILE = 'move.json';
 const TRIES = [2000, 5000, 15_000, 30_000]; // waits after a lost connection
@@ -89,12 +89,15 @@ export function createMover({ send = overHttps, wait = (ms) => new Promise((r) =
     }
     if (old) left.push({ what: `${old} photos`, why: 'Of albums that are not in the list any more' });
     const junk = files.filter((f) => /(^|\/)\.|\.tmp$/.test(f.name));
-    return { docs: [...Object.keys(MOVE_DOCS), ...[...used].map((id) => `google-photos/${id}.json`)], files: files.filter((f) => !junk.includes(f)), left };
+    const pack = (await readdir(dataPath('pack')).catch(() => [])).map((n) => `pack/${n}`).filter(isPackDoc).sort();
+    if (!pack.includes('pack/perpetual.json')) left.push({ what: 'Hayom Yom', why: 'The cloud can not fetch it itself. Press "Build" under Offline data on this page, wait until it is done, then press Copy again.' });
+    return { docs: [...Object.keys(MOVE_DOCS), ...pack, ...[...used].map((id) => `google-photos/${id}.json`)], files: files.filter((f) => !junk.includes(f)), left };
   }
 
+  /** { doc, text }: the text only when it must arrive exactly as it is. */
   async function readDoc(name) {
-    if (!isAlbumList(name)) return readJSON(name);
-    try { return JSON.parse(await readFile(dataPath(...name.split('/')), 'utf8')); } catch (e) { if (e.code === 'ENOENT') return null; throw e; }
+    if (!isAlbumList(name) && !isPackDoc(name)) return { doc: await readJSON(name) };
+    try { const text = await readFile(dataPath(...name.split('/')), 'utf8'); return { doc: JSON.parse(text), ...(isPackDoc(name) ? { text } : {}) }; } catch (e) { if (e.code === 'ENOENT') return { doc: null }; throw e; }
   }
 
   async function copyAll(doing) {
@@ -105,11 +108,11 @@ export function createMover({ send = overHttps, wait = (ms) => new Promise((r) =
     const sent = { docs: {}, files: {} }; const here = {};
 
     for (const name of docs) {
-      let doc; try { doc = await readDoc(name); } catch { throw say(`"${docLabel(name)}" can not be read on this computer. Tell the developer.`); }
+      let doc; let text; try { ({ doc, text } = await readDoc(name)); } catch { throw say(`"${docLabel(name)}" can not be read on this computer. Tell the developer.`); }
       job.done++;
       if (doc === null) continue;
       if (name === 'users.json') doc = signedOut(doc); // nobody stays signed in at another address
-      const wrong = docProblem(name, doc); const body = Buffer.from(JSON.stringify(doc)); const hash = sha(body);
+      const wrong = docProblem(name, doc); const body = Buffer.from(text ?? JSON.stringify(doc)); const hash = sha(body);
       if (wrong || body.length > MAX_DOC) throw say(`"${docLabel(name)}" can not go: ${wrong ?? `it is too big (${(body.length / 1e6).toFixed(1)} MB, the most is ${MAX_DOC / 1e6} MB). Delete old entries first.`}`);
       if (there.docs?.[name] !== hash) await ask('doc', body, { 'x-move-name': encodeURIComponent(name), 'x-move-sha': hash });
       sent.docs[name] = hash; here[name] = countEntries(name, doc);

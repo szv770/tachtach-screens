@@ -11,9 +11,9 @@ export const serverNow = () => Date.now() + ahead;
 export function learnServerTime(r) {
   if (r.headers.get('x-tt-saved')) return; // the TV's own copy (cloud/native/tv-sw/): its time is from then, see learnFromCopy
   const at = Number(r.headers.get('x-tt-now'));
-  if (at > 0 && globalThis.__ttClock) return globalThis.__ttClock.learn(at, r.headers.get('x-tt-zone'));
   const off = at - Date.now();
-  if (at > 0 && Math.abs(off - ahead) > 2000) ahead = Math.abs(off) > 2000 ? off : 0;
+  if (at > 0 && globalThis.__ttClock) { globalThis.__ttClock.learn(at, r.headers.get('x-tt-zone')); ahead = 0; }
+  else if (at > 0 && Math.abs(off - ahead) > 2000) ahead = Math.abs(off) > 2000 ? off : 0;
   if (at > 0 && r.ok) { heardAt = at; copyAt = null; notBefore = 0; try { sessionStorage.setItem('tt.clock', '1'); } catch { /* no memory: a start without internet then trusts less */ } }
 }
 
@@ -33,11 +33,12 @@ export const timeUnknown = () => notBefore > 0 && Date.now() < notBefore;
  * A clock that went back is not believed. One that was far off when it was saved can have been put right or reset since: only a page that
  * was loaded again in the same browser session (no power cut) goes on with the difference.
  */
-export function learnFromCopy(r, { device = Date.now(), sameSession } = {}) {
+export function learnFromCopy(r, { device = globalThis.__ttClock?.device() ?? Date.now(), sameSession } = {}) {
   const saved = Number(r.headers.get('x-tt-saved')); const then = Number(r.headers.get('x-tt-device'));
   if (!(saved > 0) || !(then > 0)) return;
   heardAt = copyAt = saved; const off = saved - then;
   if (sameSession === undefined) { try { sameSession = sessionStorage.getItem('tt.clock') === '1'; } catch { sameSession = false; } }
-  if (device >= then && (Math.abs(off) <= TRUSTED || sameSession)) { ahead = Math.abs(off) > 2000 ? off : 0; notBefore = 0; return; }
-  ahead = 0; notBefore = device >= saved - SLACK ? 0 : saved - SLACK;
+  const page = globalThis.__ttClock; const zone = r.headers.get('x-tt-zone'); // then Date itself is put right, and `ahead` stays 0
+  if (device >= then && (Math.abs(off) <= TRUSTED || sameSession)) { if (page) { page.learn(device + off, zone); ahead = 0; } else ahead = Math.abs(off) > 2000 ? off : 0; notBefore = 0; return; }
+  page?.learn(device, zone); ahead = 0; notBefore = device >= saved - SLACK ? 0 : saved - SLACK;
 }
