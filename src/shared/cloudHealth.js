@@ -43,7 +43,7 @@ const size = (b) => (b >= 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.max(1, Ma
 export function cloudRows(f, now) {
   const rows = []; const add = (id, group, label, status, summary, extra = {}) => rows.push({ id, group, label, status, summary, ...extra });
   const tvs = f.screens || []; const gone = new Set(f.gone || []);
-  add('screen-online', 'Screens', 'Your TVs', !tvs.length || gone.size ? 'bad' : 'ok', `${tvsHeadline(tvs)}.`, tvs.length ? {} : { help: 'Plug in a stick, or open your admin address with /tv at the end in the browser of any TV.', go: 'screens' });
+  add('screen-online', 'Screens', 'Your TVs', !tvs.length ? 'bad' : gone.size ? 'info' : 'ok', `${tvsHeadline(tvs)}.`, tvs.length ? {} : { help: 'Plug in a stick, or open your admin address with /tv at the end in the browser of any TV.', go: 'screens' });
   for (const s of tvs) {
     const frozen = s.online && s.picture === 'frozen';
     add(`tv-${s.id}`, 'Screens', s.name || 'TV', frozen || gone.has(s.id) ? 'bad' : s.online ? 'ok' : 'info', `${tvWords(s, now)}.`,

@@ -76,13 +76,13 @@ test('the admin in a real Chrome: Home says which TV is off, one page is loaded 
     await page.setCookie({ name: '__Host-tachtach_session', value: s.token, url: at, path: '/', secure: true, httpOnly: true });
     const go = async (section, ready) => { // everything that can be opened is opened
       await page.goto(`${at}/admin/${section}`, { waitUntil: 'load' }); await page.waitForFunction((r) => new RegExp(r).test(document.body.innerText), { timeout: 15_000 }, ready).catch(() => assert.fail(`${section} never said ${ready}`));
-      return page.evaluate(() => { document.querySelectorAll('main button[aria-expanded=false]').forEach((b) => b.click()); return new Promise((f) => { setTimeout(() => f(document.body.innerText), 700); }); });
+      return page.evaluate(() => { document.querySelectorAll('button[aria-expanded=false]').forEach((b) => b.click()); return new Promise((f) => { setTimeout(() => f(document.body.innerText), 700); }); });
     };
     const home = await go('home', 'Dining room'); assert.match(home, /The TV "Dining room" is off/); assert.match(home, /1 of 2 TVs is on/); assert.match(home, /On · picture checked/);
     hall.clear(); await page.$eval('[data-testid=reload-one]', (b) => b.click()); // something else that was opened lies over it await hall.wait('kiosk-reload');
     const words = /raspberry|\bthe pi\b|disk space|certificate|watchdog|roll back|\bbash\b|\bnpm\b|\blinux\b|restart|\bserver\b|screen box|clean-up|storage (is|left)/i;
-    for (const [section, ready] of [['health', 'Automatic updates'], ['this-screen', 'name of your school'], ['security', 'Trusted devices'], ['screens', 'Load the TV page again'], ['help', 'newest version']]) {
-      const text = await go(section, ready); assert.deepEqual(text.split('\n').filter((l) => words.test(l)), [], section);
+    for (const [section, ready] of [['health', '\\d need attention'], ['this-screen', 'shows "My school"'], ['security', 'Trusted devices'], ['screens', 'Load the TV page again'], ['help', 'forgot the password']]) {
+      const text = await go(section, ready); if (section === 'health') assert.match(text, /Automatic updates/); assert.deepEqual(text.split('\n').filter((l) => words.test(l)), [], section);
     }
     assert.deepEqual(problems, []);
   } finally { await browser.close(); hall.ws.close(); }
