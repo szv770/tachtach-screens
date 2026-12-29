@@ -10,8 +10,8 @@ import { getScreenState, followPayload } from './screenState.js';
 import { screensStore, idOfKey } from './screensStore.js';
 
 export const TV_COOKIE = 'tt_screen';
-/** Which TV sends this request (the key of the pass it carries, screensStore.js), and is that pass still good. An object, so the tests can stand in for it. */
-export const pairing = { find: (req) => screensStore.find(req.cookies?.[TV_COOKIE]), valid: (key) => screensStore.valid(key) };
+/** Which TV sends this request (the key of the pass it carries, screensStore.js), and is that pass still good. An object, so the tests can stand in for it. `x-tt-good`: for the front door's counters (cloud/native/src/front.mjs). */
+export const pairing = { find: async (req) => { const tv = await screensStore.find(req.cookies?.[TV_COOKIE]); if (tv) req.res?.set?.('x-tt-good', 'screen'); return tv; }, valid: (key) => screensStore.valid(key) };
 /** Lets a paired TV past a gate that only knows signed-in people and live viewers. */
 export const orTv = (gate, { personFirst = false } = {}) => async (req, res, next) => {
   // A computer that was once connected as a screen and is now somebody's admin: the person counts (their _csrf cookie comes with /api/state).

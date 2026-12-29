@@ -12,6 +12,7 @@ export async function userForRequest(req) {
   if (!token) return null;
   const s = await users.getSession(token);
   if (!s) return null;
+  if (cloudNative()) req.res?.set?.('x-tt-good', 'staff'); // for the front door's counters (cloud/native/src/front.mjs), which takes it off again
   const { id, username, name, role, preset, overrides } = s.user;
   return { id, username, name, role, preset, overrides };
 }

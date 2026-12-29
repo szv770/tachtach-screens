@@ -21,6 +21,7 @@ const FILES = __FILES__; // [address, ...] of this version
 const DONE = '/__done'; const STAMP = '/__stamp'; const INDEX = '/__index';
 const DATA_BOX = 'tt-tv-data'; const MEDIA_BOX = 'tt-tv-media';
 const PAGE_MS = 10_000; const ANSWER_MS = 8000; const FILE_MS = 15_000; const DOWN_MS = 30_000; const SOON_MS = 3000;
+const GAP_MS = 400; const TURN_MS = 2 * 60_000; // bringing things ahead
 const hashed = (path) => path.startsWith('/assets/');
 
 let downUntil = 0; // the network just failed: not every file waits for it again
@@ -166,36 +167,52 @@ async function file(e, url, outside) {
   return c ?? r ?? gone();
 }
 
-/** Brings what the page will show later today or tomorrow, one after the other, and stops at the first sign of trouble. */
-let bringing = false;
-async function bring({ answers = [], files = [] }) {
-  if (bringing) return; bringing = true;
-  try {
-    if (!await (await caches.open(DATA_BOX)).match(STAMP)) { // the page asked for its state before this worker was there, and does so again only in minutes
-      const r = await ask('/api/state', ANSWER_MS); if (r.ok && r.headers.get('x-tt-tv') === '1') await keepAnswer('/api/state', r);
-    }
-    const want = new Set(files.filter((u) => typeof u === 'string' && mayKeep(u)));
-    for (const path of answers) {
-      if (typeof path !== 'string' || !DATA.test(path)) continue;
-      const r = await ask(path, ANSWER_MS); if (noAnswer(r)) return; if (!r.ok) continue;
-      const list = await r.clone().json().catch(() => null); await keepAnswer(path, r);
-      if (Array.isArray(list)) for (const p of list) for (const u of [p?.url, p?.blurUrl]) if (typeof u === 'string' && mayKeep(u)) want.add(u);
-    }
-    await readIndex();
-    for (const u of want) {
-      if (index[u]) { await used(u); continue; }
-      if (Object.values(index).reduce((n, [b]) => n + b, 0) > LIMIT * PREFETCH_TO) return;
-      const q = await self.navigator.storage?.estimate?.().catch(() => null); if (q?.quota && q.usage > q.quota * PREFETCH_TO) return;
-      const r = await ask(u, FILE_MS * 4); if (noAnswer(r)) return;
-      if (r.status === 200) await keepFile(u, r);
-    }
-  } catch { /* the next time */ } finally { bringing = false; }
+/**
+ * Brings what the page will show later today or tomorrow, slowly, one after the other, and stops at the first sign of trouble. A browser
+ * ends a worker that is busy for five minutes, so it works in turns: the answer is after how many ms the page should send the list again
+ * (src/screen/lib/tvCopy.js), null = done, or trouble. "Too many requests" is no trouble: go on when the door says so.
+ */
+let bringing = false; let again = false;
+const tried = new Set(); // in this round: what did not get into the box is not fetched again at every turn
+async function bring(list) {
+  if (bringing) { again = true; return null; } // a newer list: the page sends it once more after this turn
+  bringing = true; again = false; let wait = null;
+  try { wait = await bringSome(list); } catch { /* the next time */ } finally { bringing = false; }
+  if (again) wait ??= 0;
+  if (wait === null) tried.clear();
+  return wait;
+}
+const waitFor = (r) => (r.status === 429 ? Math.min(300, Math.max(1, Number(r.headers.get('retry-after')) || 60)) * 1000 : null);
+async function bringSome({ answers = [], files = [] }) {
+  const end = performance.now() + TURN_MS;
+  if (!await (await caches.open(DATA_BOX)).match(STAMP)) { // the page asked for its state before this worker was there, and does so again only in minutes
+    const r = await ask('/api/state', ANSWER_MS); if (r.ok && r.headers.get('x-tt-tv') === '1') await keepAnswer('/api/state', r);
+  }
+  const want = new Set(files.filter((u) => typeof u === 'string' && mayKeep(u)));
+  for (const path of answers) {
+    if (typeof path !== 'string' || !DATA.test(path)) continue;
+    const r = await ask(path, ANSWER_MS); if (noAnswer(r)) return waitFor(r); if (!r.ok) continue;
+    const list = await r.clone().json().catch(() => null); await keepAnswer(path, r);
+    if (Array.isArray(list)) for (const p of list) for (const u of [p?.url, p?.blurUrl]) if (typeof u === 'string' && mayKeep(u)) want.add(u);
+  }
+  await readIndex();
+  for (const u of want) {
+    if (index[u]) { await used(u); continue; }
+    if (tried.has(u)) continue;
+    if (performance.now() > end) return 0;
+    if (Object.values(index).reduce((n, [b]) => n + b, 0) > LIMIT * PREFETCH_TO) return null;
+    const q = await self.navigator.storage?.estimate?.().catch(() => null); if (q?.quota && q.usage > q.quota * PREFETCH_TO) return null;
+    const r = await ask(u, FILE_MS * 4); if (noAnswer(r)) return waitFor(r);
+    tried.add(u); if (r.status === 200) await keepFile(u, r);
+    await new Promise((f) => setTimeout(f, GAP_MS));
+  }
+  return null;
 }
 self.addEventListener('message', (e) => {
   if (!e.source?.url || new URL(e.source.url).pathname !== '/screen') return;
   if (e.data?.tachtach === 'wipe') e.waitUntil(wipe());
   // The program first: the browser may have thrown it away, or the stick was full when this worker came.
-  if (e.data?.tachtach === 'keep') e.waitUntil(keepProgram().catch(() => {}).then(() => bring(e.data)));
+  if (e.data?.tachtach === 'keep') e.waitUntil(keepProgram().catch(() => {}).then(() => bring(e.data)).then((wait) => { if (wait !== null) e.source.postMessage({ tachtach: 'more', wait }); }));
 });
 
 // ── which is which ──────────────────────────────────────────────────────────

@@ -59,6 +59,13 @@ test('a new school fills itself: the alarm rings alone, brings everything, sets 
   assert.equal(later.at, a.at, 'the alarm is still set'); assert.deepEqual(later.marks, a.marks); assert.equal(later.rang.length, 0);
 });
 
+test('the place of the school comes along, also when the weather is off or of another town: a TV without internet needs it', async () => {
+  const at = async (host, more) => { const s = await cloud.addSchool({ host, docs: { 'settings.json': settings(more) } }); await rung(s); return read(s, 'cache.json'); };
+  const [same, other, none] = await Promise.all([at('place1.test', {}), at('place2.test', { weather: { zip: '20202' } }), at('place3.test', { weather: { enabled: false } })]);
+  assert.equal(same.geo, undefined, 'the weather has it already'); assert.equal(same.weather.location.zip, '10101'); assert.equal(other.weather.location.zip, '20202');
+  for (const c of [other, none]) assert.deepEqual(c.geo, { zip: '10101', lat: 40.67, lon: -73.94 });
+});
+
 test('it rings while the school sleeps, and then the school falls asleep again by itself', async () => {
   const s = await cloud.addSchool({ host: 'sleep.test', docs: { 'settings.json': settings() } });
   await rung(s);

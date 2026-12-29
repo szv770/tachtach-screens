@@ -7,7 +7,7 @@ const { offlineState, calculatedDay, lastUpdated } = await import('../src/shared
 const { isShabbosNow, withoutShabbosSlides } = await import('../src/shared/shabbosMode.js');
 const { zmanMinutes } = await import('../src/shared/dayNight.js');
 const { videoRestNow } = await import('../src/shared/videoLayout.js');
-const { zmanimFresh, screenModeFor, phaseOf } = await import('../src/shared/shabbosPage.js');
+const { zmanimFresh, screenModeFor, phaseOf, shabbosPageState } = await import('../src/shared/shabbosPage.js');
 const { zmanimPageRows } = await import('../src/shared/zmanimPage.js');
 const { locationFor, localHebrewDate } = await import('../src/shared/localData.js');
 
@@ -87,7 +87,18 @@ test('times that can not be worked out are not shown, and the rules get a window
     const real = calculatedDay('2026-11-06', loc); const end = calculatedDay('2026-11-07', loc).restEnds;
     assert.ok(zmanMinutes(g.candleLighting) < zmanMinutes(real.candleLighting)); assert.ok(zmanMinutes(off(s, '2026-11-07', '10:00').cache.zmanim.guard.restEnds) > zmanMinutes(end));
     assert.equal(phaseOf(at('2026-11-07', '12:00'), g, { fresh: false }).exact, false);
+    // what the school chose for Shabbos itself still counts, as the page calls it (App.jsx)
+    for (const during of ['off', 'sign', 'rotate']) {
+      const mode = (day, time) => { const { zmanim: z } = off(s, day, time).cache; return screenModeFor(at(day, time), z.guard || z.today, { shabbos: { during } }, { fresh: zmanimFresh(z.fetchedAt, at(day, time)) }); };
+      const rest = during === 'rotate' ? 'normal' : during;
+      assert.deepEqual([mode('2026-11-06', '12:00'), mode('2026-11-06', '18:00'), mode('2026-11-07', '11:00'), mode('2026-11-07', '23:30')], ['normal', rest, rest, 'normal'], during);
+    }
+    const page = shabbosPageState(at('2026-11-07', '12:00'), { zmanim: o.cache.zmanim.guard, fresh: false, settings: {}, variant: 'sign' }); assert.doesNotMatch(JSON.stringify(page), /\d:\d\d/, 'the window is never shown as a time');
   }
+  // the place of the zip is used when the weather is of another town, but not the place of an old zip
+  const geo = { zip: spot.zip, lat: spot.lat, lon: spot.lon }; const other = { location: { ...spot, zip: '10001', lat: 40.7, lon: -74 } };
+  assert.ok(off(told('2026-11-03', { cache: { weather: other, geo } }), '2026-11-06', '10:00').cache.zmanim.today);
+  assert.equal(off(told('2026-11-03', { cache: { weather: other, geo: { ...geo, zip: '10001' } } }), '2026-11-06', '10:00').cache.zmanim.today, null);
   // the day after a last answer without times the ones for "tomorrow" still count, wherever the school is
   assert.ok(off(told('2026-11-03', { cache: { weather: null } }), '2026-11-04', '10:00').cache.zmanim.today);
   const nothing = offlineState({ slides: [], settings: {}, cache: {} }, { now: at('2026-11-07', '16:00').getTime(), heardAt: 0 });
@@ -109,7 +120,10 @@ test('the clock of a stick that starts from its own copy', async () => {
   c.learnServerTime(copy(now - 5 * H, now - 5 * H)); assert.equal(c.lastHeard(), 0, 'a copy is no answer');
   c.learnFromCopy(copy(now - 5 * H, now - 5 * H - 60_000)); assert.equal(c.timeUnknown(), false); near(c.serverNow(), now + 60_000); assert.equal(c.fromCopy(), true); assert.equal(c.lastHeard(), now - 5 * H);
   c.learnFromCopy(copy(now + 2 * H, now + 2 * H)); assert.equal(c.timeUnknown(), true, 'the clock stands before the last answer'); near(c.serverNow(), now);
-  c.learnFromCopy(copy(now - H, now - 30 * 864e5), { sameSession: false }); assert.equal(c.timeUnknown(), false); near(c.serverNow(), now); // was a month behind and is right now
+  c.learnFromCopy(copy(now - H, now - 30 * 864e5), { sameSession: false }); assert.equal(c.timeUnknown(), true, 'it was a month behind: is it right now? nobody knows');
+  for (const h of [3, -3, -26]) { c.learnFromCopy(copy(now - 27 * H, now - 27 * H + h * H), { sameSession: false }); assert.equal(c.timeUnknown(), true, `${h} h off before the power cut: on Shabbos that is too much`); }
+  c.learnFromCopy(copy(now - 27 * H, now - 27 * H + 9 * 60_000), { sameSession: false }); assert.equal(c.timeUnknown(), false, 'a few minutes off: everything goes on'); near(c.serverNow(), now - 9 * 60_000);
+  { const real = Date.now; c.learnFromCopy(copy(now + 60 * 60_000, now + 60 * 60_000)); try { Date.now = () => real() + 2 * H; assert.equal(c.timeUnknown(), true, 'a clock that went back is late for good, not only until it is past the last answer'); } finally { Date.now = real; } }
   c.learnFromCopy(copy(now + 5 * H, now - H), { sameSession: false }); assert.equal(c.timeUnknown(), true, 'it was wrong and may have been reset');
   c.learnFromCopy(copy(now + 5 * H, now - H), { sameSession: true }); assert.equal(c.timeUnknown(), false, 'only the page was loaded again'); near(c.serverNow(), now + 6 * H);
   // In the cloud's pages `Date` itself is put right (cloud/native/page/clock.js): from the copy it must not be put right a second time.
