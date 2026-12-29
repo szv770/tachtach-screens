@@ -121,8 +121,10 @@ test('in the engine: a TV without power, the phone opens the message, a nap send
   assert.equal((await s.admin.get('/api/push/status')).body.publicKey, key);
   await s.nap(); await s.later(20 * MIN); assert.deepEqual(await s.ring(HALL), [], 'not twice');
   const room = await s.tv(ROOM); assert.ok(await s.wanted() - s.now() <= BACK_MS + 2000, 'back: said a minute later'); await s.later(BACK_MS + 2000);
-  assert.deepEqual((await s.ring(HALL)).map((p) => mine.open(p).body), ['Dining room reconnected.']); room.ws.close(1000);
-  assert.deepEqual((await s.state()).tvs, {});
+  assert.deepEqual((await s.ring(HALL)).map((p) => mine.open(p).body), ['Dining room reconnected.']); assert.deepEqual((await s.state()).tvs, {});
+  // The plug is pulled: its line never says goodbye, only the pings stop. No other wake than the look that was planned.
+  await s.later((await s.state()).next - s.now() + 1000); assert.deepEqual(await s.ring(HALL), []); assert.ok((await s.state()).tvs[ROOM], 'noticed');
+  await s.later(SURE_MS + 1000); assert.match(mine.open((await s.ring(HALL))[0]).body, /^Dining room has not been connected for a few minutes/); room.ws.close(1000);
 });
 
 test('in the engine: a line that closes brings the next look nearer; a message that reached nobody comes again; who was removed hears nothing', async () => {
