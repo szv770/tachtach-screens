@@ -14,6 +14,8 @@
 import webpush from 'web-push';
 import { readJSON, writeJSON } from './storage.js';
 import { isAllowedPushEndpoint } from './urlRules.js';
+import { cloudNative } from './cloudNative.js';
+import users from './users.js';
 
 const FILE = 'push.json';
 const MAX_SUBS_PER_USER = 10;
@@ -82,13 +84,22 @@ export async function subscriptionCount(userId) {
   return (await load()).subscriptions.filter((x) => x.userId === userId).length;
 }
 
+/** Cloud version: phones of people who may still sign in. A phone of somebody who was removed hears nothing more about the school. */
+async function mayHear(subs) {
+  if (!cloudNative()) return subs;
+  const people = new Set((await users.listUsers()).map((u) => u.id));
+  return subs.filter((x) => people.has(x.userId));
+}
+/** Does anybody get alerts? Then the cloud version looks after its TVs (cloud/native/app/alerts.mjs). */
+export async function anybodyHears() { return (await mayHear((await load()).subscriptions)).length > 0; }
+
 /** Send to every subscription (or only userId's). Dead endpoints (404/410) are dropped. */
-export async function sendPush({ title, body, tag, url = '/admin' }, { userId } = {}) {
+export async function sendPush({ title, body, tag, url = '/admin', renotify }, { userId } = {}) {
   await vapid();
   const d = await load();
   // Never send to an endpoint outside the known push services, even one stored before this rule existed.
-  const targets = d.subscriptions.filter((x) => isAllowedPushEndpoint(x.endpoint) && (!userId || x.userId === userId));
-  const payload = JSON.stringify({ title, body, tag, url });
+  const targets = (await mayHear(d.subscriptions)).filter((x) => isAllowedPushEndpoint(x.endpoint) && (!userId || x.userId === userId));
+  const payload = JSON.stringify({ title, body, tag, url, renotify });
   const dead = new Set();
   let sent = 0;
   await Promise.all(targets.map(async (s) => {

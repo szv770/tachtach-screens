@@ -23,11 +23,14 @@ import { recordTodaysStory } from '../../../src/server/routes/daily-stories.js';
 import { recordTodaysLetter, moveLettersOutOfStories } from '../../../src/server/routes/daily-letters.js';
 import { tick as recordKiddushLevana } from '../../../src/server/kiddush-levana.js';
 import { storedCodes } from '../../../src/server/oauth/codes.js';
+import * as uploads from '../../../src/server/cloudUploads.js'; // fileCame, the same way
 import * as photos from '../../../src/server/google-photos.js'; // syncSlice is only in what replaces it (swaps/googlePhotos.mjs)
 import { planJobs, PLAN_DOCS } from './plan.mjs';
 import { withinTime } from './outsideTime.mjs';
+export { lookAfterTvs, LOOK_MS, SURE_MS, BACK_MS } from './alerts.mjs';
 
 export { PLAN_DOCS };
+export const fileCame = (name) => uploads.fileCame(name);
 
 /** Moving the old messages must work or the school does not start (it would write new ones over them). The rest is as on the Pi: logged, and the others go on. Returns what failed. */
 export async function runLocalSetup() {
@@ -92,7 +95,7 @@ const JOBS = {
     const c = await fetchAll({ ...settings.location, zmanim: false });
     const now = (part) => part?.fetchedAt >= started;
     if (!now(c.hebrewDate) || !c.hebrewDate.hebrew) return false;
-    if (dataSourceOf(settings) === 'local') return true; // calculated here
+    if (dataSourceOf(settings) === 'local' && c.limudim?.source === 'pack' && now(c.limudim)) return true; // calculated here, and today's page of the pack
     const english = now(c.limudim) && (c.limudim.chumash || c.limudim.tanya);
     const hebrew = [[c.tanyaYomi, 'heRef'], [c.seferHamitzvot, 'displayHe'], [c.rambam1, 'displayHe']].some(([part, text]) => now(part) && part[text]);
     return !!(english && hebrew);

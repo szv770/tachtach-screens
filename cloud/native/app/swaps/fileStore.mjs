@@ -104,6 +104,11 @@ export const serve = (area) => async (req, res, next) => {
 export async function usage(area = 'uploads') { const all = (await indexes(area)).map(([, i]) => i); return { bytes: all.reduce((n, i) => n + sum(i), 0), count: all.reduce((n, i) => n + Object.keys(i).length, 0) }; }
 export async function space() { return { freeBytes: Math.max(0, LIMIT - await usedBytes()), totalBytes: LIMIT }; }
 
+/** Before the first big file of a new school: an empty list, so that sweep() knows what nobody finished. Not when there are files already: then a list is missing. */
+export async function firstList(area) {
+  const doc = `files-${area}.json`;
+  if (!fs.existsSync(dataPath(doc)) && !(await bucket.list(area)).files.length) await updateJSON(doc, (index) => index, () => ({}));
+}
 /** Files in the bucket that no list knows: an upload that was never finished, or a crash between two steps. Two days old at least. */
 export async function sweep() {
   for (const area of AREAS) {

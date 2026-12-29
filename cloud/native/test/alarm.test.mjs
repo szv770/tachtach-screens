@@ -185,6 +185,24 @@ test('half an answer is not a success: old Hebrew date, no study or an error pag
   } finally { page.clear(); down.clear(); }
 });
 
+test('"calculated here" without a page of the pack for today: the study comes from the live feeds, and is asked again until it came; with a page nothing is asked', async () => {
+  const local = settings({ dataSource: 'local' }); const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date()); const month = day.slice(0, 7); const manifest = { format: 1, files: {} };
+  const words = (days) => ({ 'settings.json': local, 'pack/manifest.json': manifest, [`pack/days-${month}.json`]: { format: 1, month, days } });
+  const mine = async (s) => { const c = await read(s, 'cache.json'); return c.limudim; };
+  try {
+    down.add('www.chabad.org'); down.add('he.chabad.org'); const ended = await cloud.addSchool({ host: 'ended.test', docs: words({ [`${month}-${day.endsWith('-01') ? '02' : '01'}`]: { chumash: { en: 'ANOTHER DAY', he: 'x' } } }) });
+    let a = await rung(ended); assert.equal(a.marks.dayData.fails, 1, 'no study at all is not a success');
+    const health = async () => { const b = ended.browser(); await b.login(); return Object.fromEntries((await b.get('/api/health')).body.checks.map((c) => [c.id, c])); };
+    let h = await health(); assert.notEqual(h['daily-study'].status, 'ok'); assert.match(h['hayom-yom'].summary, /no text of Hayom Yom/i); assert.equal(h['hayom-yom'].fix ?? null, null, 'no button that brings nothing');
+    down.clear(); await ended.probe('clock', { skew: 5 * MIN + 5000 }); await ended.probe('ringNow'); a = await rung(ended, 2); assert.ok(a.marks.dayData.ok);
+    const study = await mine(ended); assert.equal(study.tanya, 'Chapter 1'); assert.ok((await read(ended, 'cache.json')).zmanim.today.sunrise, 'the times are still calculated');
+    h = await health(); assert.equal(h['daily-study'].status, 'ok');
+
+    asked.length = 0; const full = await cloud.addSchool({ host: 'packed.test', docs: words({ [day]: { chumash: { en: 'Parshat Made-up, 1st Portion', he: 'x' }, tanya: { en: 'From the pack', he: 'x' } } }) });
+    a = await rung(full); assert.ok(a.marks.dayData.ok); assert.equal((await mine(full)).source, 'pack'); assert.equal(has(asked, 'dailystudy'), 0);
+  } finally { down.clear(); }
+});
+
 test('a study site that never answers does not hold back the zmanim', async () => {
   never.add('he.chabad.org');
   try {

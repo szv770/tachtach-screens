@@ -76,10 +76,11 @@ function cloudPictures(now) {
   return Object.fromEntries(Object.entries(getScreenNotes()).map(([id, { since, note }]) => [id, { ...judgeAlive({ connected: true, connectedSince: since, aliveAt: note?.at ?? null, frameAgeMs: note?.frameAgeMs ?? null, visible: note?.visible, now }, CLOUD_LIMITS), note }]));
 }
 /**
- * Cloud version: every TV of the school, and which are missing while the screen should be on. Names of TVs, never of people.
- * @returns {Promise<{ screens: { id: string, name: string, online: boolean, lastSeenAt: string|null, joinedAt: string|null, picture: 'ok'|'frozen'|'unknown', pictureAt: number|null }[], gone: string[] }>}
+ * Cloud version: every TV of the school. Names of TVs, never of people. `dark(ms)`: the screen is dark on purpose then; `paused(ms)`: somebody
+ * or the off-hours stopped it, whatever it shows meanwhile. `zmanim` = the saved times, for whoever has to know when Shabbos is.
+ * @returns {Promise<{ screens: { id: string, name: string, online: boolean, lastSeenAt: string|null, joinedAt: string|null, picture: 'ok'|'frozen'|'unknown', pictureAt: number|null }[], dark: (ms: number) => boolean, paused: (ms: number) => boolean, zmanim: object }>}
  */
-export async function cloudScreens(now = Date.now()) {
+export async function screensNow(now = Date.now()) {
   const [list, freeze, settings, cache] = await Promise.all([screensStore.list(), ...['freeze.json', 'settings.json', 'cache.json'].map((f) => readJSON(f).catch(() => null))]);
   const online = new Set(getOnlineScreens().map(idOfKey)); const seen = getScreenSeen(); const pictures = cloudPictures(now);
   const screens = list.filter((s) => s.connected).map((s) => ({
@@ -87,8 +88,14 @@ export async function cloudScreens(now = Date.now()) {
     picture: pictures[s.id]?.status ?? 'unknown', pictureAt: pictures[s.id]?.note?.at ?? null,
   }));
   const config = sanitizeConfig(freeze); const tz = settings?.location?.timezone;
-  const resting = (ms) => { const f = resolveFreeze(config, ms, tz); return (!!f && coversScreen(f.mode)) || screenModeFor(new Date(ms), cache?.zmanim?.today, settings) === 'off'; };
-  return { screens, gone: goneTvs(screens, resting, now) };
+  const frozen = (ms) => resolveFreeze(config, ms, tz); const off = (ms) => screenModeFor(new Date(ms), cache?.zmanim?.today, settings) === 'off';
+  const dark = (ms) => { const f = frozen(ms); return (!!f && coversScreen(f.mode)) || off(ms); };
+  return { screens, dark, paused: (ms) => !!frozen(ms) || off(ms), zmanim: cache?.zmanim ?? null };
+}
+/** ... and which are missing while the screen should be on (Home, Health). */
+export async function cloudScreens(now = Date.now()) {
+  const { screens, dark } = await screensNow(now);
+  return { screens, gone: goneTvs(screens, dark, now) };
 }
 
 async function backupsInfo() {
@@ -144,13 +151,15 @@ export async function collectHealth({ userId, clientNow } = {}) {
   const tz = settings?.location?.timezone;
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: tz || undefined, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(now));
   const skew = Number.isFinite(clientNow) ? now - clientNow : null;
+  // Cloud version: "fetched just now" says nothing when what came is empty, or a note that the pack has no page for today.
+  const without = cloudNative() ? { study: !(c.limudim?.chumash || c.limudim?.tanya), hayom: !c.hayomYom || !!c.hayomYom.missing || !(c.hayomYom.none || c.hayomYom.en || c.hayomYom.he) } : {};
   const facts = {
     screen: screenStatus(),
     cache: {
       today,
       zmanimFetchedAt: c.zmanim?.fetchedAt || null,
-      hayomYom: c.hayomYom ? { fetchedAt: c.hayomYom.fetchedAt, forDate: c.hayomYom.forDate } : null,
-      limudim: c.limudim ? { fetchedAt: c.limudim.fetchedAt } : null,
+      hayomYom: c.hayomYom ? { fetchedAt: c.hayomYom.fetchedAt, forDate: c.hayomYom.forDate, missing: without.hayom } : null,
+      limudim: c.limudim ? { fetchedAt: c.limudim.fetchedAt, missing: without.study } : null,
       hebrewDate: c.hebrewDate ? { fetchedAt: c.hebrewDate.fetchedAt, forDate: c.hebrewDate.forDate } : null,
       weather: c.weather ? { fetchedAt: c.weather.fetchedAt } : null,
       weatherEnabled: settings?.weather?.enabled !== false,

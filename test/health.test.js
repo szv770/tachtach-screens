@@ -149,3 +149,10 @@ test('Health warns when no time zone is set, and is silent when it is (or when t
   assert.equal(buildHealth({ ...GOOD(), config: { timezoneSet: true } }, NOW).checks.some((c) => c.id === 'timezone'), false);
   assert.equal(buildHealth(GOOD(), NOW).checks.some((c) => c.id === 'timezone'), false);
 });
+
+test('what is missing is said, also when it was fetched just now; in the cloud no button that brings nothing', () => {
+  const f = GOOD(); f.cache.hayomYom.missing = true; f.cache.limudim.missing = true;
+  for (const [id, words] of [['hayom-yom', /no text of Hayom Yom for today/], ['daily-study', /no text of the daily study for today/]]) { const r = by(buildHealth(f, NOW), id); assert.equal(r.status, 'warn'); assert.match(r.summary, words); }
+  assert.equal(by(buildHealth(f, NOW), 'hayom-yom').fix.action, 'refresh-data');
+  const cloud = buildHealth({ ...f, cloud: true }, NOW); assert.equal(by(cloud, 'hayom-yom').fix ?? null, null); assert.equal(by(cloud, 'daily-study').fix.action, 'refresh-data');
+});

@@ -178,7 +178,7 @@ async function answer(request, env) {
   // A GIF or a short video, or a piece of a long one: up to 50 MB. The school only says whether it may come (src/files.mjs).
   if (request.method === 'PUT' && (FILE_IN.test(url.pathname) || PART_IN.test(url.pathname))) {
     for (const h of ['content-length', 'content-type', 'transfer-encoding']) headers.delete(h);
-    return withFile(request, remember(await school.fetch(new Request(url, { method: 'PUT', headers, redirect: 'manual' })), from), env.FILES, id);
+    return withFile(request, remember(await school.fetch(new Request(url, { method: 'PUT', headers, redirect: 'manual' })), from), env.FILES, id, (file) => school.fileCame(file));
   }
   return withFile(request, remember(await school.fetch(new Request(request, { headers, redirect: 'manual' })), from), env.FILES, id);
 }

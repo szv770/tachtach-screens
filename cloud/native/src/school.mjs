@@ -21,6 +21,8 @@ export const WARN_BYTES = 5_000_000;
 const PART_BYTES = 1_000_000; // a document is cut into rows of this size: well under the database's own row limit
 const KEYS = 'cloud-keys.json';
 const MARKS = 'marks'; // a row of `meta`, sealed like a document: when each timed job last worked, or how often it failed
+const ALERTS = 'alerts'; // a row of `meta`: which phone alerts went out, and when to look after the TVs again (app/alerts.mjs). Not there = nobody gets alerts
+const LEFT_MS = 3 * 60_000; // a TV's line closed: is it back by then?
 const SAFETY_MS = 10 * 60_000; // the alarm set before any work, so a crash half way never leaves a school without one
 const GAP_MS = 60_000; // the shortest time between two alarms of a school that is not being edited
 const START_RETRY = [5, 10, 20, 40, 60]; // minutes, when a school can not start
@@ -106,6 +108,7 @@ export class School extends DurableObject {
     const copy = this.#copy;
     if (!copy) return; // a first document, or one written while the school starts
     if (copy.jobs.PLAN_DOCS.includes(name) || (this.#lines.count() && copy.jobs.EDGE_DOCS.includes(name))) this.#planAgain = true;
+    if (name === 'push.json' && !this.#meta(ALERTS)) this.#lookSoon(GAP_MS); // perhaps the first phone that wants alerts
     if (LINE_DOCS.has(name)) this.#lines.checkAll();
     if (HISTORY_DOCS.has(name)) this.#lines.tell('previews', 'history', {});
     if (!QUIET_DOCS.has(name) && !FILE_LIST.test(name) && !reading.getStore()) this.#lines.news();
@@ -270,7 +273,8 @@ export class School extends DurableObject {
     const plan = this.#zoneChanged || !this.#copy ? null : await this.#plan(this.#copy);
     const waits = planned && plan && !plan.due.some(({ id, key }) => key !== planned[id]);
     const edge = plan ? await this.#edge(this.#copy) : Infinity; // to the second: a screen is waiting
-    const at = Math.min(Math.max(this.now() + (waits ? GAP_MS : 1000), plan?.next ?? 0), Math.max(edge, this.now() + 1));
+    const look = Math.max(this.#alerts()?.next ?? Infinity, this.now() + 1000);
+    const at = Math.min(Math.max(this.now() + (waits ? GAP_MS : 1000), plan?.next ?? 0), Math.max(edge, this.now() + 1), look);
     if (Math.abs((await this.ctx.storage.getAlarm() ?? 0) - at) > 500) await this.setAlarm(at);
   }
 
@@ -286,6 +290,24 @@ export class School extends DurableObject {
     const next = await copy.jobs.nextEdge(now);
     if (next !== was) this.#setMeta('edge', String(next));
     return next;
+  }
+
+  // ── Phone alerts (app/alerts.mjs) ──
+  #alerts() { try { return JSON.parse(this.#meta(ALERTS)); } catch { return null; } }
+  #saveAlerts(state) { const json = state && JSON.stringify(state); if (json === this.#meta(ALERTS)) return; if (json) this.#setMeta(ALERTS, json); else this.#dropMeta(ALERTS); }
+  /** The alarm rings then at the latest. Needs no running app: a line that closes does not wake more than this. */
+  #lookSoon(ms) {
+    const at = this.now() + ms; const state = this.#alerts() ?? { tvs: {}, zmanim: false, next: null };
+    if (!(state.next !== null && state.next <= at)) this.#saveAlerts({ ...state, next: at });
+    this.ctx.waitUntil((async () => { const set = await this.ctx.storage.getAlarm(); if (set === null || set > at) await this.setAlarm(at); })().catch((e) => this.log('error', ['[alerts]', e])));
+  }
+  async #lookAfterTvs(copy) {
+    if (this.#moving.on) return;
+    const state = this.#alerts();
+    try { await copy.jobs.lookAfterTvs({ state, now: this.now(), save: async (s) => { this.#saveAlerts(s); await this.onDisk(); } }); } catch (e) {
+      this.log('error', ['[alerts]', e]);
+      if (state) this.#saveAlerts({ ...state, next: this.now() + copy.jobs.LOOK_MS });
+    }
   }
 
   /** Does everything that is due, one job after the other. Asked twice at the same time, it still does it once. */
@@ -336,6 +358,7 @@ export class School extends DurableObject {
       await this.setAlarm(this.now() + SAFETY_MS);
       await this.#edge(await this.#running());
       await this.runDue();
+      await this.#lookAfterTvs(await this.#running());
       await this.#setNext(this.#planned);
       await this.#lines.flush();
       if (this.#meta('alarm-fails')) this.sql.exec("DELETE FROM meta WHERE name = 'alarm-fails'");
@@ -385,13 +408,16 @@ export class School extends DurableObject {
     const { 0: client, 1: server } = new WebSocketPair();
     if (!this.#lines.count()) this.#planAgain = true; // the first page: from now on the alarm also rings for countdowns and freezes
     this.#lines.accept(server, got);
+    if (got.grant.kind === 'tv' && this.#alerts()?.tvs[got.grant.tv.split(':')[0]]?.told) this.#lookSoon(copy.jobs.BACK_MS + 1000); // "back online"
     return new Response(null, { status: 101, webSocket: client });
   }
   webSocketMessage(ws) { this.#lines.unwanted(ws); }
-  webSocketClose(ws) { this.#lines.closed(ws); }
-  webSocketError(ws) { this.#lines.closed(ws); }
+  webSocketClose(ws) { this.#lines.closed(ws); if (ws.deserializeAttachment()?.grant?.kind === 'tv' && this.#meta(ALERTS)) this.#lookSoon(LEFT_MS); }
+  webSocketError(ws) { this.webSocketClose(ws); }
 
   // ── For this Worker only (no web address leads here) ──────────────────────
+  /** A big file is in the bucket: does the app still want it (files.mjs takeFile)? */
+  async fileCame(file) { this.#busy++; try { return await (await this.#running()).jobs.fileCame(file.slice(file.indexOf('/') + 1)); } finally { this.#busy--; } }
   /**
    * First documents of a new school: all of them or none, so a set-up that failed can simply be tried again. Refused once a school is
    * ready, so it can never overwrite one. One call carries 32 MB at most (the engine's limit); a bigger school needs the move tool (step 8).

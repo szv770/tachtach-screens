@@ -22,6 +22,7 @@ self.addEventListener('push', (event) => {
   event.waitUntil(self.registration.showNotification(data.title || 'ת"ח ת"ח', {
     body: data.body || '',
     tag: data.tag || undefined,
+    renotify: !!data.tag && data.renotify === true, // it takes the place of an older one, and is worth a sound of its own
     icon: '/icons/icon-192.png',
     badge: '/icons/icon-192.png',
     data: { url: data.url || '/admin' },

@@ -60,6 +60,13 @@ test('from the admin page to the screen', { skip: chrome ? false : 'no Chrome on
     const doc = await add(put('d.pdf', pdf()), 'Keep in library'); assert.deepEqual([doc.pages, doc.width, doc.height], [2, 1440, 1080]);
     const words = await bytes(`/uploads/${doc.pageFilenames[0]}`); const { channels } = await sharp(words).stats(); assert.ok(channels[0].min < 60 && channels[0].max > 240, 'black letters on white, from a font that is not in the PDF'); assert.ok(channels[0].mean < 215, `the letters are big: ${channels[0].mean}`);
     near(await color(await bytes(`/uploads/${doc.pageFilenames[1]}`), 700, 500), [20, 160, 60], 'the scanned page');
+    // What a TV can not show is refused by the page itself, before anything is sent.
+    const before = fetched.length;
+    for (const [name, brand, say] of [['IMG_1.heic', 'heic', 'JPEG'], ['IMG_2.mov', 'qt  ', 'Save it as MP4 first']]) {
+      const odd = Buffer.from(film); odd.write(brand, 8, 'latin1'); await (await page.waitForSelector('[data-testid=file-input]')).uploadFile(put(name, odd));
+      await page.waitForFunction((w) => document.body.innerText.includes(w), { timeout: 10_000 }, say);
+    }
+    assert.deepEqual(fetched.slice(before).filter((f) => /\/api\/upload/.test(f)), []);
     if (process.env.TT_SHOT) await page.screenshot({ path: process.env.TT_SHOT });
 
     // The logo keeps what is see-through; the speaker photo comes in two sizes. Both through the pages' own code.

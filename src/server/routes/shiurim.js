@@ -70,7 +70,7 @@ function refuseTakeover(req, res) {
 async function checkPhoto(input) {
   if (!input || !('photo' in input) || input.photo == null) return input;
   const p = S.normalizePhoto(input.photo);
-  if (!p || !(await photoExists(p.id))) throw new S.ShiurimError('That photo is not on the screen box any more. Add it again.');
+  if (!p || !(await photoExists(p.id))) throw new S.ShiurimError('That photo is not saved any more. Add it again.');
   return { ...input, photo: p };
 }
 

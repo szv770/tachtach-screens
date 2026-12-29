@@ -127,6 +127,15 @@ function readWebp(b) {
   return { type: 'webp', width, height, animated, clean };
 }
 
+/** Files of a phone or a Mac that begin like an MP4 but that a TV can not show. */
+const NOT_FOR_TV = [
+  [/^(hei[cxms]|hev[cxms]|mif1|msf1)$/, 'This is an iPhone photo (HEIC). Save it as JPEG first, then add that one.'],
+  [/^avi[fs]$/, 'This is an AVIF picture. Save it as JPEG or PNG first, then add that one.'],
+  [/^qt  $/, 'This is a MOV video from an iPhone or a Mac. Save it as MP4 first, then add that one.'],
+];
+/** What a person who picked such a file reads, or null. */
+export const notForTv = (b) => (b?.length >= 12 && text(b, 4, 4) === 'ftyp' && NOT_FOR_TV.find(([brand]) => brand.test(text(b, 8, 4)))?.[1]) || null;
+
 /** 'jpeg' | 'png' | 'webp' | 'gif' | 'mp4' | 'webm' | null, from the first bytes alone (64 are enough). */
 export function fileKind(b) {
   if (!b || b.length < 12) return null;
@@ -134,7 +143,7 @@ export function fileKind(b) {
   if (PNG.every((x, i) => b[i] === x)) return 'png';
   if (text(b, 0, 4) === 'RIFF' && text(b, 8, 4) === 'WEBP') return 'webp';
   if (/^GIF8[79]a$/.test(text(b, 0, 6))) return 'gif';
-  if (text(b, 4, 4) === 'ftyp') return 'mp4';
+  if (text(b, 4, 4) === 'ftyp') return notForTv(b) ? null : 'mp4';
   if (be32(b, 0) === 0x1a45dfa3 && text(b, 0, 64).includes('webm')) return 'webm';
   return null;
 }

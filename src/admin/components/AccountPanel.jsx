@@ -7,6 +7,7 @@ import { accessLabel } from '../../shared/permissions.js';
 import React, { useState } from 'react';
 import { colors, adminFonts, inputStyle, buttonPrimary, buttonSecondary } from '../styles/admin-tokens.js';
 import { apiFetch, notify } from '../hooks/useAdminState.js';
+import { hasLine } from '../../shared/liveLine.js';
 import { RoleChip } from './AdminLayout.jsx';
 
 const card = { background: colors.panel, border: `1px solid ${colors.muted}`, borderRadius: '8px', padding: '16px', marginBottom: '16px' };
@@ -358,7 +359,8 @@ function AlertsSection() {
     content = (
       <>
         <p style={{ ...body, marginBottom: '12px' }}>
-          Get a notification on this phone when the screen goes offline for a few minutes (and when it’s back), or the zmanim stop updating.
+          Get a notification on this phone when {hasLine() ? 'a TV' : 'the screen'} goes offline for a few minutes (and when it’s back), or the zmanim stop updating.
+          {hasLine() && ' Nothing is sent on Shabbos and Yom Tov, and nothing about a TV while the screens are off or paused on purpose.'}
         </p>
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
           {on ? (

@@ -57,6 +57,9 @@ export async function fetchAll(config) {
     const g = existing.geo?.zip === String(zip) ? existing.geo : await geocodeZip(zip).catch(() => null);
     if (g?.lat != null) { existing.geo = { zip: String(zip), lat: g.lat, lon: g.lon }; source = sourceFor(settings, existing); }
   }
+  // A pack ends one day, and in the cloud nobody can bring a new one: without a page for today the daily study comes from the live feeds there.
+  const page = local && cloudNative() ? await getPackDay(localDate).catch(() => null) : null;
+  const packed = local && (!cloudNative() || !!(page?.chumash || page?.tanya));
   const noNet = () => Promise.resolve(null);
   const weatherCfg = settings.weather || {};
   const weatherEnabled = weatherCfg.enabled !== false;
@@ -85,16 +88,16 @@ export async function fetchAll(config) {
     weatherResult,
   ] = await Promise.allSettled([
     skipZmanim ? noNet() : source.fetchZmanim(locationId),
-    local ? noNet() : fetchHayomYom(),
-    local ? noNet() : fetchDailyStudyRSS(),
-    local ? noNet() : fetchDailyStudyHebrewRSS(),
+    packed ? noNet() : fetchHayomYom(),
+    packed ? noNet() : fetchDailyStudyRSS(),
+    packed ? noNet() : fetchDailyStudyHebrewRSS(),
     source.fetchHebrewDate(),
     source.fetchParsha(zip),
     source.fetchOmer(),
-    local ? noNet() : fetchTorahCalc(),
-    local ? noNet() : fetchDailyQuote(),
-    local ? noNet() : fetchParshaTidbits(),
-    local ? noNet() : fetchTanyaExcerpt(),
+    packed ? noNet() : fetchTorahCalc(),
+    packed ? noNet() : fetchDailyQuote(),
+    packed ? noNet() : fetchParshaTidbits(),
+    packed ? noNet() : fetchTanyaExcerpt(),
     weatherJob,
   ]);
 
@@ -120,7 +123,7 @@ export async function fetchAll(config) {
     const m = c.match(/^Parshat\s+(.+?)\s*[·\n]/);
     return m ? { name: m[1], hebrew: '', date: '' } : null;
   })();
-  const parsha = hebcalParsha || chabadParsha || null;
+  const parsha = hebcalParsha || (local ? null : chabadParsha); // calculated: none on a Yom Tov means none
 
   // Build Rambam from Chabad RSS data
   const r1 = dailyStudyRSS?.rambam1 || null;
@@ -219,7 +222,11 @@ export async function fetchAll(config) {
     weather: weather || existing.weather || null,
   };
 
-  if (local) await applyLocalDay(cache, { now, localDate, parsha });
+  if (local && !packed) { // what the calculator knows stays calculated
+    if (!parsha) cache.parsha = { name: "", hebrew: "", date: "", fetchedAt: now };
+    delete cache.packInfo;
+  }
+  if (packed) await applyLocalDay(cache, { now, localDate, parsha });
   else if (!hayomYom && cloudNative()) { // Chabad.org turns the cloud's computers away; the pack that came with the move has every day of the year
     const h = hebrewDateOf(localDate); const hy = hayomYomLookup(await getPerpetual().catch(() => null), h.hebrewMonth, h.hebrewDay);
     if (hy !== undefined) cache.hayomYom = { en: hy?.en ?? '', he: hy?.he ?? '', ...(hy ? {} : { none: true }), fetchedAt: now, forDate: localDate, source: 'pack' };
@@ -227,16 +234,16 @@ export async function fetchAll(config) {
 
   // Log warnings for failed fetches
   if (!zmanim && !skipZmanim) console.warn("[fetchAll] zmanim fetch failed, using cached value");
-  if (!hayomYom && !local) {
+  if (!hayomYom && !packed) {
     const cached = existing.hayomYom;
     const forDate = cached?.forDate || cached?.fetchedAt?.slice(0, 10) || "never";
     const stale = forDate !== localDate ? " — STALE, not today's" : "";
     console.warn(`[fetchAll] hayomYom fetch failed, using cached value (for ${forDate}${stale})`);
   }
-  if (!dailyStudyRSS && !local) console.warn("[fetchAll] dailyStudyRSS fetch failed, using cached value");
+  if (!dailyStudyRSS && !packed) console.warn("[fetchAll] dailyStudyRSS fetch failed, using cached value");
   if (!hebrewDate) console.warn("[fetchAll] hebrewDate fetch failed, using cached value");
   if (!parsha) console.warn("[fetchAll] parsha fetch failed, using cached value");
-  if (!torahCalc && !local) console.warn("[fetchAll] torahCalc fetch failed, using cached value");
+  if (!torahCalc && !packed) console.warn("[fetchAll] torahCalc fetch failed, using cached value");
   if (weatherEnabled && !weather) console.warn("[fetchAll] weather fetch failed, using cached value");
 
   await writeJSON(CACHE_FILE, cache);

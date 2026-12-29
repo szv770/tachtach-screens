@@ -29,7 +29,7 @@ export class School extends RealSchool {
     return undefined;
   }
   async probe(what, arg) {
-    if (['openMove', 'backups', 'backupNow', 'restore', 'rewind'].includes(what)) return this[what](arg); // as the setup door does
+    if (['openMove', 'backups', 'backupNow', 'restore', 'rewind', 'fileCame'].includes(what)) return this[what](arg); // as the setup door does
     if (what === 'fakeTime') { this.fakeTime = true; this.ctx.storage.getBookmarkForTime = async (t) => `bookmark-${t}`; return null; }
     if (what === 'keepDay') { this.day = Object.fromEntries(['docs', 'meta'].map((t) => [t, this.sql.exec(`SELECT * FROM ${t}`).toArray()])); return null; } // the day a made-up rewind goes back to
     if (what === 'rewound') return { rewound: this.rewound, restarted: !!this.restarted };

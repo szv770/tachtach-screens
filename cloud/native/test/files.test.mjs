@@ -127,7 +127,43 @@ test('a GIF and a video: past the school into the bucket, looked at, then in the
   const { id } = (await s.admin.post('/api/upload/begin', { kind: 'gif', bytes: gif.length })).body; const other2 = await school();
   for (const b of [s.browser(), other2.admin]) assert.ok([401, 404].includes((await b.put(`/api/upload/${id}/file`, gif, { headers: { 'content-type': 'application/octet-stream' } })).status));
   assert.deepEqual(await s.keys(), before);
-  for (let i = 0; i < 5; i++) await s.admin.post('/api/upload/begin', { kind: 'gif', bytes: 9 }); assert.equal((await s.admin.post('/api/upload/begin', { kind: 'gif', bytes: 9 })).status, 429, 'not without end');
+});
+
+test('what an iPhone makes and a TV can not show is refused with what to do about it, and does not stay', async () => {
+  const s = await school(); const like = (brand) => { const b = mp4(5000); b.write(brand, 8, 'latin1'); return b; };
+  for (const [brand, words] of [['heic', /HEIC.*JPEG/], ['mif1', /HEIC/], ['avif', /AVIF/], ['qt  ', /Save it as MP4 first/]]) {
+    const { id } = (await s.admin.post('/api/upload/begin', { kind: 'mp4', bytes: 5000 })).body;
+    assert.equal((await s.admin.put(`/api/upload/${id}/file`, like(brand), { headers: { 'content-type': 'application/octet-stream' } })).status, 200);
+    const done = await sendForm(s.admin, `/api/upload/${id}/finish`, [['none', 'x']]); assert.equal(done.status, 400, brand); assert.match(done.body.error, words);
+    const small = await sendForm(s.admin, '/api/upload', [['media', like(brand)]]); assert.equal(small.status, 400); assert.match(small.body.error, words);
+  }
+  assert.deepEqual(await s.keys(), []);
+});
+
+test('cancelled while the file is on its way: it does not stay', async () => {
+  const s = await school(); const film = mp4(20_000_000); const { id } = (await s.admin.post('/api/upload/begin', { kind: 'mp4', bytes: film.length })).body;
+  const put = s.admin.put(`/api/upload/${id}/file`, film, { headers: { 'content-type': 'application/octet-stream' } });
+  for (let i = 0; i < 200 && !(await s.app({ what: 'read', name: 'files-coming.json' }))[id]?.sending; i++) await tick(5);
+  assert.equal((await s.admin.post(`/api/upload/${id}/cancel`, {})).status, 200); await put; assert.deepEqual(await s.keys(), []);
+  // The same for sure, without the race: the file is there, and nobody knows its number any more.
+  const late = `${randomUUID()}.mp4`; await bucket.put(`${s.id}/uploads/${late}`, 'x'); assert.equal(await s.probe('fileCame', `uploads/${late}`), false); assert.deepEqual(await s.keys(), []);
+  const kept = await picture(s.admin); assert.equal(await s.probe('fileCame', `uploads/${kept.body.filename}`), true); assert.equal((await s.keys()).length, 2, 'what is in the library stays');
+});
+
+test('begun uploads: three per person, that person\'s oldest makes room, and nobody stands in the way of another', async () => {
+  const s = await school(); const editor = s.browser(); await editor.login(); const begin = async (b) => { const r = await b.post('/api/upload/begin', { kind: 'pages', pages: 1 }); assert.equal(r.status, 201, r.text); return r.body.id; };
+  const coming = async () => Object.keys(await s.app({ what: 'read', name: 'files-coming.json' })); const boss = await begin(s.admin);
+  const ids = []; for (let i = 0; i < 7; i++) { ids.push(await begin(editor)); await tick(5); }
+  assert.deepEqual((await coming()).sort(), [boss, ...ids.slice(-3)].sort()); assert.equal((await sendForm(editor, `/api/upload/${ids[0]}/pages?from=1`, [['page', await jpeg()]])).status, 404);
+  assert.equal((await sendForm(editor, `/api/upload/${ids[6]}/pages?from=1`, [['page', await jpeg()]])).status, 200); assert.equal((await s.keys()).length, 1);
+  const all = await s.app({ what: 'read', name: 'files-coming.json' }); all[ids[6]].at -= 16 * 60_000; all[ids[5]].at -= 14 * 60_000; await s.app({ what: 'write', name: 'files-coming.json', value: all });
+  const last = await begin(s.admin); assert.deepEqual((await coming()).sort(), [boss, ids[4], ids[5], last].sort(), 'a quarter of an hour without news'); assert.deepEqual(await s.keys(), [], 'with what had come of it');
+});
+
+test('a new school without any picture: what was lost on the way is cleaned there too; a list that is missing deletes nothing', async () => {
+  const s = await school(); await s.admin.post('/api/upload/begin', { kind: 'gif', bytes: 9 }); await bucket.put(`${s.id}/uploads/${randomUUID()}.gif`, 'lost');
+  await s.app({ what: 'later', ms: 864e5 }); assert.equal((await s.keys()).length, 1, 'young'); await s.app({ what: 'later', ms: 3 * 864e5 }); assert.deepEqual(await s.keys(), []);
+  const odd = await school(); await bucket.put(`${odd.id}/uploads/${randomUUID()}.gif`, 'whose?'); await odd.admin.post('/api/upload/begin', { kind: 'gif', bytes: 9 }); await odd.app({ what: 'later', ms: 3 * 864e5 }); assert.equal((await odd.keys()).length, 1);
 });
 
 test('a Content-Length that lies: less comes than was said, and nothing is kept', async () => {
