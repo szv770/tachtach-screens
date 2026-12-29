@@ -159,7 +159,7 @@ export async function collectHealth({ userId, clientNow } = {}) {
     backups: bak,
     poppler,
     clock: { skewMs: skew, ntpSynced: ntp },
-    platform: process.platform,
+    platform: process.platform, cloud: cloudNative(),
     largeDocuments: largeDocuments(),
   };
   return buildHealth(facts, now);

@@ -117,3 +117,32 @@ test('a screen with a wrong clock counts down and freezes by the clock of the sc
     for (const [name, page] of Object.entries(pages)) await shows(page, 'Made-up pause').catch(() => assert.fail(`${name}: not frozen`));
   } finally { await browser.close(); await cloud.stop(); cloud.remove(); }
 });
+
+test('a TV and a phone: the square, the sign-in, the two words, a name, and the TV shows the screen; disconnected, it is back at the welcome', { skip: chrome ? false : 'no Chrome on this machine', timeout: 120_000 }, async (t) => {
+  const cloud = await startCloud({ https: true }); const browser = await launch('three.test');
+  try {
+    const docs = await madeUpSchool(); docs['users.json'].users.find((u) => u.username === 'editor').overrides = { grant: ['screens.manage'], deny: [] };
+    const school = await cloud.addSchool({ host: 'three.test', docs }); const { port } = await cloud.mf.ready; const at = `https://three.test:${port}`;
+    const problems = []; const shot = async (page, name) => (process.env.TT_SHOTS ? await tick(3500) || page.screenshot({ path: `${process.env.TT_SHOTS}/${name}.png` }) : null);
+    const open = async (viewport) => { const p = await (await browser.createBrowserContext()).newPage(); await p.setViewport(viewport); p.on('pageerror', (e) => problems.push(e.message)); p.on('console', (m) => { if (/Content Security|WebSocket/i.test(m.text())) problems.push(m.text()); }); return p; };
+    const tv = await open({ width: 1920, height: 1080 }); await tv.goto(`${at}/tv`, { waitUntil: 'load' });
+    await tv.waitForFunction(() => document.body.dataset.state === 'ready', { timeout: 10_000 }); await shot(tv, 'tv-welcome');
+    const { code, words } = await tv.evaluate(() => ({ code: document.getElementById('code').textContent.replace(/\s/g, ''), words: document.getElementById('words').textContent }));
+    /* the first-visit tour must not stand in front of the code */ const phone = await open({ width: 390, height: 844, isMobile: true, hasTouch: true });
+    await phone.goto(`${at}/connect#connect=${code}`, { waitUntil: 'load' }); assert.match(phone.url(), /\/login\?next=.*#connect=/);
+    await phone.type('#username', 'editor'); await phone.type('#password', PASSWORD); await phone.keyboard.press('Enter');
+    await phone.waitForSelector('[data-testid=screen-name]', { timeout: 20_000 }); assert.doesNotMatch(phone.url(), /#/); await shot(phone, 'phone-name');
+    await phone.type('[data-testid=screen-name]', 'Hallway'); await phone.keyboard.press('Enter');
+    await phone.waitForSelector('[data-testid=screen-words]'); await shot(phone, 'phone-words');
+    const start = Date.now();
+    await phone.evaluate((w) => [...document.querySelectorAll('[data-testid=screen-words]')].find((b) => b.textContent === w).click(), words);
+    await tv.waitForFunction(() => location.pathname === '/screen', { timeout: 10_000 }); await phone.waitForSelector('[data-testid=screen-done]', { timeout: 20_000 }); t.diagnostic(`from the tap to "Connected" on the phone: ${Date.now() - start} ms`);
+    await shot(phone, 'phone-done'); await phone.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Done').click());
+    await phone.waitForSelector('[data-testid=screen-row][data-online=true]'); await tick(1500); await shot(phone, 'phone-list'); await shot(tv, 'tv-screen');
+    await tv.reload({ waitUntil: 'load' }); assert.match(tv.url(), /\/screen$/, 'like after a power cut'); await tick(1500);
+    await phone.evaluate(() => document.querySelector('[data-testid=screen-remove]').click()); await phone.waitForFunction(() => [...document.querySelectorAll('[role=dialog] button, [role=alertdialog] button')].some((b) => b.textContent === 'Disconnect'));
+    await phone.evaluate(() => [...document.querySelectorAll('[role=dialog] button, [role=alertdialog] button')].find((b) => b.textContent === 'Disconnect').click());
+    await tv.waitForFunction(() => document.body.dataset.state === 'ready', { timeout: 20_000 }); assert.match(tv.url(), /\/tv$/);
+    await phone.waitForSelector('[data-testid=no-screens]', { timeout: 20_000 }); assert.deepEqual(problems.filter((p) => !/live-line.*404/.test(p)), [], "only the refusal after the disconnect"); assert.equal((await school.probe("timers")).open, 0);
+  } finally { await browser.close(); await cloud.stop(); cloud.remove(); }
+});

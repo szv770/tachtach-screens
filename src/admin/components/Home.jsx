@@ -10,6 +10,7 @@ import { opsApi } from '../api/ops.js';
 import { notify } from '../hooks/useAdminState.js';
 import usePolled from '../hooks/usePolled.js';
 import Icon from './ui/Icon.jsx';
+import { hasLine } from '../../shared/liveLine.js';
 import StatusChip from './ops/StatusChip.jsx';
 import TvStatusLine from './TvStatusLine.jsx';
 import { timesFor, groupLabel, sanitizeGroups } from '../../shared/scheduleGroups.js';
@@ -124,7 +125,7 @@ export default function Home({ state, me, siteName, onGo, onQuick, onMazelTov, o
   // 'Something's wrong with the TV': take them to the restart card below (it has Reload the TV page / Restart the screen).
   const showTvCard = () => {
     const el = document.querySelector('[data-testid="screen-restart"]');
-    if (!el) { notify('Can’t reach the screen box right now. Try again in a minute.', 'error'); return; }
+    if (!el) { notify('Can’t check the screen right now. Try again in a minute.', 'error'); return; }
     el.scrollIntoView({ behavior: 'smooth', block: 'center' });
     el.animate?.([{ boxShadow: `0 0 0 3px ${colors.accent}` }, { boxShadow: '0 0 0 0 transparent' }], { duration: 1600 });
   };
@@ -150,13 +151,19 @@ export default function Home({ state, me, siteName, onGo, onQuick, onMazelTov, o
       {screen.error && (
         <div role="alert" data-testid="home-unreachable" style={{ ...card, padding: '14px 16px', borderColor: colors.danger, display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
           <div style={{ flex: '1 1 200px', minWidth: 0 }}>
-            <div style={{ fontWeight: 800, fontSize: '15px', color: colors.danger }}>Can't reach the screen box</div>
+            <div style={{ fontWeight: 800, fontSize: '15px', color: colors.danger }}>Can't reach your screens' website</div>
             <div style={{ fontSize: '13px', color: colors.dim, lineHeight: 1.4 }}>Showing what was true when it last answered. Changes won't go through until it's back.</div>
           </div>
           <button type="button" onClick={() => { screen.reload(); health.reload(); }} style={{ minHeight: '44px', padding: '0 18px', borderRadius: '999px', border: `1px solid ${colors.border}`, background: 'transparent', color: colors.text, fontFamily: 'inherit', fontWeight: 700, cursor: 'pointer' }}>Try again</button>
         </div>
       )}
 
+      {hasLine() && st && !st.online && !st.lastSeenAt && canOpenSection(role, 'screens') && (
+        <button type="button" data-testid="home-connect" onClick={() => onGo('screens')} style={{ ...card, border: 'none', background: colors.accent, color: colors.accentInk, padding: '18px 16px', textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit' }}>
+          <span style={{ display: 'block', fontSize: '18px', fontWeight: 800 }}>Connect your first screen</span>
+          <span style={{ display: 'block', fontSize: '14px', marginTop: '2px' }}>Takes a minute, with your phone and any TV</span>
+        </button>
+      )}
       {/* Two columns on a wide screen, one on a phone. */}
       <div style={{ display: 'grid', gap: '16px', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))', alignItems: 'start', minWidth: 0 }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: '16px', minWidth: 0 }}>

@@ -143,6 +143,10 @@ export function getViewerClientCount() {
   return n;
 }
 
+/** The cloud version keeps several TVs apart by name (cloud/native/app/swaps/sse.mjs). Here there is one screen, without one. */
+export const getOnlineScreens = () => [];
+export const getScreenSeen = () => ({});
+
 /** Epoch ms the current real screen connected (null while none is connected). */
 export function getKioskConnectedSince() {
   return getKioskClientCount() > 0 ? kioskConnectedSince : null;

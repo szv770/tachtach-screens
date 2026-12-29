@@ -10,12 +10,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { dataDir as defaultDataDir } from './dataDir.js';
+import { cloudNative } from './cloudNative.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const startedAt = new Date(Date.now() - Math.round(process.uptime() * 1000)).toISOString();
 
 /** 'Raspberry Pi' | 'Windows PC' | 'Linux computer' | 'Mac' | 'Computer'. `deviceModel` = /proc/device-tree/model text (Linux only). */
-export function platformLabel({ platform = process.platform, deviceModel = '' } = {}) {
+export function platformLabel({ platform = process.platform, deviceModel = '', cloud = cloudNative() } = {}) {
+  if (cloud) return 'The cloud';
   if (platform === 'win32') return 'Windows PC';
   if (platform === 'darwin') return 'Mac';
   if (platform === 'linux') return /raspberry pi/i.test(deviceModel) ? 'Raspberry Pi' : 'Linux computer';

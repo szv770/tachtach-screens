@@ -101,8 +101,9 @@ export function buildHealth(f = {}, now = Date.now()) {
   } else {
     const off = seen != null ? now - seen : null;
     checks.push(row('screen-online', 'Screen', 'Screen connected', off != null && off < T.screenOfflineWarnMs ? 'warn' : 'bad',
-      seen != null ? `No screen is connected. Last seen ${ago(off)}.` : 'No screen has connected since the server started.',
-      { help: 'Check the TV is on and the screen box is powered. The screen reconnects by itself; if it does not within a few minutes, restart the box.' }));
+      seen != null ? `No screen is connected. Last seen ${ago(off)}.` : f.cloud ? 'No screen has been connected yet.' : 'No screen has connected since the server started.',
+      f.cloud ? { help: 'Check the TV and its stick have power and Wi-Fi. A connected TV comes back by itself. A new one is connected under Screens.', go: 'screens' }
+        : { help: 'Check the TV is on and the screen box is powered. The screen reconnects by itself; if it does not within a few minutes, restart the box.' }));
   }
   if (sc.online && sc.reportedAt) {
     const quiet = now - ts(sc.reportedAt);
@@ -122,8 +123,8 @@ export function buildHealth(f = {}, now = Date.now()) {
       checks.push(row('screen-painting', 'Screen', 'Screen is painting', 'ok', 'The TV reports a fresh picture.'));
     }
     if (al.skewMs != null && Math.abs(al.skewMs) > CLOCK_SKEW_WARN_MS) {
-      checks.push(row('screen-clock', 'Screen', "The TV's clock", 'warn', `The TV's clock is ${durationLabel(Math.abs(al.skewMs))} ${al.skewMs > 0 ? 'ahead of' : 'behind'} the screen box.`,
-        { help: 'The screen shows the wrong time. Check the screen box is online (it sets its clock from the internet), then restart the screen.', fix: RESTART_SCREEN }));
+      checks.push(row('screen-clock', 'Screen', "The TV's clock", 'warn', `The TV's clock is ${durationLabel(Math.abs(al.skewMs))} ${al.skewMs > 0 ? 'ahead of' : 'behind'} ${f.cloud ? 'the right time' : 'the screen box'}.`,
+        f.cloud ? { help: 'Check the TV\'s own date and time settings: they should be set from the internet.' } : { help: 'The screen shows the wrong time. Check the screen box is online (it sets its clock from the internet), then restart the screen.', fix: RESTART_SCREEN }));
     }
   }
   if (sc.watchdog?.needsPerson) {
@@ -260,6 +261,9 @@ export function buildHealth(f = {}, now = Date.now()) {
       on ? { fix: { action: 'push-test', label: 'Send a test alert', needs: null } } : { go: 'account' }));
   }
   checks.push(row('audit', 'Alerts', 'Software updates', 'info', 'Dependency security checks are not run live here. Run "npm audit" on the server after updating, and see docs/security for the last review.'));
+
+  // A cloud school has no computer of its own: nobody there can look at its disk, its backups or its programs.
+  if (f.cloud) checks.splice(0, checks.length, ...checks.filter((k) => k.id !== 'audit' && (k.group !== 'This computer' || k.id.startsWith('large-'))).map((k) => ({ ...k, ...(k.group === 'This computer' ? { group: 'Storage' } : {}), ...(k.fix?.action === 'restart-screen' ? { fix: undefined } : {}) })));
 
   const counts = { ok: 0, warn: 0, bad: 0, info: 0 };
   for (const k of checks) counts[k.status]++;

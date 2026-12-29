@@ -8,9 +8,10 @@ import { pairing } from '../../../src/server/lineGate.js';
 import fs from 'node:fs';
 import bcrypt from 'bcrypt';
 
-/** Pairing comes in step 5. Until then this made-up one, in the test build only, stands in for it. */
-pairing.find = async (req) => req.headers['x-made-up-tv'] ?? null;
-pairing.valid = async (id) => id !== 'unpaired' && !fs.existsSync(`${process.env.TACHTACH_DATA_DIR}/unpaired-${id}`);
+/** Many tests only need "a TV": a header names it, in the test build only. The real passes work beside it (test/screens.test.mjs). */
+const real = { ...pairing };
+pairing.find = async (req) => req.headers['x-made-up-tv'] ?? real.find(req);
+pairing.valid = async (id) => (id.includes(':') ? real.valid(id) : id !== 'unpaired' && !fs.existsSync(`${process.env.TACHTACH_DATA_DIR}/unpaired-${id}`));
 
 const caught = []; const Bytes = Uint8Array;
 let noting = false;

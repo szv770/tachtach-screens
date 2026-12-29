@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<meta name="robots" content="noindex">
+<title>Connect this screen</title>
+<link rel="stylesheet" href="%CSS%">
+</head>
+<body data-state="wait">
+<main>
+  <section class="say">
+    <img src="/icons/logo-mark.png" alt="" class="mark">
+    <h1>Welcome</h1>
+    <p class="lead">Let's connect this screen.</p>
+    <ol>
+      <li><b>1</b><span>Point your phone's camera at the square.</span></li>
+      <li><b>2</b><span>Sign in, if it asks.</span></li>
+      <li><b>3</b><span>Tap the two words you see here:<strong id="words">&nbsp;</strong></span></li>
+    </ol>
+  </section>
+  <section class="scan">
+    <div id="qr" class="qr" role="img" aria-label="QR code to connect this screen"></div>
+    <p class="or">or open <span id="where"></span> and type</p>
+    <p id="code" class="code">&nbsp;</p>
+  </section>
+</main>
+<p id="note" class="note" role="status">Getting a code…</p>
+<script type="module" src="%JS%"></script>
+</body>
+</html>

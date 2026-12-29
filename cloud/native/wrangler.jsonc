@@ -10,8 +10,8 @@
   "compatibility_date": "2026-06-01",
   "compatibility_flags": ["nodejs_compat", "nodejs_compat_do_not_populate_process_env", "disallow_importable_env", "global_fetch_strictly_public"],
   "assets": { "directory": "out/assets", "binding": "ASSETS", "run_worker_first": true, "html_handling": "none", "not_found_handling": "none" },
-  "durable_objects": { "bindings": [{ "name": "SCHOOL", "class_name": "School" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["School"] }],
+  "durable_objects": { "bindings": [{ "name": "SCHOOL", "class_name": "School" }, { "name": "LOBBY", "class_name": "Lobby" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["School"] }, { "tag": "v2", "new_sqlite_classes": ["Lobby"] }],
   // Per minute, counted before a school wakes (src/front.mjs). A whole building is usually one address.
   "ratelimits": [
     { "name": "LIMIT_ALL", "namespace_id": "7301", "simple": { "limit": 600, "period": 60 } },
@@ -20,7 +20,9 @@
     { "name": "LIMIT_GET_IN", "namespace_id": "7304", "simple": { "limit": 40, "period": 60 } },
     { "name": "LIMIT_PASSWORD", "namespace_id": "7305", "simple": { "limit": 60, "period": 60 } },
     { "name": "LIMIT_PASSWORD_ONE", "namespace_id": "7306", "simple": { "limit": 15, "period": 60 } },
-    { "name": "LIMIT_LIVE", "namespace_id": "7307", "simple": { "limit": 120, "period": 60 } }
+    { "name": "LIMIT_LIVE", "namespace_id": "7307", "simple": { "limit": 120, "period": 60 } },
+    { "name": "LIMIT_TV", "namespace_id": "7308", "simple": { "limit": 30, "period": 60 } },
+    { "name": "LIMIT_TV_ALL", "namespace_id": "7309", "simple": { "limit": 600, "period": 60 } }
   ],
   "services": [{ "binding": "VAULT", "service": "tachtach-vault" }],
   // host:<web address> -> { "id": "s-..." }. 

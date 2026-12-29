@@ -5,20 +5,56 @@
  */
 import users from './users.js';
 import { viewerPass, viewerGroup } from './live.js';
-import { broadcast, getKioskClientCount } from './sse.js';
+import { broadcast, getKioskClientCount, getOnlineScreens } from './sse.js';
 import { getScreenState, followPayload } from './screenState.js';
+import { screensStore, idOfKey } from './screensStore.js';
 
-/**
- * STEP 5 (pairing) fills in these two, and nothing else in the live line has to change: which TV sends this request (its id, from the
- * pass it carries), and is that TV still paired. Until then nobody is a TV: a TV's own request ends at the gate with 404.
- */
-export const pairing = { find: async (_req) => null, valid: async (_id) => false };
+export const TV_COOKIE = 'tt_screen';
+/** Which TV sends this request (the key of the pass it carries, screensStore.js), and is that pass still good. An object, so the tests can stand in for it. */
+export const pairing = { find: (req) => screensStore.find(req.cookies?.[TV_COOKIE]), valid: (key) => screensStore.valid(key) };
 /** Lets a paired TV past a gate that only knows signed-in people and live viewers. */
-export const orTv = (gate) => async (req, res, next) => {
+export const orTv = (gate, { personFirst = false } = {}) => async (req, res, next) => {
+  // A computer that was once connected as a screen and is now somebody's admin: the person counts (their _csrf cookie comes with /api/state).
+  if (personFirst && await users.getSession(req.cookies?.tachtach_session).catch(() => null)) return gate(req, res, next);
   const tv = await Promise.resolve(req).then(pairing.find).catch(() => null); // a pairing that fails is no pairing
   if (tv) { req.tv = tv; return next(); }
   return gate(req, res, next);
 };
+/** The live line of a page on a TV asks as a TV (`?tv=1`). Without it a computer that was once connected as a screen would count as one while somebody works in its admin. */
+export const orTvLine = (gate) => (req, res, next) => (req.query.tv === '1' ? orTv(gate) : gate)(req, res, next);
+
+/** A browser forgets a cookie after 400 days at most; each opening of the screen starts them again. */
+export const givePass = (res, pass) => res.cookie(TV_COOKIE, pass, { httpOnly: true, sameSite: 'lax', maxAge: 400 * 24 * 3600 * 1000 });
+/**
+ * GET /screen in the cloud version: a TV with a good pass; anybody else as before. A TV whose pass is no good any more (disconnected, or
+ * another TV took its place) goes back to the welcome page. A list that can not be read is no reason to throw a pass away: 500, and it tries again.
+ */
+export const screenDoor = (gate) => async (req, res, next) => {
+  const pass = req.cookies?.[TV_COOKIE];
+  if (!pass) return gate(req, res, next);
+  try {
+    if (await pairing.find(req)) { givePass(res, pass); res.set('Cache-Control', 'no-store'); return next(); }
+    if (await users.getSession(req.cookies?.tachtach_session)) return next();
+  } catch (e) { return next(e); }
+  res.clearCookie(TV_COOKIE);
+  res.set('Cache-Control', 'no-store').redirect(302, '/tv');
+};
+/** POST /tv/join { ticket }: the TV that was just chosen hands in its one-time ticket and gets its own pass (routes/screens.js). Open to a stranger: the ticket is the key. */
+export async function joinAsTv(req, res) {
+  res.set('Cache-Control', 'no-store');
+  try {
+    const pass = await screensStore.join(req.body?.ticket);
+    if (!pass) return res.status(404).json({ error: 'Not found' });
+    givePass(res, pass);
+    res.json({ success: true });
+  } catch (e) { console.error('[screens] join:', e.message); res.status(500).json({ error: 'That did not work. Please try again.' }); }
+}
+/** Several TVs show the same; one of them, the first in the list that is on, tells the admin where the rotation is. Otherwise "on now" would jump between them. */
+export async function speaks(key) {
+  const online = getOnlineScreens().map(idOfKey); const id = idOfKey(key);
+  const first = (await screensStore.list()).find((s) => online.includes(s.id));
+  return !first || first.id === id;
+}
 
 const asked = new Map(); // ticket -> grant, only between lineGate and take() of the same request
 /**

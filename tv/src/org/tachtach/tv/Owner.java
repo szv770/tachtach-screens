@@ -50,6 +50,8 @@ public final class Owner extends DeviceAdminReceiver {
         // The rule "home" above is NOT enough on Google TV: its own home app has a higher rank, and Android then never looks at our
         // rule. Seen in the simulator: our app died once and Google's home was back. So every other home app is hidden.
         step(bad, "hide the other home", () -> hideOtherHomes(c));
+        // The microphone button opened the Assistant over our locked screen (real Onn, report of 2026-12-28 19:23).
+        step(bad, "hide the assistant", () -> { if (there(c, ASSISTANT)) hide(c, Set.of(ASSISTANT)); });
         // On purpose NOT here in the test version: blocking the reset or the computer (adb).
         return bad.length() == 0 ? "ok" : bad.toString();
     }
@@ -68,9 +70,15 @@ public final class Owner extends DeviceAdminReceiver {
         return all;
     }
 
+    private static final String ASSISTANT = "com.google.android.katniss";
+    private static boolean there(Context c, String p) {
+        try { return c.getPackageManager().getApplicationInfo(p, 0).enabled; } catch (PackageManager.NameNotFoundException e) { return false; }
+    }
     private static void hideOtherHomes(Context c) {
         Set<String> others = otherHomes(c);
-        if (others.isEmpty()) return;
+        if (!others.isEmpty()) hide(c, others);
+    }
+    private static void hide(Context c, Set<String> others) {
         Store s = new Store(c);
         Set<String> hidden = new TreeSet<>(s.hidden());
         hidden.addAll(others);

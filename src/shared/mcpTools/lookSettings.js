@@ -117,7 +117,7 @@ export const LOOK_FIELDS = Object.freeze({
     warn: 'Chabad.org allows its content with credit: turning the line off removes that credit.',
   },
   screenName: {
-    area: 'this-screen', label: 'Screen name', what: 'This screen\'s name in the admin.',
+    area: 'this-screen', label: 'School name', what: 'The school\'s name in the admin.',
     schema: { type: 'string', minLength: 1, maxLength: 60 }, default: '',
     read: (s) => s.siteName || '', patch: (v) => ({ siteName: v }),
   },

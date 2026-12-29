@@ -6,12 +6,14 @@
  * A message is { type, data }. `changed` carries nothing: the page asks for the content itself, through its own gate, so a line never
  * holds more than what /api/state would give that visitor. Only what the content can not say travels as it is (MAY_HEAR).
  */
+import { BUILD } from '../out/meta.mjs';
+
 const PING = 'ping';
 /**
  * Kind of line -> how many there may be, and how many of one group (one person, one address, one TV). The oldest of the biggest group makes
  * room. 20 viewers at one address, not 4 as on the Pi: a whole building has one address, and a page that is pushed out here hears nothing.
  */
-export const MOST = { tv: { all: 20, group: 2 }, page: { all: 60, group: 12 }, viewer: { all: 40, group: 20 } };
+export const MOST = { tv: { all: 40, group: 2 }, page: { all: 60, group: 12 }, viewer: { all: 40, group: 20 } };
 /** A client can ignore a close, and the engine keeps its socket until it answers (seen 2026-12-28). So many may be held, closed ones included, before nobody of that kind or group gets a new one. */
 export const held = (most) => most * 3 + 10;
 const TALKS_ON_MS = 10_000; // a line that still talks this long after it was closed ignores the close; before that, messages just cross
@@ -26,6 +28,8 @@ export const MAY_HEAR = {
 const TV_ONLY = ['kiosk-reload', 'rss-update'];
 const MAX_BYTES = 64 * 1024; // a bigger event becomes `changed`
 const SEEN_MS = 5 * 60_000; // "TV last seen" is written at most this often
+const SEEN_MOST = 60;
+const idOf = (tv) => String(tv).split(':')[0];
 /** Close codes: 4001 not allowed (any more), 4003 said something a page never says, 4008 made room for a newer one. The page (src/shared/liveLine.js) reads them. */
 export const CLOSE = { notAllowed: 4001, unwanted: 4003, room: 4008 };
 
@@ -39,7 +43,7 @@ export function heard(kind, to, type, data) {
 
 export class Lines {
   #ctx; #o; #queue = []; #news = false; #check = false; #chain = Promise.resolve();
-  /** @param {{ stillGood(grants: object[]): Promise<boolean[]>, busy(): boolean, cut(): void, now(): number, log(e: Error): void, seen: { read(): number | null, write(ms: number): void } }} o */
+  /** @param {{ stillGood(grants: object[]): Promise<boolean[]>, busy(): boolean, cut(): void, now(): number, log(e: Error): void, seen: { read(): Record<string, number>, write(all: Record<string, number>): void } }} o */
   constructor(ctx, o) {
     this.#ctx = ctx; this.#o = o;
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, 'pong'));
@@ -70,8 +74,8 @@ export class Lines {
     room(this.#open(kind), MOST[kind].all);
     this.#ctx.acceptWebSocket(ws, [kind]);
     ws.serializeAttachment({ grant, at });
-    if (kind === 'tv') this.#seen(at);
-    for (const m of [{ type: 'connected', data: {} }, ...first]) ws.send(JSON.stringify(m));
+    if (kind === 'tv') this.#seen(grant.tv, at);
+    for (const m of [{ type: 'connected', data: { build: BUILD } }, ...first]) ws.send(JSON.stringify(m));
     this.#check = true; // somebody may have been signed out between the gate and here
   }
   /** `bye` first: when a line is closed from outside its own message, the engine keeps the connection half open, and the page's close event comes seconds late (measured 2026-12-28). */
@@ -80,17 +84,24 @@ export class Lines {
   unwanted(ws) { const { shut } = ws.deserializeAttachment(); if (!shut) this.#close(ws, CLOSE.unwanted); else if (this.#o.now() - shut > TALKS_ON_MS) this.#o.cut(); }
   closed(ws) {
     const l = { ws, ...ws.deserializeAttachment() };
-    if (l.grant?.kind === 'tv') this.#seen(this.#heard(l));
+    if (l.grant?.kind === 'tv') this.#seen(l.grant.tv, this.#heard(l));
     try { ws.close(1000, ''); } catch { /* already closed */ }
   }
 
   // ── When a TV was last here ──
-  #seen(at) { const was = this.#o.seen.read(); if (was === null || at - was >= SEEN_MS || was > this.#o.now()) this.#o.seen.write(at); }
-  tvSeen() { return Math.max(this.#o.seen.read() ?? 0, ...this.#open('tv').map((l) => this.#heard(l))) || null; }
+  // A TV is known by the first part of its key: another TV in the same place goes on with its line in the list.
+  #seen(tv, at) {
+    const id = idOf(tv); const all = this.#o.seen.read(); const was = all[id];
+    if (was !== undefined && at - was < SEEN_MS && was <= this.#o.now()) return;
+    this.#o.seen.write(Object.fromEntries(Object.entries({ ...all, [id]: at }).sort((a, b) => b[1] - a[1]).slice(0, SEEN_MOST)));
+  }
+  tvSeenAll() { const all = { ...this.#o.seen.read() }; for (const l of this.#open('tv')) all[idOf(l.grant.tv)] = Math.max(all[idOf(l.grant.tv)] ?? 0, this.#heard(l)); return all; }
+  tvSeen() { return Math.max(0, ...Object.values(this.tvSeenAll())) || null; }
+  tvKeys() { return [...new Set(this.#tvs().map((l) => l.grant.tv))]; }
   tvSince() { const all = this.#tvs(); return all.length ? Math.min(...all.map((l) => l.at)) : null; }
 
   // ── Sending ──
-  forApp() { return { tell: (...a) => this.tell(...a), count: (k) => this.count(k), tvSince: () => this.tvSince(), tvSeen: () => this.tvSeen() }; }
+  forApp() { return { tell: (...a) => this.tell(...a), count: (k) => this.count(k), tvSince: () => this.tvSince(), tvSeen: () => this.tvSeen(), tvKeys: () => this.tvKeys(), tvSeenAll: () => this.tvSeenAll() }; }
   /** to: 'screens' (the TV; other pages only learn that something changed), 'all', 'previews' (never the TV): the three broadcasts of src/server/sse.js. */
   tell(to, type, data) { if (this.count()) { this.#queue.push({ to, type, data, json: JSON.stringify({ type, data }) }); this.#soon(); } }
   /** Something that a page shows was saved. */

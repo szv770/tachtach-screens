@@ -14,9 +14,14 @@ fi
 tools="$ANDROID_HOME/build-tools/35.0.0"; android="$ANDROID_HOME/platforms/android-35/android.jar"
 extra=(); [ "$kind" = debug ] && extra=(--debug-mode)
 "$tools/aapt2" compile --dir res -o "$out/res.zip"
-overlay=(); if [ "$kind" = debug ]; then "$tools/aapt2" compile --dir debug/res -o "$out/debug.zip"; overlay=(-R "$out/debug.zip"); fi
+overlay=(); if [ -n "${TT_TV_START:-}" ]; then # the welcome link (https://<address>/tv) that every stick opens until it is connected
+  [[ "$TT_TV_START" =~ ^https://[a-z0-9.-]+/tv$ ]] || { echo "TT_TV_START must look like https://<address>/tv"; exit 1; }
+  mkdir -p "$out/start/values"; echo "<resources><string name=\"start_link\" translatable=\"false\">$TT_TV_START</string></resources>" > "$out/start/values/start.xml"
+  "$tools/aapt2" compile --dir "$out/start" -o "$out/start.zip"; overlay+=(-R "$out/start.zip")
+else echo "NOTE: no TT_TV_START, so this app has no welcome link"; fi
+if [ "$kind" = debug ]; then "$tools/aapt2" compile --dir debug/res -o "$out/debug.zip"; overlay+=(-R "$out/debug.zip"); fi
 # The test player has its own package name, so it can never be mixed up with the real player later.
-"$tools/aapt2" link -I "$android" --manifest AndroidManifest.xml --rename-manifest-package org.tachtach.tv.test --min-sdk-version 28 --target-sdk-version 35 --version-code 3 --version-name 0.3-test \
+"$tools/aapt2" link -I "$android" --manifest AndroidManifest.xml --rename-manifest-package org.tachtach.tv.test --min-sdk-version 28 --target-sdk-version 35 --version-code 4 --version-name 0.4-test \
   --java "$out/gen" --auto-add-overlay "${extra[@]}" -o "$out/raw.apk" "$out/res.zip" "${overlay[@]}"
 javac --release 17 -Xlint:all,-options -Werror -cp "$android" -d "$out/classes" $(find src "$out/gen" -name '*.java')
 "$tools/d8" --release --min-api 28 --lib "$android" --output "$out/dex" $(find "$out/classes" -name '*.class')

@@ -14,17 +14,18 @@ public final class FromComputer extends BroadcastReceiver {
         switch (order) {
             case "setup": {
                 // base64, so no character of an address can mean something to a shell on the way
-                String url = Rules.address(text(i, "address"), ScreenActivity.httpHost(c));
+                boolean welcome = i.getStringExtra("address") == null; // no address = the welcome link that is built in
+                String url = welcome ? s.welcome() : Rules.address(text(i, "address"), ScreenActivity.httpHost(c));
                 String pin = i.getStringExtra("pin");
-                if (url == null) { answer(2, "BAD-ADDRESS"); return; }
+                if (url == null) { answer(2, welcome ? "NO-WELCOME" : "BAD-ADDRESS"); return; }
                 if (!Rules.goodPin(pin)) { answer(2, "BAD-PIN"); return; }
-                s.address(url); s.pin(pin); s.open(false);
+                s.address(welcome ? null : url); s.pin(pin); s.open(false);
                 ScreenActivity.reload();
                 answer(1, "SAVED");
                 return;
             }
             case "status":
-                answer(1, "owner=" + Owner.is(c) + " locked=" + ScreenActivity.locked(c) + " address=" + (s.address() != null) + " pin=" + s.hasPin()
+                answer(1, "owner=" + Owner.is(c) + " locked=" + ScreenActivity.locked(c) + " address=" + (s.address() != null) + " welcome=" + (s.welcome() != null) + " pin=" + s.hasPin()
                     + " starts=" + s.count("starts") + " pageRestarts=" + s.count("restarts") + " otherHomes=" + Owner.otherHomes(c).size() + " hidden=" + String.join(",", s.hidden()) + " page=" + ScreenActivity.pageState + " lastProblem=" + s.note().replace('\n', ' ').replace('"', ' '));
                 return;
             case "log":

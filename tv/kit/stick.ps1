@@ -218,8 +218,8 @@ function Install-Screen {
     $link = $Address
     if (-not $link) {
         Say ''
-        Say 'Which screen? Admin > Health > Live link: switch it on and paste the whole link here (https://.../live/...).'
-        $link = (Read-Host 'Live link').Trim()
+        Say 'Which school? Only press Enter: the TV then shows a QR code, and you connect it with your phone.'
+        $link = (Read-Host 'Enter (or paste a live link, https://.../live/...)').Trim()
     }
     $pin = ''
     while (-not $Address -and $pin -notmatch '^[0-9]{6}$') {
@@ -230,15 +230,20 @@ function Install-Screen {
         elseif ($pin -match '^(\d)\1{5}$' -or '01234567890 09876543210'.Contains($pin)) { Say 'That one is too easy to guess. Please take another.' 'Yellow'; $pin = '' ; continue }
     }
     if (-not $pin) { $pin = New-Pin }
-    $script:Secrets += @($pin, $link, $link.Split('/')[-1], ($link -replace '^[a-z]+://' -replace '[/:?].*$'))
-    $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($link))
-    $answer = Send-Order "--es order setup --es address $b64 --es pin $pin"
+    $script:Secrets += $pin
+    $where = ''
+    if ($link) {
+        $script:Secrets += @($link, $link.Split('/')[-1], ($link -replace '^[a-z]+://' -replace '[/:?].*$'))
+        $where = '--es address ' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($link))
+    }
+    $answer = Send-Order "--es order setup $where --es pin $pin"
+    if ($answer -eq 'NO-WELCOME') { Stop-Kit 'This app has no QR code page built in. Paste a link instead.' }
     if ($answer -eq 'BAD-ADDRESS') { Stop-Kit 'That is not a link that starts with https://' }
     if ($answer -ne 'SAVED') { Stop-Kit "The app did not take the settings: $answer" }
     [void](Invoke-Shell "am start -n $Screen")
     [void](Invoke-Shell 'sync')
     Say ''
-    Say 'The screen is opening on the TV.' 'Green'
+    if ($link) { Say 'The screen is opening on the TV.' 'Green' } else { Say 'Look at the TV: point your phone at the square and follow the steps. A TV that was connected before goes on with its school.' 'Green' }
     Say "Staff code: $pin   (write it down, it is not saved anywhere)" 'Green'
     Say 'Staff menu on the TV: press Left, Right, Left, Right, OK on the remote, then the code.'
 }
@@ -553,8 +558,9 @@ function Test-Restart {
     if ((Wait-Screen 60 $true) -ge 0) { Add-Result 'OK' 'The lock is on again after a restart' } else { Add-Result 'BAD' 'The lock is on again after a restart' }
     # Android's own list of everything that was in front since the start.
     $list = @([regex]::Matches((Invoke-Shell 'logcat -d -b events | grep -E wm_resume_activity\|wm_set_resumed_activity'), '([A-Za-z0-9_.]+)/[A-Za-z0-9_.$]+') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
+    $names = @([regex]::Matches((Invoke-Shell 'logcat -d -b events | grep -E wm_resume_activity\|wm_set_resumed_activity'), '(com\.android\.systemui/[A-Za-z0-9_.$]+)') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
     $other = @($list | Where-Object { $_ -ne $Pkg -and $_ -notin @('com.android.tv.settings', 'com.android.settings') })
-    if ($list.Count) { if ($other.Count) { Add-Result 'BAD' 'Straight into our screen, nothing else on the way' "also in front: $($other -join ', ')" } else { Add-Result 'OK' 'Straight into our screen, nothing else on the way' } }
+    if ($list.Count) { if ($other.Count) { Add-Result 'BAD' 'Straight into our screen, nothing else on the way' "also in front: $($other -join ', ') ($($names -join ', '))" } else { Add-Result 'OK' 'Straight into our screen, nothing else on the way' } }
     $p = Wait-Page 180
     if ($p -ge 0) { Add-Result 'OK' 'The page is shown after a restart' "$([int]((Get-Date) - $start).TotalSeconds) s after the restart began" } else { Add-Result 'BAD' 'The page is shown after a restart' (Send-Order '--es order status') }
 }

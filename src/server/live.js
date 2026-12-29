@@ -6,6 +6,7 @@ import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { readJSON, writeJSON } from './storage.js';
 import { userForRequest, localhostOrAuth, localhostOnly } from './middleware.js';
+import { EASY_WORDS as WORDS } from '../shared/easyWords.js';
 import { normalizeIp } from './clientIp.js';
 import { getViewerClientCount } from './sse.js';
 import { buildCsp, lineHostOf } from './csp.js';
@@ -40,11 +41,6 @@ const WORD_RE = /^[a-z0-9][a-z0-9-]{2,38}[a-z0-9]$/;
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST_SCREEN = path.resolve(__dirname, '../../dist/src/screen/index.html');
 
-// 64 short, easy-to-type words. Three of them plus a 4-digit number = 64^3 x 9000, about 31 bits (audit M2; the first version was ~20 bits).
-const WORDS = ['blue', 'green', 'golden', 'bright', 'quiet', 'happy', 'sunny', 'calm', 'brave', 'swift', 'warm', 'royal', 'silver', 'amber', 'gentle', 'lucky',
-  'maple', 'river', 'garden', 'candle', 'harbor', 'meadow', 'orchard', 'falcon', 'lantern', 'valley', 'willow', 'anchor', 'cedar', 'forest', 'island', 'summit',
-  'apple', 'bridge', 'castle', 'dolphin', 'eagle', 'flower', 'glacier', 'hammer', 'jungle', 'kitten', 'ladder', 'mirror', 'needle', 'ocean', 'pencil', 'rabbit',
-  'saddle', 'tiger', 'umbrella', 'violin', 'window', 'yellow', 'zebra', 'basket', 'canyon', 'desert', 'engine', 'feather', 'guitar', 'honey', 'iron', 'jacket'];
 const pick = (a) => a[crypto.randomInt(a.length)];
 export const randomWord = () => `${pick(WORDS)}-${pick(WORDS)}-${pick(WORDS)}-${crypto.randomInt(1000, 10000)}`;
 

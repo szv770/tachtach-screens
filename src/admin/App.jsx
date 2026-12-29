@@ -36,6 +36,7 @@ import LocationPage from './components/look/LocationPage.jsx';
 import ShowsPage from './components/look/ShowsPage.jsx';
 import ScheduleDisplayPage from './components/look/ScheduleDisplayPage.jsx';
 import SecurityPage from './components/look/SecurityPage.jsx';
+import ScreensPage from './components/ScreensPage.jsx';
 import ThisScreenPage from './components/look/ThisScreenPage.jsx';
 import MediaPage from './components/media/MediaPage.jsx';
 import ScheduleSection from './components/ScheduleSection.jsx';
@@ -131,7 +132,7 @@ export default function App() {
   const setMyView = (view) => apiFetch('/api/account', { method: 'PATCH', body: JSON.stringify({ view }) })
     .then(() => { refreshMe(); notify(view === 'simple' ? 'Simple view: just what you use.' : 'Full view: everything you can open.', 'success'); })
     .catch((e) => notify(e.message, 'error'));
-  const siteName = state?.settings?.siteName || 'My screen';
+  const siteName = state?.settings?.siteName || 'My school';
   const canPost = canOpenSection(role, 'announcements');
   const myCaps = me ? (me.caps || []) : effectiveCaps({ role: 'editor' });
   // The + button, New on a computer, the home-screen shortcut and search 'Quick message': one door, or the classic cards (Look & Settings > What shows > Post button).
@@ -413,6 +414,8 @@ export default function App() {
         return <ScheduleDisplayPage settings={settings} onSave={updateSettings} />;
       case 'security':
         return <SecurityPage onNavigate={setActiveSection} />;
+      case 'screens':
+        return <ScreensPage siteName={siteName} />;
       case 'this-screen':
         return <ThisScreenPage settings={settings} onSave={updateSettings} me={me} />;
       default:
@@ -451,7 +454,7 @@ export default function App() {
           onSaved={() => retry({ silent: true })}
         />
       )}
-      {tourOpen && <WelcomeTour onClose={closeTour} onGo={setActiveSection} />}
+      {tourOpen && activeSection !== 'screens' && <WelcomeTour onClose={closeTour} onGo={setActiveSection} />}
       <NewSheet open={newOpen && !sheetStyle} onClose={() => setNewOpen(false)} onPick={pickNew} />
       {postOpen && (sheetStyle || postSeed?.lostFound) && (
         <PostSheet

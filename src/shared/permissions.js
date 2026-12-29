@@ -50,6 +50,7 @@ export const CAPABILITIES = Object.freeze([
   { id: 'customDays.edit', group: 'Schedule', label: 'Edit custom days', hint: 'Mark special dates.' },
   { id: 'look.change', group: 'Look and settings', label: 'Change the look', hint: 'Themes, fonts, logo, layout.' },
   { id: 'settings.change', group: 'Look and settings', label: 'Change settings', hint: 'Location, timezone, sources, clean-up.' },
+  { id: 'screens.manage', group: 'Screens', label: 'Connect and disconnect screens', hint: 'Connect a TV with the code it shows, rename it, disconnect it. A connected TV shows everything the screen shows, names too. Admins have it; it can be added for one person.' },
   { id: 'team.manage', group: 'People', label: 'Manage people and security', hint: 'Always admins only.', adminOnly: true },
   { id: 'system.update', group: 'System', label: 'Update the screen software', hint: 'Always admins only. Runs the update on the server.', adminOnly: true },
   { id: 'ai.connect', group: 'AI', label: 'Connect an AI assistant to the screens', hint: 'Make a private connection so Claude (or another AI app) can look at and change what this person may. Admins have it; it can be added for one person.' },
@@ -165,6 +166,7 @@ const SECTION_CAPS = Object.freeze({
   style: ['look.change'], themes: ['look.change'], layout: ['look.change'], logo: ['look.change'], motion: ['look.change'],
   settings: ['settings.change'], location: ['settings.change'], shows: ['settings.change'], 'schedule-display': ['settings.change'],
   team: ['team.manage'],
+  screens: ['screens.manage'],
   ai: ['ai.connect', 'ai.manage'],
 });
 
@@ -225,6 +227,7 @@ const RULES = Object.freeze([
   rule('occasions.edit', ANY, /^\/api\/occasions(\/|$)/),
   rule('roster.edit', ANY, /^\/api\/roster(\/|$)/),
   rule('chazan.edit', ANY, /^\/api\/chazan(\/|$)/),
+  rule('screens.manage', ANY, /^\/api\/screens(\/|$)/), // which TVs belong to the school (src/server/routes/screens.js)
   rule('screen.control', ANY, /^\/api\/(screen|refresh|freeze)(\/|$)/),
   rule('schedule.edit', ANY, /^\/api\/schedule(\/|$)/),
   rule('customDays.edit', ANY, /^\/api\/custom-days(\/|$)/),
@@ -286,6 +289,7 @@ export const READ_ROUTES = Object.freeze([
   readRule('/api/state', 'open'),
   readRule('/api/video-link', ['settings.change', 'look.change']), // is a link saved, its kind and site; never the address
   readRule('/api/screen/video-link', ['settings.change']),         // answered before sign-in and ONLY for the TV itself (localhostOnly): a signed-in person gets 404
+  readRule('/api/screens', ['screens.manage']),                    // the TVs of this school: name, on or off, last seen
   readRule('/api/screen/state', 'open'),
   readRule('/api/screen/status', 'open'),
   readRule('/api/freeze', 'open'),
@@ -410,10 +414,10 @@ function writesTakeover(m, path, body) {
 // the AI's capabilities = the person's capabilities minus AI_BLOCKED_CAPS, further cut by the key's mode.
 
 /** Never reachable through an AI key, whoever made it and whatever overrides say. */
-export const AI_BLOCKED_CAPS = Object.freeze(['team.manage', 'system.update', 'roster.edit', 'chazan.edit', 'ai.connect', 'ai.manage']);
+export const AI_BLOCKED_CAPS = Object.freeze(['screens.manage', 'team.manage', 'system.update', 'roster.edit', 'chazan.edit', 'ai.connect', 'ai.manage']);
 export const AI_MODES = Object.freeze(['read', 'change']);
 /** Areas an AI key may not even READ (names, people, security, software, its own keys, the account itself). */
-const AI_BLOCKED_PATH = /^\/api\/(team|activity|system|security|roster|chazan|account|push|ai|users|video-link|screen\/video-link)(\/|$)/;
+const AI_BLOCKED_PATH = /^\/api\/(team|activity|system|security|roster|chazan|account|push|ai|users|screens|video-link|screen\/video-link)(\/|$)/;
 const AI_AVERAGES_PATH = /^\/api\/averages(\/|$)/;
 const AI_UNDO_PATH = /^\/api\/history\/[^/]+\/undo$/;
 /** Settings the AI may never write: its own switch and limits. */

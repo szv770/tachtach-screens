@@ -25,7 +25,7 @@ export const LIMITS = { job: 30_000, alarm: 90_000 };
 /** Saving one of these changes nothing on a screen, so nobody is told. Anything else, also a document that is new one day, is news. */
 const QUIET_DOCS = new Set([KEYS, 'users.json', 'activity.json', 'undo.json', 'push.json', 'oauth-codes.json', 'oauth-clients.json']);
 /** Who may hold a line depends on these. */
-const LINE_DOCS = new Set(['users.json', 'live.json']);
+const LINE_DOCS = new Set(['users.json', 'live.json', 'screens.json']);
 const HISTORY_DOCS = new Set(['activity.json', 'undo.json']);
 /** True while the app answers a GET: what it saves then is never news. Otherwise a page that asks after every news could go round for ever. */
 const reading = new AsyncLocalStorage();
@@ -50,7 +50,7 @@ export class School extends DurableObject {
     this.#lines = new Lines(ctx, {
       stillGood: async (grants) => (this.#copy ?? await this.#running()).line.stillGood(grants), // the copy that is there: asking for a new one here would close this one in the middle of its last saves
       busy: () => this.#busy > 0, cut: () => this.cut(), now: () => this.now(), log: (e) => this.log('error', ['[line]', e]),
-      seen: { read: () => Number(this.#meta('tv-seen')) || null, write: (ms) => this.#setMeta('tv-seen', String(ms)) },
+      seen: { read: () => { try { const s = JSON.parse(this.#meta('tv-seen') ?? '{}'); return s && typeof s === 'object' ? s : {}; } catch { return {}; } }, write: (all) => this.#setMeta('tv-seen', JSON.stringify(all)) }, // when each TV was last here
     });
   }
 
@@ -147,6 +147,7 @@ export class School extends DurableObject {
       dir: `/tmp/${crypto.randomUUID()}`, port: freePort(), timezone: this.#zoneOf(docs.get('settings.json')), docs, previewKey: JSON.parse(docs.get(KEYS)).previewKey,
       store: { put: (n, j) => this.putDocument(n, j), remove: (n) => this.removeDocument(n), large: () => this.#large() },
       line: this.#lines.forApp(),
+      lobby: { look: (code) => this.env.LOBBY.getByName('lobby').look(String(code)), claim: (code, { words, host, ticket }) => this.env.LOBBY.getByName('lobby').claim(String(code), { words: String(words), host: String(host), ticket: String(ticket) }) },
       log: (level, args) => this.log(level, args),
     });
     try {
@@ -334,7 +335,7 @@ export class School extends DurableObject {
     for (const h of [...ask.keys()]) if (/^(upgrade|connection|sec-websocket-)/i.test(h)) ask.delete(h);
     const ticket = crypto.randomUUID();
     ask.set('x-tt-line', ticket);
-    const allowed = await copy.handle(new Request(new URL('/stream', request.url), { headers: ask }));
+    const allowed = await copy.handle(new Request(new URL(new URL(request.url).searchParams.get('tv') === '1' ? '/stream?tv=1' : '/stream', request.url), { headers: ask }));
     const got = copy.line.take(ticket);
     if (allowed.status !== 204 || !got) return no(allowed.status === 429 ? 429 : 404);
     if (this.#lines.full(got.grant)) return no(429);

@@ -26,7 +26,7 @@ export async function startCloud({ dir = fs.mkdtempSync(path.join(os.tmpdir(), '
       {
         name: school.name, modules: [{ type: 'ESModule', path: path.join(OUT, 'test/harness.js') }], modulesRoot: OUT,
         compatibilityDate: school.compatibility_date, compatibilityFlags: school.compatibility_flags,
-        durableObjects: { SCHOOL: { className: 'School', useSQLite: true } }, kvNamespaces: { REGISTRY: 'registry' }, serviceBindings: { VAULT: { name: vault.name } },
+        durableObjects: { SCHOOL: { className: 'School', useSQLite: true }, LOBBY: { className: 'Lobby', useSQLite: true } }, kvNamespaces: { REGISTRY: 'registry' }, serviceBindings: { VAULT: { name: vault.name } },
         assets: { directory: path.join(OUT, 'assets'), binding: 'ASSETS', routerConfig: { has_user_worker: true, invoke_user_worker_ahead_of_assets: true }, assetConfig: { html_handling: 'none', not_found_handling: 'none' } },
         ratelimits: Object.fromEntries(school.ratelimits.map((l) => [l.name, { namespace_id: l.namespace_id, simple: { ...l.simple, ...(limits[l.name] ? { limit: limits[l.name] } : {}) } }])),
         bindings: { ...(alarms ? { ALARMS: 'on' } : {}), ...extraEnv },
@@ -101,7 +101,7 @@ export function browser(mf, host, { ip = `203.0.113.${1 + Math.floor(Math.random
 }
 
 /** The live line, as a page opens it. `tv`: the made-up pairing of the test build (app-entry.mjs). `got` = the messages, `closed` = the close code. */
-export async function openLine(mf, b, host, { origin = `https://${host}`, headers = {}, tv, path = '/live-line' } = {}) {
+export async function openLine(mf, b, host, { origin = `https://${host}`, headers = {}, tv, path = tv ? '/live-line?tv=1' : '/live-line' } = {}) {
   const jar = [...b.jar]; if (tv && !jar.length) jar.push(['__Host-tt_live', 'made-up']);
   const h = { upgrade: 'websocket', 'cf-connecting-ip': b.ip, origin, ...(jar.length ? { cookie: jar.map(([k, v]) => `${k}=${v}`).join('; ') } : {}), ...(tv ? { 'x-made-up-tv': tv } : {}), ...headers };
   for (const k of Object.keys(h)) if (h[k] === null) delete h[k];

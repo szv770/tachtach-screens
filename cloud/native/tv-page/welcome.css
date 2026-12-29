@@ -1,0 +1,24 @@
+@font-face { font-family: M; src: url("%FONT%") format("woff2"); font-weight: 200 800; font-display: block; }
+/* One unit = a hundredth of the screen's shorter fit, so it looks the same on 720p, 1080p and 4K. */
+:root { --u: min(1vw, 1.7778vh); }
+* { margin: 0; box-sizing: border-box; }
+html, body { height: 100%; }
+body { background: linear-gradient(150deg, #1d2230 0%, #12141b 60%, #0d0e13 100%); color: #f3ead2; font-family: M, sans-serif; overflow: hidden; }
+main { height: 100%; display: flex; flex-wrap: wrap; align-items: center; align-content: center; justify-content: center; gap: calc(6 * var(--u)); padding: calc(4 * var(--u)); }
+.say { width: calc(47 * var(--u)); }
+.mark { width: calc(6 * var(--u)); height: calc(6 * var(--u)); display: block; margin-bottom: calc(1.6 * var(--u)); }
+h1 { font-size: calc(6.4 * var(--u)); font-weight: 700; letter-spacing: -0.02em; line-height: 1.05; }
+.lead { font-size: calc(2.5 * var(--u)); color: #c9c0a9; margin-top: calc(0.8 * var(--u)); }
+ol { list-style: none; padding: 0; margin-top: calc(3 * var(--u)); display: grid; gap: calc(1.7 * var(--u)); }
+li { display: flex; gap: calc(1.6 * var(--u)); font-size: calc(2.2 * var(--u)); line-height: 1.3; align-items: flex-start; }
+li b { flex: none; width: calc(3.2 * var(--u)); height: calc(3.2 * var(--u)); border-radius: 50%; background: #f3ead2; color: #12141b; font-size: calc(1.8 * var(--u)); display: grid; place-items: center; }
+li strong { display: block; font-size: calc(3.6 * var(--u)); font-weight: 700; color: #ffd98a; margin-top: calc(0.4 * var(--u)); min-height: 1.3em; }
+.scan { width: calc(35 * var(--u)); text-align: center; }
+.qr { width: calc(32 * var(--u)); height: calc(32 * var(--u)); margin: 0 auto; background: #fff; border-radius: calc(2 * var(--u)); padding: calc(2.6 * var(--u)); }
+.qr svg { display: block; width: 100%; height: 100%; }
+.or { font-size: calc(1.6 * var(--u)); color: #c9c0a9; margin-top: calc(2 * var(--u)); line-height: 1.45; }
+.or span { display: block; color: #f3ead2; overflow-wrap: anywhere; }
+.code { font-size: calc(5 * var(--u)); font-weight: 700; letter-spacing: 0.06em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.note { position: fixed; left: 0; right: 0; bottom: calc(2 * var(--u)); text-align: center; font-size: calc(1.7 * var(--u)); color: #c9c0a9; }
+body[data-state="ready"] .note { visibility: hidden; }
+body[data-state="wait"] .qr svg, body[data-state="wait"] .code, body[data-state="wait"] li strong { opacity: 0.12; }

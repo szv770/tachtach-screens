@@ -98,12 +98,10 @@ for (const [how, change] of [['switched off', (a) => a.put('/api/system/live', {
   });
 }
 
-test('an unpaired TV loses the line; without pairing there is no TV at all', async () => {
+test('an unpaired TV loses the line; the made-up pairing is in the test build only', async () => {
   const s = await school(); const line = await s.line(s.browser(), { tv: 'hall' });
   await s.app({ what: 'unpair', id: 'hall' }); ok(await post(s.admin));
   assert.equal(await line.wait('close'), 4001);
-  const gate = fs.readFileSync(new URL('../../../src/server/lineGate.js', import.meta.url), 'utf8');
-  assert.match(gate, /pairing = \{ find: async \(_req\) => null, valid: async \(_id\) => false \}/, 'the real one says no to everybody until step 5');
   assert.doesNotMatch(fs.readFileSync(new URL('../out/worker.js', import.meta.url), 'utf8'), /x-made-up-tv/);
 });
 
@@ -204,15 +202,15 @@ test('a login, a wrong password and an activity line are no news for a screen', 
 
 test('"TV last seen" is kept across naps and written at most every five minutes', async () => {
   const s = await school(); await s.settled();
-  assert.equal(await s.probe('meta', 'tv-seen'), null);
-  const tv = await s.line(s.browser(), { tv: 'hall' }); const first = Number(await s.probe('meta', 'tv-seen')); assert.ok(Math.abs(first - Date.now()) < 5000);
+  const seen = async (x) => JSON.parse(await x.probe('meta', 'tv-seen') ?? '{}').hall; assert.equal(await seen(s), undefined);
+  const tv = await s.line(s.browser(), { tv: 'hall' }); const first = await seen(s); assert.ok(Math.abs(first - Date.now()) < 5000);
   assert.equal((await s.admin.get('/api/screen/status')).body.online, true);
   tv.ws.close(1000); await tick(300);
-  assert.equal(Number(await s.probe('meta', 'tv-seen')), first, 'not again so soon');
+  assert.equal(await seen(s), first, 'not again so soon');
   await s.nap();
   const status = (await s.admin.get('/api/screen/status')).body; assert.equal(status.online, false); assert.equal(Date.parse(status.lastSeenAt), first);
   await s.probe('clock', { skew: 6 * 60_000 });
-  const again = await s.line(s.browser(), { tv: 'hall' }); assert.ok(Number(await s.probe('meta', 'tv-seen')) > first + 5 * 60_000); again.ws.close();
+  const again = await s.line(s.browser(), { tv: 'hall' }); assert.ok(await seen(s) > first + 5 * 60_000); again.ws.close();
 });
 
 test('countdown and freeze: the school sleeps until the moment, says start or end, once, and nothing in between', { timeout: 200_000 }, async (t) => {

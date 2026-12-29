@@ -33,6 +33,7 @@ const AREAS = [
   [/^style|^theme|^fonts|^logo/, 'style'],
   [/^team/, 'team'],
   [/^account/, 'account'],
+  [/^screens/, 'list of screens'],
   [/^screen|^preview|^refresh|^freeze/, 'screen'],
 ];
 
@@ -60,6 +61,9 @@ export function describe(method, rawPath, body = null) {
     if (sc) return { pause: 'Paused the TV', resume: 'Resumed the TV', advance: 'Moved the TV to the next slide', previous: 'Moved the TV to the previous slide', blank: 'Blanked the TV', refresh: 'Refreshed the TV' }[sc[1]];
     if (/^refresh\/?$/.test(path)) return 'Refreshed the screen data';
   }
+  if (method === 'POST' && /^screens\/connect\/?$/.test(path)) return body?.id ? 'Put another TV in the place of a screen' : `Connected a screen: ${String(body?.name ?? '').slice(0, 40)}`;
+  if (method === 'PATCH' && /^screens\//.test(path)) return `Renamed a screen: ${String(body?.name ?? '').slice(0, 40)}`;
+  if (method === 'DELETE' && /^screens\//.test(path)) return 'Disconnected a screen';
   if (method === 'POST' && /^announcements\/[^/]+\/reactivate$/.test(path)) return 'Showed a post again';
   if (method === 'POST' && /^announcements\/[^/]+\/duplicate$/.test(path)) return 'Copied a post (as a draft)';
   if (method === 'POST' && /^announcements\/restore$/.test(path)) return 'Brought back a deleted post (Undo)';

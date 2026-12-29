@@ -79,13 +79,19 @@ import { startMivtzahScheduler } from './mivtzah-scheduler.js';
 import { migrateSettingsKeys } from './settings-migrate.js';
 import { ensureBuiltinSlides } from './builtin-slides.js';
 import { isWindowsReservedName } from './platform.js';
-import { lineGate, orTv } from './lineGate.js';
+import { lineGate, orTv, orTvLine, screenDoor, joinAsTv, speaks } from './lineGate.js';
+import screensRouter from './routes/screens.js';
 import { cloudNative, hostCookies, cloudLater, explainRefusals } from './cloudNative.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PROJECT_ROOT = path.resolve(__dirname, '../..');
 const DIST_DIR = path.join(PROJECT_ROOT, 'dist');
+
+/** In the cloud version a connected TV (its pass, lineGate.js) passes a gate that is for the screen itself. On a Pi nothing changes. */
+const tvOr = (gate, o) => { const withTv = orTv(gate, o); return (req, res, next) => (cloudNative() ? withTv : gate)(req, res, next); };
+/** What a TV reports about itself: with several TVs only one is listened to. */
+const oneSpeaks = async (req, res, next) => { try { return !req.tv || await speaks(req.tv) ? next() : res.json({ success: true }); } catch (e) { return next(e); } };
 
 /**
  * Create and configure the Express application.
@@ -108,7 +114,7 @@ const googlePhotosGate = async (req, res, next) => {
       return res.status(404).end();
     }
   } catch { return res.status(404).end(); }
-  return localhostOrAuth(req, res, next);
+  return tvOr(localhostOrAuth)(req, res, next);
 };
 
 /** The /api paths that take bodies bigger than 16 kB (they get a 256 kB parser instead of the global one). */
@@ -361,8 +367,9 @@ export function createApp() {
   app.use(authRouter);
 
   // ── 6. Guard on kiosk routes — kiosk (localhost) or a logged-in admin ─
-  app.use('/screen', localhostOrAuth);
-  app.use('/stream', cloudNative() ? orTv(stateGate) : stateGate); // kiosk, a logged-in admin, or a live-view watcher (src/server/live.js)
+  app.use('/screen', cloudNative() ? screenDoor(localhostOrAuth) : localhostOrAuth);
+  if (cloudNative()) app.post('/tv/join', joinAsTv);
+  app.use('/stream', cloudNative() ? orTvLine(stateGate) : stateGate); // kiosk, a logged-in admin, or a live-view watcher (src/server/live.js)
   app.use('/stream', viewerStreamLimiter); // viewers only: reconnect storms / stream floods
   app.use(liveRouter); // public /live (type the word) and /live/:word (read-only copy of the screen)
 
@@ -375,7 +382,7 @@ export function createApp() {
   // the first mutating request after opening the admin panel always failed
   // with 403 "CSRF validation failed" (the cookie was only issued by that
   // failing response), and the change appeared to silently revert.
-  app.get('/api/state', stateGate, viewerStateLimiter, csrfProtection, async (req, res) => {
+  app.get('/api/state', tvOr(stateGate, { personFirst: true }), viewerStateLimiter, csrfProtection, async (req, res) => {
     try {
       const [cache, settings, slides, announcementState, customDays, googleAlbums, schedule, rssFeeds, fonts, scheduleDates, dailyWords, roster, chazan, dailyStories, menu, shiurim, occasions, averages, dailyLetters] = await Promise.all([
         readJSON('cache.json'),
@@ -448,12 +455,12 @@ export function createApp() {
   });
 
   // Kiosk: which one-time Kiddush Levana takeovers were already shown (so a refresh never repeats them).
-  app.get('/api/kiddush-levana/shown', stateGate, async (_req, res) => {
+  app.get('/api/kiddush-levana/shown', tvOr(stateGate, { personFirst: true }), async (_req, res) => {
     try { res.json(await readKlShown()); } catch { res.json({}); }
   });
 
   // ── 6d. Localhost-only Google Photos endpoints (kiosk needs photo data without auth) ─
-  app.get('/api/google-album/:id/photos', kioskGate, async (req, res) => {
+  app.get('/api/google-album/:id/photos', tvOr(kioskGate), async (req, res) => {
     try {
       const { getAlbumPhotos } = await import('./google-photos.js');
       const albums = (await readJSON('google-albums.json')) ?? [];
@@ -473,7 +480,7 @@ export function createApp() {
   });
 
   // ── 6e. Localhost-only RSS cache endpoint (kiosk needs RSS data without auth) ─
-  app.get('/api/rss/cache/:feedId', kioskGate, async (req, res) => {
+  app.get('/api/rss/cache/:feedId', tvOr(kioskGate), async (req, res) => {
     try {
       const { readFile: rf } = await import('fs/promises');
       // Feed ids are plain tokens; anything with a dot or slash (..%2Fusers) is refused.
@@ -496,7 +503,7 @@ export function createApp() {
   });
 
   // ── 6f. Localhost-only screen state endpoints (kiosk reports slide changes; preview reads on connect) ─
-  app.post('/api/screen/report', localhostOnly, (req, res) => {
+  app.post('/api/screen/report', tvOr(localhostOnly), oneSpeaks, (req, res) => {
     const { slideIndex, slideId, isPaused, display, durationMs, slides, held, heldBy, overlay, elapsedMs } = req.body || {};
     setScreenState({ slideIndex, slideId, isPaused, display, durationMs, slides, held, heldBy, overlay, elapsedMs });
     // A slide report (not a display-size one) is what the admin Live Preview follows.
@@ -505,7 +512,7 @@ export function createApp() {
   });
 
   // The page's "I am painting" note (src/shared/kioskAlive.js): the freeze watchdog reads it. Same localhost-only gate as the report.
-  app.post('/api/screen/alive', localhostOnly, (req, res) => {
+  app.post('/api/screen/alive', tvOr(localhostOnly), oneSpeaks, (req, res) => {
     const note = sanitizeAlive(req.body);
     if (!note) return res.status(400).json({ error: 'Not an alive note.' });
     setAlive(note);
@@ -513,7 +520,7 @@ export function createApp() {
   });
 
   // The Video layout's private stream address: ONLY the TV's own page may read it back (never the admin, live view or an AI).
-  app.get('/api/screen/video-link', localhostOnly, async (_req, res) => {
+  app.get('/api/screen/video-link', tvOr(localhostOnly), async (_req, res) => {
     res.set('Cache-Control', 'no-store');
     try { res.json({ url: (await videoLinkStore.link())?.url ?? null }); } catch { res.status(500).json({ error: 'Not available.' }); }
   });
@@ -653,6 +660,7 @@ export function createApp() {
   app.use('/api/system/live', liveAdminRouter); // admin-only (the /api/system area): public live view on/off + its word
   app.use('/api/system/data-pack', createDataPackRouter({ afterInstall: refreshAfterPack })); // admin-only: the offline data pack (upload / build on this Pi / status)
   app.use('/api', teamRouter);
+  app.use('/api', screensRouter); // the TVs of this school: connect, rename, disconnect (cloud version)
   app.use('/api', aiRouter); // AI connections: a person's own keys + the admin's overview (never reachable with an AI key)
   app.use('/api', systemUpdateRouter); // admin-only software update (writes one request file; a root unit does the work)
   app.use('/api', pushRouter);

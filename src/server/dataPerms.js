@@ -9,7 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-export const SECRET_FILES = ['users.json', 'auth.json', 'push.json', 'undo.json', 'live.json', 'roster.json', 'chazan.json', 'averages.json', 'video-link.json', 'cloud-keys.json', 'oauth-codes.json']; // roster + chazan hold real student names (audit L5); cloud-keys = signing keys, oauth-codes = one-minute sign-in codes, both only in the cloud version (cloud/native)
+export const SECRET_FILES = ['users.json', 'auth.json', 'push.json', 'undo.json', 'live.json', 'roster.json', 'chazan.json', 'averages.json', 'video-link.json', 'cloud-keys.json', 'oauth-codes.json', 'screens.json']; // roster + chazan hold real student names (audit L5); cloud-keys = signing keys, oauth-codes = one-minute sign-in codes, both only in the cloud version (cloud/native)
 export const SECRET_FILE_MODE = 0o600;
 export const DATA_DIR_MODE = 0o700;
 const KEY_FILE = /\.(key|pem)$/i;

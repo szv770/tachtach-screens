@@ -31,7 +31,7 @@ const PACKAGE_SWAPS = {
 };
 const SOURCE_SWAPS = {
   'src/server/safeFetch.js': 'safeFetch.mjs', 'src/server/cloudStore.js': 'cloudStore.mjs', 'src/server/selfFetch.js': 'selfFetch.mjs',
-  'src/server/sse.js': 'sse.mjs', 'src/server/mcp/executor.js': 'executor.mjs', 'src/server/mcp/previewToken.js': 'previewToken.mjs',
+  'src/server/sse.js': 'sse.mjs', 'src/server/lobby.js': 'lobby.mjs', 'src/server/mcp/executor.js': 'executor.mjs', 'src/server/mcp/previewToken.js': 'previewToken.mjs',
 };
 
 const appPlugin = (seen) => ({
@@ -90,14 +90,24 @@ async function buildApp(entry) {
 }
 
 /** Tells the page that it comes from the cloud version: it then uses the live line, not SSE and polling (src/shared/liveLine.js). */
-function asCloudPage(html) {
-  const out = html.replace(/<html /, '<html data-live="line" ');
+function asCloudPage(html, build) {
+  const out = html.replace(/<html /, `<html data-live="line" data-build="${build}" `);
   if (out === html) throw new Error('no <html ...> in a page shell');
   return out;
 }
 
 function listFiles(dir, base = '') {
   return fs.readdirSync(path.join(dir, base), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? listFiles(dir, `${base}${e.name}/`) : [`${base}${e.name}`]));
+}
+
+/** The welcome page of a TV (tv-page/): its script, look and font get names with a hash and are public files; the page itself is handed out by the front door. */
+async function buildTvPage(files) {
+  const put = (name, text) => { const [base, ext] = name.split('.'); const f = `assets/${base}-${createHash('sha256').update(text).digest('hex').slice(0, 10)}.${ext}`; fs.writeFileSync(path.join(OUT, 'assets', f), text); files.push(f); return `/${f}`; };
+  const read = (f) => fs.readFileSync(at('tv-page', f), 'utf8');
+  const font = files.find((f) => /^assets\/manrope-latin-wght-normal-.*\.woff2$/.test(f));
+  if (!font) throw new Error('the font of the TV page is not in dist/');
+  const js = await build({ entryPoints: [at('tv-page/welcome.js')], bundle: true, write: false, format: 'esm', target: 'es2019', minify: true, nodePaths: [path.join(ROOT, 'node_modules')], logLevel: 'error' });
+  return read('index.html').replace('%CSS%', put('tv.css', read('welcome.css').replace('%FONT%', `/${font}`))).replace('%JS%', put('tv.js', js.outputFiles[0].text));
 }
 
 const bundleWorker = (entry, outfile, app = 'app.mjs') => build({
@@ -112,12 +122,15 @@ export async function buildAll({ test = false } = {}) {
 
   const files = listFiles(DIST).filter((f) => !f.startsWith('src/'));
   for (const f of files) { fs.mkdirSync(path.dirname(path.join(OUT, 'assets', f)), { recursive: true }); fs.copyFileSync(path.join(DIST, f), path.join(OUT, 'assets', f)); }
-  const shells = Object.fromEntries(['src/admin/index.html', 'src/screen/index.html'].map((f) => [f, asCloudPage(fs.readFileSync(path.join(DIST, f), 'utf8'))]));
+  const pages = Object.fromEntries(['src/admin/index.html', 'src/screen/index.html'].map((f) => [f, fs.readFileSync(path.join(DIST, f), 'utf8')]));
 
+  const tvPage = await buildTvPage(files);
   const app = await buildApp(at('app/entry.mjs'));
   fs.writeFileSync(path.join(OUT, 'app.mjs'), app.code);
-  const version = createHash('sha256').update(app.code).digest('hex').slice(0, 16);
-  const constants = { VERSION: version, NODE_MODULES: app.used, SHELLS: shells, FILES: files.map((f) => `/${f}`), HIDDEN };
+  const hash = (text) => createHash('sha256').update(text).digest('hex').slice(0, 16);
+  const version = hash(app.code); const buildId = hash(app.code + JSON.stringify(pages)); // a page that is older than the school's build loads itself again (useSSE.js)
+  const shells = Object.fromEntries(Object.entries(pages).map(([f, html]) => [f, asCloudPage(html, buildId)]));
+  const constants = { VERSION: version, NODE_MODULES: app.used, SHELLS: shells, BUILD: buildId, TV_PAGE: tvPage, FILES: files.map((f) => `/${f}`), HIDDEN };
   fs.writeFileSync(path.join(OUT, 'meta.mjs'), Object.entries(constants).map(([k, v]) => `export const ${k} = ${JSON.stringify(v)};\n`).join(''));
 
   await bundleWorker(at('src/worker.mjs'), path.join(OUT, 'worker.js'));

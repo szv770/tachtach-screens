@@ -4,6 +4,11 @@ import { learnServerTime } from '../../shared/serverClock.js';
 
 const isPreviewPage = () => new URLSearchParams(window.location.search).get('preview') === 'true' || /^\/live(\/|$)/.test(window.location.pathname);
 
+/** At most every ten minutes, so a page that stays old for whatever reason does not reload for ever. */
+function mayReload() {
+  try { const k = 'tt.reloaded'; if (Date.now() - Number(sessionStorage.getItem(k) || 0) < 10 * 60_000) return false; sessionStorage.setItem(k, String(Date.now())); return true; } catch { return false; }
+}
+
 /**
  * SSE hook with automatic reconnection, state re-fetch on reconnect,
  * and a polling fallback to catch any missed events.
@@ -53,7 +58,8 @@ export function useSSE(onEvent, onFullState, { enabled = true } = {}) {
     }
 
     if (hasLine()) {
-      const line = pageLine({ always: !isPreviewPage() });
+      const tv = !isPreviewPage(); // the page on a TV asks as a TV (src/server/lineGate.js)
+      const line = pageLine(tv ? { always: true, url: `wss://${window.location.host}/live-line?tv=1`, probeUrl: '/stream?tv=1' } : {});
       let asked = 0; let shown = 0;
       const load = () => {
         const mine = ++asked;
@@ -65,7 +71,11 @@ export function useSSE(onEvent, onFullState, { enabled = true } = {}) {
       const off = line.subscribe((m) => {
         if (m.type === 'line-up') { clearTimeout(downTimer.current); downTimer.current = null; setStatus('connected'); }
         else if (m.type === 'line-down') markDown('reconnecting');
-        else if (m.type !== 'changed') onEventRef.current(m);
+        else if (m.type === 'line-refused') { if (tv) window.location.replace('/tv'); } // disconnected in the admin: back to the welcome page
+        else if (m.type === 'connected') {
+          // A new version was put online while this page stood open: a TV has nobody who presses reload. Not all of them in the same second.
+          if (tv && m.data?.build && document.documentElement.dataset.build !== m.data.build && mayReload()) setTimeout(() => window.location.reload(), Math.random() * 20_000);
+        } else if (m.type !== 'changed') onEventRef.current(m);
       });
       const stop = pollEvery(load, 5000);
       return () => { off(); stop(); clearTimeout(downTimer.current); };

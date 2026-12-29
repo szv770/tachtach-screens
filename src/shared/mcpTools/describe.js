@@ -85,7 +85,7 @@ const ASK = {
   layout: ['Is the TV mounted sideways (portrait) or normal (landscape)? Which side should the clock and side rail be on?'],
   motion: ['How lively should the screen be, and should long text scroll or turn into pages?'],
   shows: ['Should new posts go live at once or wait as drafts? How long should a new post stay up, and how many seconds should a message slide stay?'],
-  'this-screen': ['What should this screen be called?'],
+  'this-screen': ['What should the school be called in the admin?'],
   home: [
     'How long should the TV stay blank or frozen: a number of minutes, until a time, until tomorrow morning, or until you say so?',
     'Should it be black, show only the logo, freeze on what is showing, or show a short notice (what should it say)?',

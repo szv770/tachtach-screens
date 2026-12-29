@@ -130,7 +130,7 @@ function pageTitle(section, area, siteName, simpleKeys = []) {
 const isAdminUser = (me) => !!me && me.role === 'admin';
 
 export default function AdminLayout({
-  activeSection, onSectionChange, children, preview, me, siteName = 'My screen',
+  activeSection, onSectionChange, children, preview, me, siteName = 'My school',
   onOpenSearch, onOpenNew, onOpenPreviewTab, canPost = true, hasSavebar = false, onSetView,
 }) {
   const sysInfo = useSystemInfo(isAdminUser(me));

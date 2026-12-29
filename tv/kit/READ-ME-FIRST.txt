@@ -3,8 +3,7 @@ TACHTACH TV STICK KIT - TEST VERSION
 What you need
  - The stick, plugged into a TV, on the same Wi-Fi as a Windows computer. The computer needs no internet
    for the kit itself: Google's tool for Android devices is already in the folder platform-tools.
- - The live link of a screen: Admin > Health > Live link, switched on.
-   (Everyone who has that link can watch the screen. Switch it off after the test if you don't want that.)
+ - Your phone, signed in to the admin of the school (or your sign-in at hand).
 
 PART 1 - Try it. Nothing gets locked, nothing gets erased. About 10 minutes.
  1. On the TV: Settings > System > About. Press OK 7 times on the line with "build".
@@ -15,7 +14,8 @@ PART 1 - Try it. Nothing gets locked, nothing gets erased. About 10 minutes.
  4. A stick on a USB cable to the computer is found by itself (not every stick can do that). Otherwise
     type its IP address: on the TV, Settings > Network & Internet > your Wi-Fi.
     Then say Always allow on the TV.
- 5. Choose 1 and paste the live link. Then choose your own 6-digit staff code (Enter = the kit makes one up).
+ 5. Choose 1. "Which school?": only press Enter. Then choose your own 6-digit staff code (Enter = the kit makes one up).
+    The TV shows a QR code: scan it with your phone, give the TV a name, tap the two words you see on the TV.
  6. Speed: press Left, Right, Left, Right, OK on the remote, type the code, choose Speed meter.
     Let it go through all the pages once and take a photo. Also a photo of Settings > System > About.
 
@@ -48,7 +48,7 @@ PART 2 - Lock it. Use a spare stick, or one you don't mind preparing again.
  8. Write down what went wrong, if anything.
 
 The staff menu (Left, Right, Left, Right, OK, then the code)
- - Wi-Fi, all settings, speed meter, another address.
+ - Wi-Fi, all settings, speed meter, connect to another school, another address.
  - Leave the kiosk for now: a list with the stick's apps and settings. Google's own home stays away. It locks
    again after a restart, with the first button of the list, or when nobody touches the list for ten minutes.
  - No connection? Press OK on the remote and type the code, then Wi-Fi. If the Wi-Fi is switched off,
@@ -68,5 +68,5 @@ Deleting this folder
  uninstall TachTach like any app in the stick's settings. Or unpack the kit again and choose 5.
  "The folder is in use": Task Manager > Details > adb.exe > End task.
 
-Not in this test version: pairing with a code, updating itself, showing the screen without internet,
-and the Shabbos and night rules. The live link also leaves out some names on purpose, and the video.
+Not in this test version: updating itself, showing the screen without internet, casting to the TV from a phone,
+and the Shabbos and night rules. The first picture after power-up (Google's logo) belongs to the stick and stays.

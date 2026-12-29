@@ -19,7 +19,7 @@ export const hasLine = () => typeof document !== 'undefined' && document.documen
 
 /**
  * subscribe(fn): fn gets every message { type, data } of the school, and { type: 'line-up' } / { type: 'line-down' }. After 'line-up' ask
- * for the content once: what happened while there was no line is not repeated. Connects with the first listener, closes with the last.
+ * for the content once: what happened while there was no line is not repeated. { type: 'line-refused' }: the school says this page may not listen. Connects with the first listener, closes with the last.
  * `always`: a TV never lets go, whatever its browser says about being visible.
  */
 export function createLine({ url, probeUrl = '/stream', always = false, doc = document, win = window, Socket = WebSocket, ask = (u) => fetch(u, { cache: 'no-store' }), later = (f, ms) => setTimeout(f, ms), cancel = (t) => clearTimeout(t), random = Math.random, now = Date.now }) {
@@ -69,7 +69,8 @@ export function createLine({ url, probeUrl = '/stream', always = false, doc = do
       const status = await ask(probeUrl).then((r) => r.status, () => 0);
       if (ws || again) return;
       const refused = [401, 403, 404].includes(status);
-      retry(refused ? SLOW_MS : undefined, refused);
+      if (refused) tell({ type: 'line-refused' });
+      if (!ws && !again) retry(refused ? SLOW_MS : undefined, refused);
     };
   }
   const look = () => { // shown, hidden, or the network came back

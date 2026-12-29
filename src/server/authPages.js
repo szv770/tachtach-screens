@@ -253,6 +253,8 @@ const CLIENT_COMMON = `
       var m = document.cookie.match(new RegExp('(^| )' + name + '=([^;]+)'));
       return m ? decodeURIComponent(m[2]) : null;
     }
+    // The code of a TV that waits (Admin > Screens) stands after the # and must survive the sign-in.
+    var CODE_PART = /^#connect=[0-9A-Za-z]{8}$/.test(window.location.hash) ? window.location.hash : '';
     function showError(msg) { var e = $('errorMsg'); e.textContent = msg; e.classList.add('visible'); }
     function hideError() { $('errorMsg').classList.remove('visible'); }
     function jsonHeaders() {
@@ -275,7 +277,7 @@ const CLIENT_COMMON = `
     function handle(r) {
       if (!r.ok) { showError(r.data.error || 'Something went wrong.'); return false; }
       var d = r.data;
-      if (d.status === 'authenticated') { window.location.href = NEXT_URL; }
+      if (d.status === 'authenticated') { window.location.href = NEXT_URL + CODE_PART; }
       else if (d.status === 'totp_setup_required') { $('qrImage').src = d.qrDataUrl; $('totpSecretText').textContent = d.secret; showStep('setup'); $('totpSetupCode').focus(); }
       else if (d.status === 'totp_required') { showStep('totp'); $('totpCode').focus(); }
       else { showError('Unexpected response from server.'); return false; }
@@ -288,7 +290,7 @@ const CLIENT_COMMON = `
         if (!/^[0-9]{6}$/.test(code)) { showError('Enter the 6-digit code from your authenticator app.'); return; }
         var btn = $(btnId); btn.disabled = true; btn.textContent = 'Verifying\\u2026';
         post(url, { code: code }).then(function (r) {
-          if (r.ok && r.data.success) window.location.href = NEXT_URL; else showError(r.data.error || 'Invalid code.');
+          if (r.ok && r.data.success) window.location.href = NEXT_URL + CODE_PART; else showError(r.data.error || 'Invalid code.');
         }).catch(function () { showError('Network error. Please try again.'); })
           .then(function () { btn.disabled = false; btn.textContent = label; });
       });

@@ -18,6 +18,12 @@ export const opsApi = {
   requestUpdate: ({ action, password, code }) => apiFetch('/api/system/update', { method: 'POST', body: JSON.stringify({ action, password, code }) }),
   /** level 'page' = reload the TV's page; 'screen' = restart its browser (screen.control). */
   restartScreen: (level) => apiFetch('/api/screen/restart', { method: 'POST', body: JSON.stringify({ level }) }),
+  /** The TVs of this school (screens.manage). look: the pairs of words to choose from; connect: { code, words, name } or { code, words, id } for another TV in the same place. */
+  screens: () => apiFetch('/api/screens'),
+  lookScreen: (code) => apiFetch('/api/screens/look', { method: 'POST', body: JSON.stringify({ code }) }),
+  connectScreen: (o) => apiFetch('/api/screens/connect', { method: 'POST', body: JSON.stringify(o) }),
+  renameScreen: (id, name) => apiFetch(`/api/screens/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ name }) }),
+  removeScreen: (id) => apiFetch(`/api/screens/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   history: (limit = 100) => apiFetch(`/api/history?limit=${limit}`),
   undo: (id) => post(`/api/history/${encodeURIComponent(id)}/undo`),
   /**

@@ -17,8 +17,11 @@ final class Store {
     private final Context c;
     Store(Context c) { this.c = c; p = c.getSharedPreferences("tv", Context.MODE_PRIVATE); }
 
-    String address() { return p.getString("address", null); }
+    /** The address that was typed or connected, or else the welcome link built into the app (build.sh, TT_TV_START): it shows a QR code. */
+    String address() { return p.getString("address", welcome()); }
+    /** null = back to the welcome link. */
     void address(String a) { p.edit().putString("address", a).commit(); }
+    String welcome() { return Rules.address(c.getString(R.string.start_link), null); }
 
     boolean hasPin() { return p.contains("pin"); }
     void pin(String pin) { p.edit().putString("pin", hash(pin)).putInt("wrong", 0).putLong("wait", 0).commit(); }

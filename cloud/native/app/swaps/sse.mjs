@@ -8,6 +8,8 @@ export const getViewerClientCount = () => line.count('viewer');
 export const getClientCount = () => line.count();
 export const getKioskConnectedSince = () => line.tvSince();
 export const getKioskLastSeenAt = () => line.tvSeen();
+export const getOnlineScreens = () => line.tvKeys();
+export const getScreenSeen = () => line.tvSeenAll();
 /** SSE itself: GET /stream is lineGate.js here, so nobody calls these. */
 const never = () => { throw new Error('The cloud version has no SSE.'); };
 export { never as addClient, never as sendToClient };

@@ -2,6 +2,8 @@
 import { School as RealSchool } from '../src/school.mjs';
 import { handle } from '../src/front.mjs';
 
+export { Lobby } from '../src/lobby.mjs';
+
 export class School extends RealSchool {
   born = crypto.randomUUID();
   logs = [];

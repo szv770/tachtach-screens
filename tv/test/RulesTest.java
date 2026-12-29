@@ -33,6 +33,14 @@ public class RulesTest {
         for (String other : new String[] {"http://screens.example.org/", "https://screens.example.org.evil.test/", "https://example.org/", "https://screens.example.org:444/", "about:blank", "intent://screens.example.org/#Intent;end", "mailto:a@example.org"})
             assertFalse(other, Rules.sameSite(home, other));
     }
+    void checkMovesToASchoolOnlyWithATicket() {
+        String t = "#join=0123456789abcdef." + "A".repeat(43), from = "https://a.example.org/tv";
+        assertEquals("https://school.example.org/tv", Rules.movedTo(from, "https://school.example.org/tv" + t));
+        for (String bad : new String[] {"https://evil.test/tv", "https://evil.test/" + t, "http://evil.test/tv" + t, "https://evil.test/tv?x=1" + t, "https://evil.test/tv" + t + "x", "https://u:p@evil.test/tv" + t, "javascript:alert(1)", null}) assertNull(bad, Rules.movedTo(from, bad));
+        assertNull("only the welcome page", Rules.movedTo("https://a.example.org/screen", "https://school.example.org/tv" + t));
+        assertNull(null, Rules.movedTo(null, "https://school.example.org/tv" + t));
+    }
+    void checkCalmAfterPowerUp() { assertTrue(Rules.starting(25_000, 0)); assertFalse(Rules.starting(25_000, 404)); assertFalse(Rules.starting(130_000, 0)); }
     void checkDiaryHidesAddresses() {
         for (String secret : new String[] {"https://screens.example.org/live/word-1?x=1", "wss://a.b/live/word-1", "GET /live/word-1 failed", "\"https://a.b/live/word-1\""}) assertFalse(secret, Rules.clean("Error at " + secret + ": no").contains("word-1"));
         assertEquals("a <mail> b", Rules.clean("a somebody@example.org\n\t b"));

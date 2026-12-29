@@ -10,7 +10,7 @@
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
     <!-- To see which other home apps the stick has, and to list the apps when the kiosk is open. -->
-    <queries><intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.HOME" /></intent><intent><action android:name="android.settings.SETTINGS" /></intent><intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LEANBACK_LAUNCHER" /></intent></queries>
+    <queries><package android:name="com.google.android.katniss" /><intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.HOME" /></intent><intent><action android:name="android.settings.SETTINGS" /></intent><intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LEANBACK_LAUNCHER" /></intent></queries>
 
     <!-- testOnly: only a computer can install it, and only for a test-only app may a computer also take the lock off again. -->
     <application

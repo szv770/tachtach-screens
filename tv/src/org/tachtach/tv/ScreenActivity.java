@@ -42,6 +42,7 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.webkit.ConsoleMessage;
+import android.webkit.CookieManager;
 import android.webkit.JsPromptResult;
 import android.webkit.JsResult;
 import android.webkit.RenderProcessGoneDetail;
@@ -109,6 +110,11 @@ public final class ScreenActivity extends Activity {
         message.setTextSize(26);
         message.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[] {Color.rgb(30, 42, 66), Color.rgb(12, 14, 22)}));
         message.setPadding(px(60), px(40), px(60), px(40));
+        Drawable mark = getDrawable(R.drawable.mark);
+        mark.setBounds(0, 0, px(120), px(120));
+        message.setCompoundDrawables(null, mark, null, null);
+        message.setCompoundDrawablePadding(px(14));
+        message.setGravity(Gravity.CENTER);
         root.addView(message, fill());
         setContentView(root);
         getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(network, clock);
@@ -187,7 +193,7 @@ public final class ScreenActivity extends Activity {
         loadedAt = answeredAt = SystemClock.elapsedRealtime();
         if (url == null) { state("no-address"); say("TachTach Screen\n\nNot set up yet. Run the stick kit on the computer."); return; }
         state("loading");
-        if (failures == 0) say("Opening the screen…");
+        if (failures == 0 || starting(0)) say("TachTach\nStarting…");
         try {
             web = new WebView(this);
         } catch (RuntimeException e) { // the stick is updating its web engine right now
@@ -238,13 +244,15 @@ public final class ScreenActivity extends Activity {
         failed = true;
         refused = httpStatus >= 400 && httpStatus < 500;
         failures++;
-        int wait = Rules.retryAfter(failures, httpStatus);
+        int wait = starting(httpStatus) ? 3 : Rules.retryAfter(failures, httpStatus);
         state("failed");
         store.note(why);
         dropWeb();
-        say(why + "\n\nIt tries again by itself." + (store.hasPin() ? "\nStaff: press OK for the Wi-Fi and the menu (code needed)." : ""));
+        if (starting(httpStatus)) say("TachTach\nStarting…"); else say(why + "\n\nIt tries again by itself." + (store.hasPin() ? "\nStaff: press OK for the Wi-Fi and the menu (code needed)." : ""));
         clock.postDelayed(showAgain, wait * 1000L);
     }
+
+    private static boolean starting(int httpStatus) { return Rules.starting(SystemClock.elapsedRealtime(), httpStatus); }
 
     private void restartPage(String why) {
         store.add("restarts");
@@ -253,18 +261,25 @@ public final class ScreenActivity extends Activity {
     }
 
     private final class Page extends WebViewClient {
-        private final String home;
+        private String home;
         Page(String home) { this.home = home; }
         private boolean old(WebView v) { return v != web; }
 
         @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
-            return r.isForMainFrame() && !Rules.sameSite(home, r.getUrl().toString()); // true = do not go there
+            if (!r.isForMainFrame() || Rules.sameSite(home, r.getUrl().toString())) return false;
+            String school = old(v) ? null : Rules.movedTo(v.getUrl(), r.getUrl().toString());
+            if (school == null) return true; // true = do not go there
+            home = school;
+            store.address(school);
+            Diary.add(ScreenActivity.this, "connected to a school at another address");
+            return false;
         }
         @Override public void onPageFinished(WebView v, String url) {
             if (old(v) || failed) return;
             failures = 0;
             state("shown");
-                        message.setVisibility(View.GONE);
+            message.setVisibility(View.GONE);
+            CookieManager.getInstance().flush(); // the pass of this screen: a power cut right after must not lose it
         }
         @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
             if (!old(v) && r.isForMainFrame()) fail("No connection to the screen's website.\nCheck the internet.", 0);
@@ -272,7 +287,7 @@ public final class ScreenActivity extends Activity {
         @Override public void onReceivedHttpError(WebView v, WebResourceRequest r, WebResourceResponse e) {
             if (old(v) || !r.isForMainFrame()) return;
             int n = e.getStatusCode();
-            fail(n < 500 ? "The website answers, but not with the screen (" + n + ").\nThe live link is off, or its word was changed." : "The website has a problem right now (" + n + ").", n);
+            fail(n < 500 ? "The website answers, but not with the screen (" + n + ").\nStaff: connect this screen again, or change the address." : "The website has a problem right now (" + n + ").", n);
         }
         @SuppressLint("WebViewClientOnReceivedSslError")
         @Override public void onReceivedSslError(WebView v, SslErrorHandler h, SslError e) {
@@ -459,6 +474,7 @@ public final class ScreenActivity extends Activity {
             button(store.perf() ? "Speed meter: on (turn off)" : "Speed meter: off (turn on)", R.drawable.ic_speed, v -> { store.perf(!store.perf()); closePanel(); show(); }),
             button("Wi-Fi", R.drawable.ic_wifi, v -> leaveFor(Settings.ACTION_WIFI_SETTINGS)),
             button("All settings of the stick", R.drawable.ic_settings, v -> leaveFor(Settings.ACTION_SETTINGS)),
+            button("Connect to another school", R.drawable.ic_link, v -> askConnect()),
             button("Change the address", R.drawable.ic_link, v -> askAddress("")),
             button("Leave the kiosk for now", R.drawable.ic_exit, v -> askPause()),
             button("Take the lock off for good", R.drawable.ic_unlock, v -> askRelease()), text(facts(), 12)));
@@ -481,11 +497,25 @@ public final class ScreenActivity extends Activity {
         return PendingIntent.getBroadcast(this, 1, new Intent(PowerOn.BACK).setClass(this, PowerOn.class), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
+    private void askConnect() {
+        if (store.welcome() == null) { askAddress("This app has no welcome link built in."); return; }
+        Button no = button("No, go back", v -> menu());
+        openPanel(column(text("Connect to another school?", 26), text("This TV forgets its school and shows a QR code. Somebody of the school has to scan it before anything shows again.", 20), no,
+            button("Yes, forget this school", R.drawable.ic_link, v -> {
+                closePanel();
+                dropWeb();
+                store.address(null);
+                failures = 0;
+                CookieManager.getInstance().removeAllCookies(gone -> { CookieManager.getInstance().flush(); show(); });
+            })));
+        no.requestFocus();
+    }
+
     private void askAddress(String note) {
         EditText e = new EditText(this);
         e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         e.setSingleLine(true);
-        e.setHint("https://…/live/…");
+        e.setHint("https://…/tv");
         e.setTextSize(20);
         e.addTextChangedListener(new TextWatcher() { // the on-screen keyboard keeps the remote's keys for itself, so typing is seen here
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int n) { }

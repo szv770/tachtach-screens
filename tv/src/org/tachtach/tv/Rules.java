@@ -40,6 +40,24 @@ final class Rules {
     }
     private static int port(URI u) { return u.getPort() > 0 ? u.getPort() : u.getScheme().equalsIgnoreCase("https") ? 443 : 80; }
 
+    /**
+     * The welcome page (/tv, one link for every stick) sends a stick that was just connected to the site of its school, with a one-time
+     * ticket. Returns that site's own /tv, which is the address from then on; null for everything else. Only the welcome page may do this.
+     */
+    static String movedTo(String from, String to) {
+        try {
+            URI a = new URI(from), b = new URI(to);
+            if (!"https".equalsIgnoreCase(a.getScheme()) || !"https".equalsIgnoreCase(b.getScheme()) || !"/tv".equals(a.getPath()) || !"/tv".equals(b.getPath()) || b.getRawQuery() != null) return null;
+            if (b.getHost() == null || b.getRawUserInfo() != null || b.getRawFragment() == null || !b.getRawFragment().matches("join=[0-9a-f]{16}\\.[A-Za-z0-9_-]{43}")) return null;
+            return address("https://" + b.getHost() + (b.getPort() > 0 ? ":" + b.getPort() : "") + "/tv", null);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** The first two minutes after power-up there is no network yet, and the clock is wrong until there is one (seen on the real Onn: 5 to 20 s). No reason to frighten anybody. */
+    static boolean starting(long sincePowerOn, int httpStatus) { return httpStatus == 0 && sincePowerOn < 120_000; }
+
     static String withPerf(String url) { return url + (url.contains("?") ? "&" : "?") + "perf=1"; }
 
     /** Seconds until the next try. A refused word is asked rarely: the site locks out whoever guesses fast. */

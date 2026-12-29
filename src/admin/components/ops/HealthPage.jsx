@@ -17,6 +17,7 @@ import SoftwareUpdateCard from './SoftwareUpdateCard.jsx';
 import LiveLinkCard from './LiveLinkCard.jsx';
 import DataPackCard from './DataPackCard.jsx';
 import ThisServerCard from './ThisServerCard.jsx';
+import { hasLine } from '../../../shared/liveLine.js';
 import { ATTRIBUTION } from '../../../shared/packUi.js';
 
 const card = { background: colors.card, borderRadius: 'var(--r-lg)', boxShadow: 'var(--e1)', border: `1px solid ${colors.line}` };
@@ -76,10 +77,11 @@ export default function HealthPage({ me, onGo }) {
 
   return (
     <div data-testid="health-page" style={{ display: 'grid', gap: '16px', fontFamily: adminFonts.englishBody, color: colors.text }}>
-      <ThisServerCard me={me} />
-      <SoftwareUpdateCard me={me} />
+      {/* A cloud school has no computer of its own to look after. */}
+      {!hasLine() && <ThisServerCard me={me} />}
+      {!hasLine() && <SoftwareUpdateCard me={me} />}
       <LiveLinkCard me={me} />
-      <DataPackCard me={me} />
+      {!hasLine() && <DataPackCard me={me} />}
       <section style={{ ...card, padding: '16px', display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap' }}>
         <span style={{ width: 48, height: 48, borderRadius: 14, display: 'grid', placeItems: 'center', background: colors.sunken,
           color: data?.overall === 'bad' ? colors.danger : data?.overall === 'warn' ? colors.warn : colors.success }}><Icon name="pulse" size={26} /></span>

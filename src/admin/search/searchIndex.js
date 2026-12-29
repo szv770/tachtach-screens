@@ -64,7 +64,9 @@ export const SETTINGS_INDEX = [
   S('health', 'Live link (share a view-only copy of the screen)', 'live live link share screen watch view public link phone word', { anchor: 'live-card', match: 'Live link', needs: 'team' }),
   S('health', 'Disk space left', 'storage full space uploads size clear cleanup', { match: 'Disk space' }),
   S('history', 'Recent changes and Undo (who changed what)', 'history undo log activity revert restore mistake who changed deleted edited paused', { match: 'Recent changes' }),
-  S('this-screen', 'Screen name', 'site name school title sidebar home', { anchor: 'look-site-name' }),
+  S('screens', 'Connect a screen (new TV or stick)', 'connect pair add tv stick qr code onn hallway second screen', { match: 'Connect a screen' }),
+  S('screens', 'My TVs: on or off, rename, disconnect', 'screens list online offline last seen rename disconnect remove replace', { match: 'Every TV' }),
+  S('this-screen', 'Name of the school', 'site name school title sidebar home screen name', { anchor: 'look-site-name' }),
   S('this-screen', 'Storage cleanup', 'disk space delete old uploads cache', { anchor: 'set-storage' }),
   // Look & Settings > Team
   S('team', 'Invite someone', 'add person editor admin invite link new user', { match: 'Invite' }),

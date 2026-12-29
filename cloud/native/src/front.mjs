@@ -2,7 +2,7 @@
  * The front door. Decides which school a request is for from the web address ONLY, hands out the public program files itself
  * (no school wakes up for them) and passes everything else to that school, with headers it set itself.
  */
-import { FILES } from '../out/meta.mjs';
+import { FILES, TV_PAGE } from '../out/meta.mjs';
 import { SCHOOL_ID } from './ids.mjs';
 import { cleanHeaders } from './headers.mjs';
 
@@ -13,12 +13,15 @@ const SAFE = ['GET', 'HEAD', 'OPTIONS'];
 /** Called by programs, not by our pages, so they bring no Origin. Each checks a key or a one-time code instead of a cookie. */
 const NO_ORIGIN = /^\/(mcp|oauth\/(register|token|revoke))\/?$/i;
 
-/** The one address of the live line, and the cookies that can open it (step 5 adds the TV's pass). Without one the answer is the same 404, and no school wakes. */
+/** The one address of the live line, and the cookies that can open it. Without one the answer is the same 404, and no school wakes. */
 const LINE = '/live-line';
-const MAY_ASK = /(?:^|;\s*)__Host-(tachtach_session|tt_live)=[^;]/;
+const MAY_ASK = /(?:^|;\s*)__Host-(tachtach_session|tt_live|tt_screen)=[^;]/;
+/** The line of a TV that waits for its code (src/lobby.mjs). No school is asked. */
+const TV_LINE = '/tv-line';
+const HAS_PASS = /(?:^|;\s*)__Host-tt_screen=[^;]/;
 
 /** Tries to get in: a password, a 2-step code, a sign-in or invite link, a live word, an AI app's sign-in. */
-const GET_IN = /^\/(login|invite|signin|oauth|live)(\/|$)/i;
+const GET_IN = /^\/(login|invite|signin|oauth|live|tv)(\/|$)/i;
 
 /** Tries that make the school check or store a password. */
 const PASSWORD = /^\/(login\/?$|invite\/)/i;
@@ -45,7 +48,7 @@ async function tooMany(request, url, id, env, isLine) {
   const cookie = request.headers.get('cookie') ?? '';
   // Strangers, live viewers and signed-in people have a school-wide counter each, so a flood of strangers does not use up the staff's.
   // A made-up cookie gets into the others: this makes it harder, not impossible.
-  const kind = /(?:^|;\s*)__Host-tachtach_session=[^;]/.test(cookie) ? 'staff' : /(?:^|;\s*)__Host-tt_live=[^;]/.test(cookie) ? 'viewer' : 'stranger';
+  const kind = /(?:^|;\s*)__Host-tachtach_session=[^;]/.test(cookie) ? 'staff' : /(?:^|;\s*)__Host-tt_live=[^;]/.test(cookie) ? 'viewer' : HAS_PASS.test(cookie) ? 'screen' : 'stranger';
   const checks = [[env.LIMIT_ALL, who], [env.LIMIT_SCHOOL, `${id}|${kind}`]];
   if (isLine) checks.push([env.LIMIT_LINE, who]);
   // A whole room opens the live link at once; wrong words are counted by the app itself.
@@ -87,16 +90,39 @@ async function programFile(request, url, env) {
   return out;
 }
 
+/** One address for every new TV: the welcome page with its code, or the screen when it already has a pass (the school looks whether that is still good). */
+function tvPage(request, url) {
+  const headers = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'strict-transport-security': 'max-age=15552000' };
+  if (HAS_PASS.test(request.headers.get('cookie') ?? '')) return new Response(null, { status: 302, headers: { ...headers, location: '/screen' } });
+  return new Response(request.method === 'HEAD' ? null : TV_PAGE, { headers: {
+    ...headers, 'content-type': 'text/html; charset=utf-8', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer',
+    'content-security-policy': `default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self' wss://${url.host}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+  } });
+}
+async function tvLine(request, env) {
+  const address = addressGroup(request.headers.get('cf-connecting-ip'));
+  for (const [limiter, key] of [[env.LIMIT_TV, address], [env.LIMIT_TV_ALL, 'all']]) {
+    if (typeof limiter?.limit !== 'function') throw new Error('A front door limiter is missing');
+    try { if (!(await limiter.limit({ key })).success) return new Response(null, { status: 429 }); } catch { /* let through: the lobby counts too */ }
+  }
+  return env.LOBBY.getByName('lobby').fetch(new Request('https://lobby/', { headers: { upgrade: 'websocket', 'x-tt-address': address } }));
+}
+
 export async function handle(request, env) {
   const url = new URL(request.url);
   const id = await schoolFor(url, env);
   if (!id) return notFound();
   if (url.protocol !== 'https:') { url.protocol = 'https:'; return Response.redirect(url.href, 308); }
   if (['GET', 'HEAD'].includes(request.method) && files.has(url.pathname)) return programFile(request, url, env);
+  if (['GET', 'HEAD'].includes(request.method)) {
+    if (url.pathname === '/tv') return tvPage(request, url);
+    if (url.pathname === '/connect') return new Response(null, { status: 302, headers: { location: '/admin/screens', 'cache-control': 'no-store' } }); // short, to type on a phone; the code after # goes along
+  }
   const isLine = request.headers.get('upgrade') !== null;
   if ((isLine || !SAFE.includes(request.method)) && !NO_ORIGIN.test(url.pathname) && request.headers.get('origin') !== `https://${url.host}`) {
     return Response.json({ error: 'That request did not come from this page. Open the page again and retry.' }, { status: 403, headers: { 'cache-control': 'no-store' } });
   }
+  if (url.pathname === TV_LINE) return isLine && request.method === 'GET' ? tvLine(request, env) : notFound();
   if ((isLine || url.pathname === LINE) && !(isLine && url.pathname === LINE && request.method === 'GET' && MAY_ASK.test(request.headers.get('cookie') ?? ''))) return notFound();
   if (await tooMany(request, url, id, env, isLine)) {
     const headers = { 'cache-control': 'no-store', 'retry-after': '60' };
