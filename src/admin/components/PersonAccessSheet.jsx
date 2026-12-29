@@ -14,6 +14,7 @@ import SegmentedControl from './ui/SegmentedControl.jsx';
 import Collapsible from './ui/Collapsible.jsx';
 import SaveBar from './ui/SaveBar.jsx';
 import useDirtyForm from './ui/useDirtyForm.js';
+import { hasLine } from '../../shared/liveLine.js'; // the cloud version is updated for you
 import { CAPABILITIES, PRESETS, ASSIGNABLE_PRESETS, DEFAULT_PRESET, effectiveCaps, presetCaps, sanitizeOverrides } from '../../shared/permissions.js';
 
 const PRESET_OPTIONS = ASSIGNABLE_PRESETS.map((id) => ({ value: id, label: PRESETS[id].label }));
@@ -80,7 +81,7 @@ export default function PersonAccessSheet({ person, onClose, onSaved }) {
                       <div key={c.id} data-testid={`cap-${c.id}`} style={{ display: 'flex', alignItems: 'center', gap: '12px', minHeight: '52px', padding: '6px 0', borderTop: `1px solid ${colors.line}` }}>
                         <div style={{ flex: 1, minWidth: 0, fontFamily: adminFonts.englishBody }}>
                           <div style={{ fontSize: '15px', fontWeight: 600, color: colors.text, display: 'flex', alignItems: 'center', gap: '6px' }}>
-                            {c.label}
+                            {c.id === 'system.update' && hasLine() ? 'The live link' : c.label}
                             {differs && <span title="Different from the preset" aria-label="Different from the preset" style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--gold)', flex: 'none' }} />}
                           </div>
                           <div style={{ fontSize: '13px', color: colors.dim }}>{c.adminOnly ? 'Admins only' : c.hint}</div>

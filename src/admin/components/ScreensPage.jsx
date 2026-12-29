@@ -3,6 +3,8 @@ import { colors, adminFonts, buttonPrimary, buttonSecondary } from '../styles/ad
 import { opsApi } from '../api/ops.js';
 import { notify } from '../hooks/useAdminState.js';
 import usePolled from '../hooks/usePolled.js';
+import { tvWords } from '../../shared/cloudHealth.js';
+import { hasLine } from '../../shared/liveLine.js';
 import { ago } from '../../shared/health.js';
 import { cleanCode, showCode, CODE_LENGTH, CONNECT_HASH } from '../../shared/screenCode.js';
 import { Page, Field, Hint, fieldStyle } from './look/kit.jsx';
@@ -106,10 +108,10 @@ function ConnectSheet({ start, onClose, onChanged, names }) {
   );
 }
 
-function ScreenRow({ s, canConnect, siteName, onRename, onReplace, onRemove }) {
+function ScreenRow({ s, canConnect, siteName, onRename, onReplace, onRemove, onReload }) {
   const [edit, setEdit] = useState(null);
   const seen = s.lastSeenAt ? Date.now() - Date.parse(s.lastSeenAt) : null;
-  const state = !s.connected ? 'Waiting for the TV' : s.online ? 'On' : seen != null ? `Off · last seen ${ago(seen)}` : 'Off';
+  const state = !s.connected ? 'Waiting for the TV' : hasLine() ? tvWords(s, Date.now()) : s.online ? 'On' : seen != null ? `Off · last seen ${ago(seen)}` : 'Off';
   const save = async (e) => { e.preventDefault(); if (await onRename(s, edit)) setEdit(null); };
   return (
     <section data-testid="screen-row" data-online={s.online ? 'true' : 'false'} style={{ background: colors.card, borderRadius: 'var(--r-lg)', boxShadow: 'var(--e1)', border: `1px solid ${colors.line}`, padding: '16px', display: 'grid', gap: '12px' }}>
@@ -130,6 +132,7 @@ function ScreenRow({ s, canConnect, siteName, onRename, onReplace, onRemove }) {
       )}
       {canConnect && edit === null && (
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+          {onReload && s.online && <button type="button" data-testid="screen-reload" onClick={() => onReload(s)} style={{ ...buttonSecondary, minHeight: '44px' }}>Load the TV page again</button>}
           <button type="button" onClick={() => setEdit(s.name)} style={{ ...buttonSecondary, minHeight: '44px' }}>Rename</button>
           <button type="button" onClick={() => onReplace(s)} style={{ ...buttonSecondary, minHeight: '44px' }}>Use another TV</button>
           <button type="button" data-testid="screen-remove" onClick={() => onRemove(s)} style={{ ...buttonSecondary, minHeight: '44px', color: colors.danger }}>Disconnect</button>
@@ -162,6 +165,7 @@ export default function ScreensPage({ siteName }) {
       )}
       {screens.map((s) => (
         <ScreenRow key={s.id} s={s} canConnect={data.canConnect} siteName={siteName} onRemove={setRemove}
+          onReload={data.canReload ? (x) => act(() => opsApi.restartScreen('page', x.id), `${x.name} is loading its page again`) : null}
           onRename={(x, name) => act(() => opsApi.renameScreen(x.id, name), 'Renamed')} onReplace={(x) => setSheet({ place: x, key: x.id })} />
       ))}
       {data && !data.canConnect && <Hint>This school runs on its own computer, which shows one screen. With the cloud version you can connect as many TVs as you like from your phone.</Hint>}

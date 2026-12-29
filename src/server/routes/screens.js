@@ -10,6 +10,7 @@ import { lobby } from '../lobby.js';
 import { screensStore, MAX_SCREENS } from '../screensStore.js';
 import { screenStatus, cloudScreens } from '../health.js';
 import { cleanCode } from '../../shared/screenCode.js';
+import { can, effectiveCaps } from '../../shared/permissions.js';
 import { publicErrorMessage } from '../safeError.js';
 
 const GONE = 'No TV is showing this code. Look at the TV: the code changes every few minutes.';
@@ -23,11 +24,11 @@ const wrap = (fn) => async (req, res) => {
 };
 const cloudOnly = (_req, res, next) => (lobby ? next() : res.status(501).json({ error: 'Connecting more screens needs the cloud version.', code: 'cloud_only' }));
 
-router.get('/screens', wrap(async (_req, res) => {
+router.get('/screens', wrap(async (req, res) => {
   if (!lobby) { const s = screenStatus(); return res.json({ canConnect: false, screens: [{ id: 'box', name: null, connected: true, online: s.online, lastSeenAt: s.lastSeenAt, joinedAt: null }] }); }
   const now = Object.fromEntries((await cloudScreens()).screens.map((s) => [s.id, s]));
   const screens = (await screensStore.list()).map((s) => ({ ...s, online: false, lastSeenAt: null, ...now[s.id] }));
-  res.json({ canConnect: true, most: MAX_SCREENS, screens });
+  res.json({ canConnect: true, canReload: can(req.user?.caps || effectiveCaps(req.user), 'screen.control'), most: MAX_SCREENS, screens });
 }));
 
 router.post('/screens/look', cloudOnly, wrap(async (req, res) => {

@@ -117,9 +117,9 @@ test('the clock of the server: small differences are the network, big ones are a
   says(at(0)); assert.ok(Math.abs(serverNow() - Date.now()) <= 1000, 'the clock was put right');
 });
 
-test('a TV that reports every five minutes is not called frozen for it, and a nap that forgot the last note proves nothing', () => {
-  const now = 1e12; const judge = (o) => judgeAlive({ connected: true, connectedSince: now - 864e5, aliveAt: null, frameAgeMs: null, visible: true, now, ...o }, CLOUD_LIMITS);
-  assert.equal(judge({}).status, 'unknown'); assert.equal(judge({ aliveAt: now - 6 * 60_000, frameAgeMs: 20 }).status, 'ok');
+test('a TV that reports every five minutes is not called frozen for it; a line without any note gets a quarter of an hour', () => {
+  const now = 1e12; const judge = (o) => judgeAlive({ connected: true, connectedSince: now - 15 * 60_000, aliveAt: null, frameAgeMs: null, visible: true, now, ...o }, CLOUD_LIMITS);
+  assert.equal(judge({}).status, 'unknown'); assert.equal(judge({ connectedSince: now - 17 * 60_000 }).status, 'frozen'); assert.equal(judge({ aliveAt: now - 6 * 60_000, frameAgeMs: 20 }).status, 'ok');
   assert.equal(judge({ aliveAt: now - 12 * 60_000, frameAgeMs: 20 }).status, 'frozen'); assert.equal(judge({ aliveAt: now - 60_000, frameAgeMs: 50_000 }).reason, 'not-painting');
 });
 
