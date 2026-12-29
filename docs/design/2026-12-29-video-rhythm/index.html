@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Video layout in motion</title>
+<meta name="claude:search" content="A moving mock-up of a school TV screen with a video, a clock and school information. Pick one of three rhythms and watch the video grow, shrink, step aside or pause while schedules, zmanim and lists take its place. Dark brown and gold, with a timeline to jump around in.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Rubik:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#12100C;--card:#1f1b14;--ink:#EFE3C0;--dim:rgba(239,227,192,.68);--line:rgba(239,227,192,.16);--gold:#D4A84B;--e:cubic-bezier(.45,.05,.15,1)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#0b0a07;color:var(--ink);font:500 16px/1.55 Manrope,sans-serif;color-scheme:dark;overflow-x:clip}
+main{max-width:1240px;margin:auto;padding:20px 16px 56px}
+h1{font-size:clamp(26px,4vw,40px);line-height:1.08;margin:6px 0 6px;font-weight:800;letter-spacing:-.02em}
+h2{font-size:24px;line-height:1.15;margin:36px 0 10px;font-weight:800}
+p{margin:0 0 10px;max-width:70ch;color:var(--dim)}b{color:var(--ink)}
+button{font:600 16px Manrope,sans-serif;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;min-height:44px;padding:8px 16px;cursor:pointer;text-align:left}
+button[aria-pressed=true]{background:var(--gold);color:#171207;border-color:var(--gold)}
+button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0}
+.tabs small{display:block;font-weight:500;font-size:14px;line-height:1.35;opacity:.8}
+.tv{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:10px;background:var(--bg);box-shadow:0 0 0 6px #000,0 0 0 7px #3a3326}
+.st{position:absolute;left:0;top:0;width:1600px;height:900px;transform-origin:0 0;overflow:hidden}
+.st>*{position:absolute}
+.vid{left:0;top:0;width:1200px;height:675px;transform-origin:0 0;transition:transform 1.4s var(--e);background:#000;overflow:hidden;z-index:3;will-change:transform}
+.film{position:absolute;inset:0;background:radial-gradient(circle at 30% 20%,#8a6a3c,#3c2a18 55%,#17100a)}
+.film i{position:absolute;top:-20%;height:140%;width:190px;left:12%;background:rgba(255,226,170,.10);transform:rotate(14deg);animation:sway 9s ease-in-out infinite alternate}.film i:nth-child(2){left:44%;width:300px;animation-duration:13s}.film i:nth-child(3){left:80%;width:120px;animation-duration:7s}
+.film b{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);font:700 60px Manrope;color:#fff;white-space:nowrap;text-align:center}
+.film em{display:block;font:600 44px Manrope;opacity:.85}
+@keyframes sway{to{transform:translateX(70px) rotate(14deg)}}
+.off .film{filter:brightness(.42)}.off .film i{position:absolute;top:-20%;height:140%;width:190px;left:12%;background:rgba(255,226,170,.10);transform:rotate(14deg);animation:sway 9s ease-in-out infinite alternate}.film i:nth-child(2){left:44%;width:300px;animation-duration:13s}.film i:nth-child(3){left:80%;width:120px;animation-duration:7s}
+.clk{left:38px;top:36px;width:340px;z-index:5;padding:0;transition:background .6s}
+.clk .t{font:800 104px/1 Manrope;letter-spacing:-.05em;white-space:nowrap}.clk .t small{font-size:36px;letter-spacing:0;margin-left:8px;color:var(--dim)}
+.clk .h{font:600 42px/1.2 Rubik;margin-top:8px}.clk .d{font-size:27px;color:var(--dim)}
+.cin .clk{background:rgba(12,10,7,.86);border-radius:22px;padding:14px 22px;left:24px;top:22px;width:auto}
+.rail{left:38px;width:334px;transition:opacity .6s,transform 1.1s var(--e)}
+.rail small{font-size:26px;color:var(--dim);display:block}.rail strong{font:800 46px/1.1 Manrope;display:block}
+.bar{height:8px;border-radius:9px;background:var(--line);margin:14px 0 8px}.bar i{display:block;height:100%;width:58%;border-radius:9px;background:var(--gold)}
+.r{display:flex;justify-content:space-between;gap:16px;font-size:29px;line-height:1.3;padding:8px 0;white-space:nowrap}.r b{font-weight:700}
+.box .r{padding:5px 0}.box{background:var(--card);border-radius:24px;padding:26px 30px;transition:opacity .55s,transform 1.1s var(--e);overflow:hidden}
+.box h3{margin:0 0 12px;font:700 29px/1.2 Manrope;color:var(--gold)}
+.hid{opacity:0;pointer-events:none}
+.pg{left:420px;top:36px;width:1144px;height:828px;padding:44px 54px;z-index:2}
+.pg h3{font-size:44px;margin-bottom:22px}
+.box.big .r{font-size:44px;padding:12px 0;border-top:1px solid var(--line)}.now{color:var(--gold)}
+.ph{display:grid;grid-template-columns:1.6fr 1fr;grid-template-rows:1fr 1fr;gap:18px;height:650px}.ph i{border-radius:18px}.ph i:first-child{grid-row:span 2}
+.left{position:absolute;left:0;right:0;bottom:0;height:8px}.left i{display:block;height:100%;background:var(--gold);width:0}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+.tl{display:flex;gap:3px;height:56px;margin-top:12px;position:relative}
+.tl button{padding:0 6px;border-radius:8px;min-height:0;height:56px;font-size:14px;line-height:1.15;overflow:hidden;text-align:center;border:0}
+.tl button[data-k=W]{background:#4b3a1e}.tl button[data-k=C]{background:#7a5a22}.tl button[data-k=R],.tl button[data-k=P]{background:#24413c}.tl button[data-k=S]{background:#363149}
+.tl s{position:absolute;top:-5px;bottom:-5px;width:4px;background:#fff;border-radius:4px;pointer-events:none}
+label{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;font-weight:600}input[type=range]{grid-column:1/-1;width:100%;height:44px;accent-color:var(--gold)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 34px}
+.day{display:grid;gap:6px}.day div{display:grid;grid-template-columns:150px minmax(0,1fr);gap:14px;padding:12px 0;border-top:1px solid var(--line)}
+ul{padding-left:20px;margin:0;max-width:72ch}li{margin:7px 0;color:var(--dim)}
+@media(max-width:700px){.tabs,.two{grid-template-columns:minmax(0,1fr)}.tl button{font-size:0}.day div{grid-template-columns:minmax(0,1fr);gap:0}}
+@media(prefers-reduced-motion:reduce){.vid,.box,.rail{transition-duration:.01s}.film i{position:absolute;top:-20%;height:140%;width:190px;left:12%;background:rgba(255,226,170,.10);transform:rotate(14deg);animation:sway 9s ease-in-out infinite alternate}.film i:nth-child(2){left:44%;width:300px;animation-duration:13s}.film i:nth-child(3){left:80%;width:120px;animation-duration:7s}}
+</style></head><body><main>
+<h1>Video layout in motion</h1>
+<p>Pick a rhythm and watch. Time runs faster here, the movements run at their real speed. Names, times and marks are made up.</p>
+<div class="tabs" id="tabs"></div>
+<div class="tv" id="tv"><div class="st" id="st">
+  <div class="vid" id="vid"><div class="film" id="film"><i></i><i></i><i></i><b><span id="vt"></span><em id="vs"></em></b></div></div>
+  <div class="clk"><div class="t">12:42<small>PM</small></div><div class="h" dir="rtl" lang="he" style="text-align:left">י״ט טבת</div><div class="d">Tuesday, December 29</div></div>
+  <div class="rail" id="now" style="top:318px"><small>Now</small><strong>Lunch</strong><div class="bar"><i></i></div><small>18 min left</small></div>
+  <div class="rail" id="next" style="top:556px"><small style="margin-bottom:6px">Later today</small><div class="r"><span>Mincha</span><b>1:15</b></div><div class="r"><span>Seder</span><b>1:40</b></div><div class="r"><span>Shkia</span><b>4:39</b></div><div class="r"><span>Maariv</span><b>9:15</b></div></div>
+  <div class="box" id="a" style="left:400px;top:693px;width:580px;height:189px"></div><div class="box" id="b" style="left:998px;top:693px;width:580px;height:189px"></div>
+  <div class="box" id="col" style="left:1218px;top:18px;width:364px;height:864px"></div><div class="box big" id="low" style="left:400px;top:468px;width:800px;height:414px"></div>
+  <div class="box pg big" id="pg"></div>
+</div></div>
+<div class="tl" id="tl"></div>
+<div class="ctl"><button id="play">Pause the demo</button><button data-x="1">Real time</button><button data-x="15">15 times faster</button><button data-x="40">40 times faster</button><span id="say" aria-live="polite" style="color:var(--dim)"></span></div>
+<div class="two" id="sl"><label for="ev">Something to read comes every<output id="evo"></output><input type="range" id="ev" min="2" max="10" step="1"></label><label for="fo">and stays for<output id="foo"></output><input type="range" id="fo" min="20" max="120" step="10"></label></div>
+
+<h2>What I would choose: the rhythm follows the day</h2>
+<p>One pattern all day is either too busy during seder or too slow at lunch. The screen already knows your schedule, so it can change by itself.</p>
+<div class="day"><div><b>Before davening</b><span>Mostly reading. Times, chazan and today's schedule are big, the video is small beside them.</span></div><div><b>Meals and breaks</b><span>Changing shapes, with a full-screen part. This is when boys stop and look.</span></div><div><b>During seder</b><span>Calm: the video big, one page to read every 10 minutes. The sound can be off.</span></div><div><b>Night seder to lights out</b><span>Step aside, with tomorrow's schedule as the page.</span></div></div>
+<h2>Rules so that it stays readable</h2>
+<ul><li><b>The clock never leaves its corner.</b> Whatever changes, people know where to look.</li><li><b>Nothing moves while you read it.</b> A page stays as long as its text needs, and at least 20 seconds.</li><li><b>One movement at a time,</b> about a second and a half, and always the same way back.</li><li><b>Text on a page is half again as big</b> as in the small boxes, so it can be read from across the hall.</li><li><b>The video is moved, never loaded again,</b> so it goes on in the same sentence.</li></ul>
+<h2>Pausing: one thing to know</h2>
+<p>Our own videos can really pause and go on where they stopped. A live stream from another company probably can't: a "pause" there means it is taken away, and when it comes back you have missed that minute. That is why the video in "Step aside" and "Changing shapes" gets small and keeps talking.</p>
+<script>{
+const $=i=>document.getElementById(i),row=(a,b,c)=>`<div class="r ${c||''}"><span>${a}</span><b>${b}</b></div>`;
+const SCHED=row('Shacharis','8:30')+row('Seder','10:00')+row('Lunch, now','12:15','now')+row('Mincha','1:15')+row('Seder','1:40')+row('Supper','6:30')+row('Night seder','7:30')+row('Maariv','9:15');
+const PAGES=[['Today',SCHED],['Test averages',row('1&ensp;Mendy K.','98','now')+row('2&ensp;Levi R.','96')+row('3&ensp;Shmuel G.','95')+row('4&ensp;Yossi B.','93')+row('5&ensp;Dovid L.','92')+row('6&ensp;Zalman F.','90')+row('7&ensp;Moshe S.','89')+row('8&ensp;Avi W.','88')],['Zmanim',row('Netz','7:06')+row('Shema','9:41')+row('Tefilla','10:32')+row('Chatzos','12:14')+row('Mincha Gedola','12:39')+row('Plag','3:46','now')+row('Shkia','4:39')+row('Tzeis','5:07')],['This week in pictures','<div class="ph"><i style="background:linear-gradient(150deg,#c08a4a,#5b3a22)"></i><i style="background:linear-gradient(150deg,#5f8a86,#24413c)"></i><i style="background:linear-gradient(150deg,#8579a8,#363149)"></i></div>']];
+const SMALL=[['Chazan today',row('Mincha','Levi R.')+row('Maariv','Avi W.')],['Weather',row('Now','51°')+row('Tonight','38°')],['Birthday',row('Shmuel G.','15')+row('Dovid L.','14')],['Daily study',row('Chumash','Shemos, 3rd')+row('Tehillim','90 to 96')],['Countdown',row('Test in Gemara','3 days')+row('Shabbos in','3 days')]];
+const POS={W:[400,0,1],R:[24,672,.29],P:[24,672,.29],S:[400,0,.6667],C:[0,0,1.33334]};
+const NAME={W:'Video big',R:'Reading, video small',P:'Reading, video paused',S:'Side by side',C:'Full screen'};
+const RH={A:['Step aside','The video gets small, keeps playing, and a page to read takes its place'],B:['Pause and read','The video stops, you read, then it goes on where it was'],C:['Changing shapes','Big, side by side, reading and full screen take turns']};
+let rh='C',every=4,stay=60,x=15,on=true,t=0,vt=754,seg=null,last=performance.now(),plan=[],page=-1,sm=0,smAt=0;
+const build=()=>{const w=every*60;plan=rh==='C'?[['W',w*.75],['S',stay],['W',w*.6],['R',stay],['C',w*.6],['S',stay]]:[['W',w],[rh==='A'?'R':'P',stay],['W',w],[rh==='A'?'R':'P',stay]];let s=0;plan=plan.map(([k,d])=>{const o={k,d,s};s+=d;return o});plan.sum=s;$('tl').innerHTML=plan.map((p,i)=>`<button data-i="${i}" data-k="${p.k}" style="flex:${p.d} 1 0" aria-label="${NAME[p.k]}">${NAME[p.k]}</button>`).join('')+'<s id="head"></s>';seg=null};
+const small=()=>{for(const[i,e]of[[0,$('a')],[1,$('b')]]){const m=SMALL[(sm+i)%SMALL.length];e.innerHTML=`<h3>${m[0]}</h3>${m[1]}`}};
+const enter=(p)=>{const k=p.k,[X,Y,s]=POS[k];$('vid').style.transform=`translate3d(${X}px,${Y}px,0) scale(${s})`;
+ $('vid').classList.toggle('off',k==='P');$('st').classList.toggle('cin',k==='C');
+ const show=(e,v,dy)=>{e.classList.toggle('hid',!v);e.style.transform=v?'none':`translate3d(0,${dy}px,0)`};
+ show($('now'),k!=='C',0);show($('next'),k==='W'||k==='S',40);show($('a'),k==='W',60);show($('b'),k==='W',60);show($('col'),k==='S',60);show($('low'),k==='S',60);
+ if(k==='R'||k==='P'||k==='S')page=(page+1)%PAGES.length;
+ if(k==='R'||k==='P'){const g=PAGES[page];$('pg').innerHTML=`<h3>${g[0]}</h3>${g[1]}<div class="left"><i id="lf"></i></div>`}
+ if(k==='S'){$('col').innerHTML=`<h3>Rest of the week</h3>${[['Wed','Fire drill'],['Thu','Test: Gemara'],['Thu','Barber 4:00'],['Fri','Early dismissal'],['Fri','Candles 4:21'],['Sun','Trip'],['Mon','New sedra']].map(([a,b])=>`<div style="padding:13px 0;border-top:1px solid var(--line)"><div style="font-size:26px;color:var(--dim)">${a}</div><div style="font-size:33px;font-weight:700;line-height:1.2">${b}</div></div>`).join('')}`;$('low').innerHTML='<h3 style="font-size:36px">Chazan</h3>'+row('Shacharis','Mendy K.')+row('Mincha, next','Levi R.','now')+row('Maariv','Avi W.')}
+ show($('pg'),k==='R'||k==='P',50);$('say').textContent=NAME[k]};
+const size=()=>{$('st').style.transform=`scale(${$('tv').clientWidth/1600})`};
+const mm=s=>`${s/60|0}:${String(s%60|0).padStart(2,'0')}`;
+const paint=()=>{const p=plan.find(p=>t<p.s+p.d)||plan[0];if(p!==seg){seg=p;enter(p)}
+ $('head').style.left=`${t/plan.sum*100}%`;const l=$('lf');if(l&&(p.k==='R'||p.k==='P'))l.style.width=`${(t-p.s)/p.d*100}%`;
+ $('vt').textContent=(p.k==='P'?'❚❚ ':'▶ ')+mm(vt);$('vs').textContent=p.k==='P'?'Paused':'Your video, with sound'};
+const tabs=()=>{$('tabs').innerHTML=Object.entries(RH).map(([k,[a,b]])=>`<button data-r="${k}" aria-pressed="${k===rh}">${a}<small>${b}</small></button>`).join('')};
+const outs=()=>{$('ev').value=every;$('fo').value=stay;$('evo').textContent=`${every} min`;$('foo').textContent=`${stay} sec`};
+const speed=()=>document.querySelectorAll('[data-x]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.x===x));
+$('tabs').onclick=e=>{const b=e.target.closest('button');if(b){rh=b.dataset.r;t=0;tabs();build();paint()}};
+$('tl').onclick=e=>{const b=e.target.closest('button');if(b){t=plan[b.dataset.i].s+.01;paint()}};
+document.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{x=+b.dataset.x;speed()});
+$('play').onclick=()=>{on=!on;$('play').textContent=on?'Pause the demo':'Go on'};
+$('ev').oninput=e=>{every=+e.target.value;outs();build();t=Math.min(t,plan.sum-1);paint()};$('fo').oninput=e=>{stay=+e.target.value;outs();build();t=Math.min(t,plan.sum-1);paint()};
+const loop=n=>{const d=Math.min(.1,(n-last)/1000);last=n;if(on){t=(t+d*x)%plan.sum;if(seg&&seg.k!=='P')vt+=d;if(n-smAt>7000&&seg&&seg.k==='W'){smAt=n;sm++;small()}paint()}requestAnimationFrame(loop)};
+const ro=new ResizeObserver(size);ro.observe($('tv'));size();tabs();outs();speed();build();small();paint();requestAnimationFrame(loop);
+window.__go=(r,i)=>{rh=r;tabs();build();t=plan[i].s+plan[i].d*.4;on=false;paint()};
+}</script></main></body></html>

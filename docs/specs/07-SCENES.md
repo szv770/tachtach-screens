@@ -105,6 +105,14 @@ SECOND option on the Pi that can be swapped; today's screen stays untouched.
   loaded under the moment and mute instead: the Pi's system volume, or JEM's own mute if they give one. Remove the frame only for
   long things (own video, web page, takeover). On a stick this needs JEM's mute or our own app. Untested.
 
+## Round 3: the video moves (owner, 2026-12-29) - NOT DECIDED, mock-up shown
+Owner: "every couple of minutes the video gets paused for a minute maybe, or minimized at some points, at some points bigger, and different sections could change shapes or movements, so people should be able to read those also." This replaces "never the small sizes" above.
+- Moving mock-up: `docs/design/2026-12-29-video-rhythm/index.html`. Five shapes: video big (today), reading with the video small bottom left, the same with the video paused, side by side (2/3 video, a tall column, a wide box), full screen. Three rhythms: **Step aside**, **Pause and read**, **Changing shapes**.
+- Proposed: the rhythm follows the schedule (before davening mostly reading, meals and breaks changing shapes, seder calm, night step aside).
+- Rules: the clock never leaves its corner; nothing moves while it is read (time follows length, 20 s at least); one movement at a time; the player is only moved with `transform` from its fixed 1200x675 place, never loaded again or resized (that would reload a frame).
+- A strange site's player can not be paused: there "paused" = taken away. Small and still talking works for every kind.
+- To measure on the real stick before building: a playing video that is scaled, in the stick's web view.
+
 ## Open
 - Owner approved building 2026-12-25. Built: Video layout + sign-in on the TV. Not built: phone swap / drag builder, JEM device codes.
 - The table above. JEM's written permission, player link, and a pause/mute control.
