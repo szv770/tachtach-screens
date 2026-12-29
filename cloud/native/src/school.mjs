@@ -444,7 +444,7 @@ export class School extends DurableObject {
     };
     try { await this.#swap(put(docs), () => this.#backup.fit(docs, { alive })); } catch (e) {
       this.log('error', ['[restore]', e]);
-      if (alive && was.size) { // empty: it did not come to the change 
+      if (alive && was.size) { // empty: it did not come to the change
         const old = new Map(was); await this.#swap(put(old));
       }
       throw new Error('The school could not start with that backup, so it is as it was.');
