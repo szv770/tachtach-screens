@@ -2,6 +2,13 @@
 
 Read `CLAUDE.md` first. Every entry here is a bug that actually shipped and got fixed — check this before you re-introduce one of these, and check it first when something that used to work stops working.
 
+## Cloud version: things that hide between the parts (2026-12-29)
+- Files under uploads, fonts and google-photos only through `src/server/fileStore.js`: in the cloud a file no list names does not exist, and is swept after two days.
+- `x-tt-*` headers of the app are dropped at the front door, except the ones in `FOR_PAGES` (`cloud/native/src/files.mjs`).
+- In a cloud page `Date` IS the school's clock. The device's own is `__ttClock.device()`; correcting `Date.now()` again is a mistake.
+- A cloud job may answer `'more'` (goes on at the next alarm). Tests that move the clock must stay clear of the three-hourly plan times.
+- Joined branches need the whole cloud suite: every part passed alone, seven tests failed together.
+
 ## A login inside an embed only sticks if the site allows it (2026-12-25)
 
 Tested in Chromium with a fake login site inside the kiosk page (cross-site frame): cookies `SameSite=None; Secure` + expiry work in the frame, after a restart, and when the login was made in a normal tab. The same without an expiry works until the browser restarts (so the nightly restart signs it out). `SameSite=Lax` or no SameSite = NEVER signed in inside the frame, wherever the person logged in. Nothing on our side fixes that short of weakening the browser; the answer is an embed link or per-screen code from the site. The Pi's Chromium profile (`~/.config/chromium`) is kept across restarts and updates.

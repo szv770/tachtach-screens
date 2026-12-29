@@ -47,13 +47,14 @@ test('a flood does not wake the school', async () => {
 test('wrong passwords from many addresses at once: the school stays quick for people who are signed in', async (t) => {
   const s = await cloud.addSchool({ host: 'busy.test' });
   const staff = s.browser({ ip: '198.51.100.60' }); await staff.login(); // one of the 12
+  const began = Date.now(); await s.browser({ ip: '203.0.115.1' }).post('/login', { username: 'nobody', password: 'wrong' }); const one = Date.now() - began; // how long one real check takes on this machine
   const flood = Promise.all(Array.from({ length: 60 }, (_, i) => s.browser({ ip: `203.0.114.${i}` }).post('/login', { username: `kid${i}`, password: 'wrong' })));
   const slow = [];
   for (let i = 0; i < 8; i++) { const t = Date.now(); assert.equal((await staff.get('/api/state')).status, 200); slow.push(Date.now() - t); }
   const got = (await flood).map((r) => r.status);
   assert.ok(got.filter((x) => x === 429).length >= 48, String(got));
   t.diagnostic(`answers: ${slow} ms`);
-  assert.ok(Math.max(...slow) < 2500, `slowest answer ${Math.max(...slow)} ms`);
+  assert.ok(Math.max(...slow) < 5 * one + 500, `slowest answer ${Math.max(...slow)} ms, one check ${one} ms`); // the one at work and three in the queue
 });
 
 test('a flood of strangers does not use up the counter of the staff', async () => {

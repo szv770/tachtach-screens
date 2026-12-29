@@ -219,6 +219,19 @@ This replaces the earlier "30 schools, then 20 cents each" estimate: with sleepi
 - **Not in it yet:** "pick what it shows" per screen (all show the same), more than one school per person, the clock (the page still shows the device's time, not the school's).
 - **The stick app:** starts with that address; the staff menu gets "Connect to another school" (forgets the pass) in place of typing a link.
 
+**Steps 6, 7 and 8 (2026-12-29): BUILT and joined.** Owner: "turn off the Pi and move the screen to the stick as soon as possible."
+- **Files (6):** one private bucket `tachtach-files` (binding `FILES`), keys `<school>/<area>/<name>`; the school only says yes, the front door streams. The admin's browser prepares pictures and PDF pages (nothing in the cloud can). Files are closed: signed-in people, the school's TVs, and a live-link visitor only what is really shown (`src/server/filesGate.js`: **a new document that shows an upload must be added to `viewerState`**). 5 GB per school, 50 MB per GIF or video.
+- **Google Photos (6):** one alarm job per album, 60 photos at a time; Google makes the sizes. Looked at every 3 hours, "Sync now" at once. An error page never removes photos. A very long album shows only what Google's first page gives.
+- **Hayom Yom:** Chabad.org turns the cloud away (seen online 2026-12-29; study, zmanim, weather and quote do come). The move brings the data pack along and the cloud takes Hayom Yom from it. **Before the move: Health > Offline data > Build on the Pi.** A school that never had a Pi has no Hayom Yom yet: open.
+- **The clock (problem 13):** a page of the cloud version runs on the school's clock and zone, whatever the device says (`cloud/native/page/clock.js`).
+- **Offline (7):** a connected TV keeps its own copy of program, state and pictures (`cloud/native/tv-sw/`). After a day without internet it shows the right day (`src/shared/offlineDay.js`); what it can not know it hides; when it does not know the time it says so. **A new answer the TV reads must be added to `rules.js`.** The copy is on the stick, with names, not encrypted.
+- **Move (8):** `cloud/native/src/{move,moving}.mjs`, `src/server/move.js`. **A new file in `data/` must be decided in `src/shared/moveSchool.js`.**
+- **Backup (8):** every night 02:00, documents only, sealed, 14 nights, in the same bucket; restore with `cloud/native/setup/school-tool.mjs` through the temporary setup door. "Download everything" for an admin.
+- **Found when joining the parts:** the front door dropped the headers for zone and "you are a TV"; a wrong clock was corrected twice offline; moved files were in the bucket but in no list. All fixed, each with a test.
+
+**Go live, in this order:** 1) made-up school online with a picture, a PDF and a real public album; 2) kit 8 on the real Onn against the made-up school, unplug the internet, then the power; 3) the owner's yes for the real school; `main` for the Pi, build the data pack there; 4) setup door on, `new-move`, Copy, compare, Finish, door deleted; 5) stick beside the Pi for some days, compare every slide and the number of album photos; 6) Pi off, kept untouched for two weeks.
+**Never proven:** the real stick, Google against the cloud, rewind, a move from a real Pi over the internet, the bill. **Still missing:** phone alerts from the cloud (TV off is on Home), the all-schools dashboard, own videos (off).
+
 ## 8. What would make us stop
 - Step 4 shows it does not sleep on the real network, or starts feel slow from Florida → fix, or plan B (container).
 - Cloudflare changes prices or rules → the same app still runs on a Pi or Windows PC, and the data can be exported.

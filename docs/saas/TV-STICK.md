@@ -43,5 +43,8 @@ Real speed; JEMStream all day in a WebView; WebView updates with no Google accou
 - **The microphone button opened a window over our screen** (the Assistant): 0.4 hides that app as long as the lock is on. Not proven on the real stick yet.
 - **Google's logo at power-up can not be swapped.** It lies in the part of the stick that is checked at every start; changing it means breaking that protection, and then the stick may not start at all. Only a stick made by a maker for us would have our logo.
 
+## Checklist for the real stick with the cloud version (not done yet)
+Connect to the made-up school; wait two minutes; internet off: the screen goes on; power off and on without internet: it comes up from its own copy; internet on: the small "Last updated" line goes. Then: microphone button, a picture, an album, a video.
+
 ## Casting from a phone (owner's idea, 2026-12-29)
 The Onn can be cast to. Under our lock it should not work, because only our app may be in front (not tried). That is also what we want by default: **a TV that takes casts takes them from everybody on the same Wi-Fi**, a boy's phone too. Good shape for later: "Let people cast for an hour", switched on by an admin, then the lock closes again by itself; off on Shabbos and Yom Tov. First thing to try on the real stick: does Google's cast app start when it is on the list of allowed apps, and does our screen come back by itself after it.

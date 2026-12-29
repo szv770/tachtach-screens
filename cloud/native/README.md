@@ -1,6 +1,6 @@
 # TachTach inside a Cloudflare Worker (no server)
 
-Steps 1 to 3 of `docs/saas/NO-SERVER-PLAN.md`: the real app from `src/server`, one Durable Object with its own database per school.
+Steps 1 to 8 of `docs/saas/NO-SERVER-PLAN.md`: the real app from `src/server`, one Durable Object with its own database per school.
 **The tests run on this computer only and need no Cloudflare account. Online since 2026-12-28 with a made-up school: `wrangler deploy -c wrangler.jsonc` after `node build.mjs`; new schools with `setup/`.** What is and is not proven: section 7 of the plan.
 
 ```
@@ -117,7 +117,7 @@ One private R2 bucket, binding `FILES` (`tachtach-files`), for all schools: `<sc
 
 - Checked outside fetches (`app/swaps/safeFetch.mjs`) keep all rules on every hop, but can not be pinned to the address that was checked. A Worker has no private network to reach.
 - Photo albums keep the order of the album (on the Pi new photos come last), and have no main colour per photo: the Video layout uses its calm default for the moment before a photo is there.
-- There is no helper browser: Chabad.org pages that need one (Hayom Yom, the Tanya words) stay empty unless a plain fetch works. The data pack is the answer; it can not be installed there yet.
+- There is no helper browser: Chabad.org pages that need one can not be read. Hayom Yom comes from the data pack that moved along from the Pi (`src/fetchers/index.js`); without a pack it stays empty. A pack can not be built or uploaded in the cloud yet.
 - Daily study comes from Chabad.org's feeds, which change day on their own clock. Outside New York the new day's text can come up to 3 hours after theirs (30 minutes on the Pi).
 - The sheet setting "look every 1, 2, 5 or 10 minutes" has no effect: it is every 30 minutes.
 - Sign-in codes of AI apps are kept in the database (hashed, one minute, once). Request limiters and the list of recent connection attempts are still forgotten in a nap; login lockouts are not. Limits at the front door are open.
