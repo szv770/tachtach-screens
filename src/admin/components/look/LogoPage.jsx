@@ -3,6 +3,7 @@ import { colors, adminFonts, buttonSecondary } from '../../styles/admin-tokens.j
 import Collapsible from '../ui/Collapsible.jsx';
 import SaveBar from '../ui/SaveBar.jsx';
 import { notify } from '../../hooks/useAdminState.js';
+import { uploadLogo } from '../../uploads.js';
 import { Page, Field, Hint, SwitchRow, Choices, useSettingsForm, fieldStyle, getCsrfToken } from './kit.jsx';
 
 const POSITIONS = [
@@ -34,19 +35,14 @@ export default function LogoPage({ settings = {}, onSave, slides = [] }) {
   const upload = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 2 * 1024 * 1024) { notify('Logo must be under 2 MB.', 'error'); return; }
     setUploading(true);
     try {
-      const fd = new FormData();
-      fd.append('logo', file);
-      const res = await fetch('/api/logo', { method: 'POST', headers: { 'X-CSRF-Token': getCsrfToken() }, credentials: 'same-origin', body: fd });
-      if (!res.ok) { const b = await res.json().catch(() => ({})); notify(b.error || 'Logo upload failed.', 'error'); return; }
-      const data = await res.json();
+      const data = await uploadLogo(file);
       // The server already replaced the old file, so save the new URL now (the screen would point at a deleted file otherwise).
       // The logo only shows while the credit line is on, so uploading one turns it on (a logo that silently stays hidden looked like a bug).
       const ok = await onSave({ credit: { enabled: true, logo: { ...(settings.credit?.logo || {}), url: data.url } } }, 'Logo uploaded');
       if (ok !== false) form.setValues((v) => ({ ...v, credit: { ...(v.credit || {}), enabled: true, logo: { ...(v.credit?.logo || {}), url: data.url } } }));
-    } catch { notify('Logo upload failed.', 'error'); } finally { setUploading(false); e.target.value = ''; }
+    } catch (x) { notify(x instanceof TypeError ? 'Logo upload failed.' : x.message, 'error'); } finally { setUploading(false); e.target.value = ''; }
   };
   const remove = async () => {
     try { await fetch('/api/logo', { method: 'DELETE', headers: { 'X-CSRF-Token': getCsrfToken() }, credentials: 'same-origin' }); } catch { /* best effort */ }
