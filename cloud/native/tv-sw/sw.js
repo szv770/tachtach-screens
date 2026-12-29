@@ -171,6 +171,9 @@ let bringing = false;
 async function bring({ answers = [], files = [] }) {
   if (bringing) return; bringing = true;
   try {
+    if (!await (await caches.open(DATA_BOX)).match(STAMP)) { // the page asked for its state before this worker was there, and does so again only in minutes
+      const r = await ask('/api/state', ANSWER_MS); if (r.ok && r.headers.get('x-tt-tv') === '1') await keepAnswer('/api/state', r);
+    }
     const want = new Set(files.filter((u) => typeof u === 'string' && mayKeep(u)));
     for (const path of answers) {
       if (typeof path !== 'string' || !DATA.test(path)) continue;
