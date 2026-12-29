@@ -21,7 +21,15 @@ export class School extends RealSchool {
   mayCut = true;
   cut() { if (this.mayCut) super.cut(); }
   async oneJob(copy, id, ms) { if (this.dieIn === id) this.ctx.abort('made-up: the process died'); return super.oneJob(copy, id, ms); }
+  rewound = null; // the engine on this machine has no point-in-time recovery: what would be asked of it is kept here
+  setRewind(bookmark) { if (!this.fakeTime) return super.setRewind(bookmark); this.rewound = bookmark; return 'made-up-undo'; }
+  restartNow() { if (this.fakeTime) this.restarted = true; else super.restartNow(); }
   async probe(what, arg) {
+    if (['openMove', 'backups', 'backupNow', 'restore', 'rewind'].includes(what)) return this[what](arg); // as the setup door does
+    if (what === 'fakeTime') { this.fakeTime = true; this.ctx.storage.getBookmarkForTime = async (t) => `bookmark-${t}`; return null; }
+    if (what === 'rewound') return { rewound: this.rewound, restarted: !!this.restarted };
+    if (what === 'tables') return this.sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").toArray().map((r) => r.name);
+    if (what === 'wipe') { for (const t of ['docs', 'meta']) this.sql.exec(`DELETE FROM ${t}`); await this.ctx.storage.sync(); return null; } // the database is lost
     if (what === 'alarm') {
       const row = this.sql.exec("SELECT value FROM meta WHERE name = 'marks'").toArray()[0]?.value;
       return { at: await this.ctx.storage.getAlarm(), wanted: this.wanted, rang: this.rang, marks: await this.marks(), sealed: row ? Buffer.from(row).toString('latin1') : null, born: this.born };
