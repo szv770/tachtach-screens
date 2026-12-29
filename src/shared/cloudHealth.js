@@ -34,7 +34,7 @@ export function tvsHeadline(screens) {
 }
 
 const POWER = 'Check that the TV and its stick have power and Wi-Fi. It comes back by itself.';
-const JOB = { dayData: 'Hebrew date and daily study', zmanim: 'Zmanim', weather: 'Weather', averagesSheet: 'Test marks sheet', newDay: 'The new day', kiddushLevana: 'Kiddush Levana', cleanup: 'Clean-up' };
+const JOB = { dayData: 'Hebrew date and daily study', zmanim: 'Zmanim', weather: 'Weather', averagesSheet: 'Test marks sheet', newDay: 'The new day', kiddushLevana: 'Kiddush Levana', cleanup: 'Clean-up', backup: 'Nightly backup' };
 const LIST = { 'settings.json': 'Settings', 'slides.json': 'Slides', 'announcements.json': 'Messages', 'schedule.json': 'Schedule', 'cache.json': 'Fetched data', 'activity.json': 'History', 'undo.json': 'Undo', 'roster.json': 'Names', 'occasions.json': 'Occasions', 'daily-words.json': 'Daily Word', 'daily-stories.json': 'Daily Story', 'averages.json': 'Test marks' };
 export const listName = (file) => LIST[file] || String(file).replace(/\.json$/, '').replace(/^.*\//, 'News feed ').replace(/-/g, ' ');
 const size = (b) => (b >= 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1000))} KB`);
@@ -51,7 +51,7 @@ export function cloudRows(f, now) {
   }
   if (f.jobs) {
     const stuck = f.jobs.filter((j) => j.fails >= 3); const last = Math.max(0, ...f.jobs.map((j) => j.ok ?? 0));
-    const name = (j) => `${JOB[j.id] || (j.id.startsWith('feed:') ? 'A news feed' : j.id)} (${j.ok ? `last worked ${ago(now - j.ok)}` : 'has not worked yet'})`;
+    const name = (j) => `${JOB[j.id] || (j.id.startsWith('feed:') ? 'A news feed' : j.id.startsWith('album:') ? 'A photo album' : j.id)} (${j.ok ? `last worked ${ago(now - j.ok)}` : 'has not worked yet'})`;
     add('timed-work', 'Data', 'Automatic updates', stuck.length ? 'warn' : 'ok', stuck.length ? `Not coming in right now: ${stuck.map(name).join(', ')}.` : last ? `Working. The last one was ${ago(now - last)}.` : 'The first one is on its way.',
       stuck.length ? { help: 'It is tried again by itself. The screen keeps what it has meanwhile.' } : {});
   }

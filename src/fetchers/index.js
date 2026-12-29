@@ -5,7 +5,8 @@ import { fetchWeather } from "./weather.js";
 import { readJSON, writeJSON } from "../server/storage.js";
 import { cloudNative } from "../server/cloudNative.js";
 import { sourceFor } from "./dataSource.js";
-import { localTehillim } from "../shared/localData.js";
+import { localTehillim, locationFor } from "../shared/localData.js";
+import { zmanMinutes } from "../shared/dayNight.js";
 import { hebrewDateOf } from "../shared/hebrewCalendar.js";
 import { packToCache } from "../shared/dataPack.js";
 import { getPackDay, getPerpetual, getWeekly, getManifest } from "../server/dataPackStore.js";
@@ -46,7 +47,9 @@ export async function fetchAll(config) {
   // settings.dataSource: 'live' (default, today's behaviour) or 'local' (calculated here + the data pack, no daily downloads).
   let source = sourceFor(settings, existing);
   const local = source.name === "local";
-  if (local && !source.location && zip) {
+  // The cloud version always wants them: a TV without internet calculates its zmanim (src/shared/offlineDay.js). The weather brings them too.
+  const place = local ? source.location : cloudNative() && settings.weather?.enabled === false ? locationFor(settings, existing) : true;
+  if (!place && zip) {
     // One-off: the sun maths needs coordinates. Remembered in cache.geo, so this runs once per zip.
     const g = existing.geo?.zip === String(zip) ? existing.geo : await geocodeZip(zip).catch(() => null);
     if (g?.lat != null) { existing.geo = { zip: String(zip), lat: g.lat, lon: g.lon }; source = sourceFor(settings, existing); }
@@ -287,6 +290,9 @@ export async function fetchZmanimOnly(config, date) {
     [key]: zmanim,
     fetchedAt: now,
   };
+  // How long before sunset this feed says candle lighting is (20 minutes in some towns): a TV without internet calculates with it (src/shared/offlineDay.js).
+  const gap = cloudNative() ? zmanMinutes(zmanim.sunset) - (zmanMinutes(zmanim.candleLighting) ?? NaN) : NaN;
+  if (gap >= 10 && gap <= 60) zmanimEntry.candleGap = gap;
 
   const cache = { ...existing, zmanim: zmanimEntry };
   await writeJSON(CACHE_FILE, cache);

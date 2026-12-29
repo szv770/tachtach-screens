@@ -99,6 +99,9 @@ let line = null;
 /** The one line of this page. */
 export const pageLine = (o = {}) => (line ||= createLine({ url: `wss://${window.location.host}/live-line`, ...o }));
 
+/** Is the line of this page open right now? */
+export const lineIsUp = () => !!line?.isUp();
+
 /**
  * Keep something fresh. On the Pi: setInterval(fn, ms). In the cloud version: at every news (`on`: another message than 'changed') and when
  * the line comes back; without news every five minutes; every minute at most while there is no line; never while the tab is hidden (what

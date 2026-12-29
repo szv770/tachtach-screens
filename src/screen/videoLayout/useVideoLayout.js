@@ -65,7 +65,7 @@ function useStripLists(slides, on) {
  * frames, or null for the normal list (Classic, or no video to show: today's full pages then fill the big space).
  */
 export function useVideoLayout({
-  state, preview, force, portrait, now, clockMs, dateISO, slides, entries, categories, zmanimToday, zmanimFresh, notes, birthdayNote, inSession, shiurimCtx, tz, slidesAll,
+  state, preview, force, portrait, now, clockMs, dateISO, slides, entries, categories, zmanimToday, zmanimFresh, notes, birthdayNote, inSession, shiurimCtx, tz, slidesAll, lost = false,
 }) {
   const settings = state?.settings || EMPTY;
   const cache = state?.cache || EMPTY;
@@ -93,7 +93,7 @@ export function useVideoLayout({
   const quietStop = kind === 'page' && (hushed || !opts.sound);
   const has = real ? !!link : true; // the preview and the live link draw a still 'the video plays here' panel, never the stream
   const failed = failedAt > 0 && clockMs - failedAt < RETRY_MS;
-  const playing = active && has && !failed && !quietStop && (online || !real) && inVideoHours(opts, nowMins);
+  const playing = active && has && !failed && !quietStop && (online || !real) && !lost && inVideoHours(opts, nowMins);
 
   const lists = useStripLists(slides, active);
   // the day line the rail shows; the strip's zmanim start after it

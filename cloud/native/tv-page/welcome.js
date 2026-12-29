@@ -64,6 +64,15 @@ function connect() {
   };
 }
 
+/** This page only shows without a pass: whatever a school left on this TV for days without internet (../tv-sw/sw.js) goes now. */
+async function clean() {
+  try {
+    for (const r of await navigator.serviceWorker.getRegistrations()) if (['/screen', '/tv'].includes(new URL(r.scope).pathname)) await r.unregister();
+    for (const n of await caches.keys()) if (n.startsWith('tt-tv-')) await caches.delete(n);
+  } catch { /* a browser without them kept nothing */ }
+}
+clean();
+
 const given = TICKET.exec(location.hash);
 if (location.hash) history.replaceState(null, '', location.pathname);
 if (given) join(given[1]); else connect();

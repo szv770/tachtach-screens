@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { hasLine, pageLine, pollEvery } from '../../shared/liveLine.js';
 import { learnServerTime } from '../../shared/serverClock.js';
+import { keepCopy, wipeCopy } from '../lib/tvCopy.js';
 
 const isPreviewPage = () => new URLSearchParams(window.location.search).get('preview') === 'true' || /^\/live(\/|$)/.test(window.location.pathname);
 
@@ -76,15 +77,17 @@ export function useSSE(onEvent, onFullState, { enabled = true } = {}) {
       };
       const load = () => {
         const mine = ++asked;
-        return fetch('/api/state').then((r) => { learnServerTime(r); return r.ok ? r.json() : null; })
-          .then((data) => { if (data && mine > shown) { shown = mine; onFullStateRef.current?.(data); } return !!data; }) // a slow older answer never replaces a newer one
+        return fetch('/api/state').then((r) => {
+          if (!r.ok || r.headers.get('x-tt-saved')) return null; // the TV's own copy is no news: ask again soon
+          learnServerTime(r); return r.json().then((data) => { if (tv) keepCopy(r, data); return data; });
+        }).then((data) => { if (data && mine > shown) { shown = mine; onFullStateRef.current?.(data); } return !!data; }) // a slow older answer never replaces a newer one
           .catch((err) => { console.error('[line] State fetch failed:', err.message); return false; });
       };
       markDown('connecting');
       const off = line.subscribe((m) => {
         if (m.type === 'line-up') { clearTimeout(downTimer.current); downTimer.current = null; setStatus('connected'); }
         else if (m.type === 'line-down') markDown('reconnecting');
-        else if (m.type === 'line-refused') { if (tv) leave('/tv', () => window.location.replace('/tv')); } // disconnected in the admin: back to the welcome page
+        else if (m.type === 'line-refused') { if (tv) { wipeCopy(); leave('/tv', () => window.location.replace('/tv')); } } // disconnected in the admin: back to the welcome page
         else if (m.type === 'connected') {
           // A new version was put online while this page stood open: a TV has nobody who presses reload.
           if (tv && m.data?.build && document.documentElement.dataset.build !== m.data.build) newBuild();
