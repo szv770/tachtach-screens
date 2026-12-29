@@ -23,7 +23,7 @@ import { recordTodaysStory } from '../../../src/server/routes/daily-stories.js';
 import { recordTodaysLetter, moveLettersOutOfStories } from '../../../src/server/routes/daily-letters.js';
 import { tick as recordKiddushLevana } from '../../../src/server/kiddush-levana.js';
 import { storedCodes } from '../../../src/server/oauth/codes.js';
-import { syncSlice } from '../../../src/server/google-photos.js';
+import * as photos from '../../../src/server/google-photos.js'; // syncSlice is only in what replaces it (swaps/googlePhotos.mjs)
 import { planJobs, PLAN_DOCS } from './plan.mjs';
 import { withinTime } from './outsideTime.mjs';
 
@@ -113,7 +113,7 @@ const JOBS = {
 /** True only when it really worked; 'more' = a part of it, go on at the next alarm. `ms` = how long it may wait for other sites. */
 export async function runJob(id, ms) {
   return withinTime(ms, async () => {
-    if (id.startsWith('album:')) { const album = ((await readJSON('google-albums.json')) ?? []).find((a) => a?.url && `album:${a.id}` === id); return album ? syncSlice(album) : true; }
+    if (id.startsWith('album:')) { const album = ((await readJSON('google-albums.json')) ?? []).find((a) => a?.url && `album:${a.id}` === id); return album ? photos.syncSlice(album) : true; }
     if (!id.startsWith('feed:')) return JOBS[id]();
     const feed = ((await readJSON('rss-feeds.json')) ?? []).find((f) => f?.url && `feed:${f.id}` === id); // the same one the planner took
     if (feed) await refreshRSSFeed(feed);

@@ -62,7 +62,7 @@ In `src/server` everything cloud-only hangs on `TACHTACH_CLOUD_NATIVE=1` (`src/s
 | Message start and end, repeats, boards, takeovers | Worked out when read (the TV does it, as today) |
 | Occasions, birthdays, moments; menu, shiurim, chazan and roster of the day | Worked out when read |
 | History, undo, logins, lockouts: old ones removed | At each save, as today |
-| Google Photos albums | Step 6 |
+| Google Photos albums, every 15 min to a day, each its own timer | **Alarm** `album:<id>`: every 3 hours (6 hours or daily if set so), a new album and "Sync now" at once; big albums in slices, one a minute (below) |
 | Phone alerts: screen offline, old zmanim | Step 6 (sending), step 5 (a TV that can be missed). Nothing is planned or sent |
 | Mivtzah leaderboard, every minute | Later: needs a setting per school. The embedded page works without it |
 | "Still there" messages to open screens, countdown ticks | Not needed: the engine answers the pages' own ping, and a page counts by itself |
@@ -97,6 +97,7 @@ One private R2 bucket, binding `FILES` (`tachtach-files`), for all schools: `<sc
 - **In, small things** (picture, logo, font, speaker photo, one PDF page): through the app, at most two at once per school (`app/swaps/sent.mjs`). Judged by the bytes, never by the name; what the camera wrote is cut out here once more.
 - **In, big things** (GIF, MP4, WebM up to 50 MB): `POST /api/upload/begin`, then the front door streams the body into the bucket, then `/finish` looks at the first bytes. The size must be the one that was said. PDFs come as pages, six at a time (`/pages`).
 - **In the browser:** `src/admin/uploads.js`; pdf.js only when somebody picks a PDF.
+- **Google Photos** (`app/swaps/googlePhotos.mjs`): Google makes the sizes (1920x1080, and a tiny one that the page makes soft, `src/screen/softPhoto.js`). Up to 60 photos per alarm, shown as they come; a job that says `'more'` goes on a minute later. The names of the files say what is here, so a crash loses nothing. An error page, a login page or an empty list deletes nothing; when more than half of an album seems gone, that is believed only when it still is ten minutes later. `google-photos/<album>.json` keeps the order and what is still to be fetched. Off or removed = the files go. There is no helper browser, so of a very long album only what Google's first page shows is taken, and the admin page says how many that were.
 - **Own long videos** (`src/videos.mjs`) use the same bucket and are off until the Worker has the variable `OWN_VIDEOS` = `1`.
 
 ## Rules
@@ -115,6 +116,7 @@ One private R2 bucket, binding `FILES` (`tachtach-files`), for all schools: `<sc
 ## Known differences from the Pi
 
 - Checked outside fetches (`app/swaps/safeFetch.mjs`) keep all rules on every hop, but can not be pinned to the address that was checked. A Worker has no private network to reach.
+- Photo albums keep the order of the album (on the Pi new photos come last), and have no main colour per photo: the Video layout uses its calm default for the moment before a photo is there.
 - There is no helper browser: Chabad.org pages that need one (Hayom Yom, the Tanya words) stay empty unless a plain fetch works. The data pack is the answer; it can not be installed there yet.
 - Daily study comes from Chabad.org's feeds, which change day on their own clock. Outside New York the new day's text can come up to 3 hours after theirs (30 minutes on the Pi).
 - The sheet setting "look every 1, 2, 5 or 10 minutes" has no effect: it is every 30 minutes.
