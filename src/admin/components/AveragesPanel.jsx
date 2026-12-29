@@ -1,3 +1,4 @@
+import { hasLine } from '../../shared/liveLine.js';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { colors, adminFonts } from '../styles/admin-tokens.js';
 import Sheet from './ui/Sheet.jsx';
@@ -190,7 +191,8 @@ export default function AveragesPanel({ canEdit = true, slides = [], onUpdateSli
           <p style={{ ...small, margin: '8px 0 0' }}>The screen reads the first tab (or the tab the link opens). The Average column, if there is one, is worked out for you and ignored.</p>
           <Field label="Sheet link" htmlFor="avg-sheet-url" style={{ marginTop: '10px' }}><input id="avg-sheet-url" value={sheetUrl} onChange={(e) => setSheetUrl(e.target.value)} placeholder="https://docs.google.com/spreadsheets/d/..." style={fieldStyle} autoComplete="off" /></Field>
           <SwitchRow on={!!file.sheet.auto} onChange={() => run(() => api('PUT', '/sheet', { url: file.sheet.url, auto: !file.sheet.auto }))} label="Keep it in sync automatically" note="The sheet is the whole truth: students not in it are removed when it syncs." />
-          {file.sheet.auto && (
+          {file.sheet.auto && hasLine() && <p style={{ ...small, margin: '6px 0 0' }}>The sheet is looked at every half hour in the day and every hour at night. "Sync now" is at once.</p>}
+          {file.sheet.auto && !hasLine() && (
             <Field label="Look at the sheet every" hint="A look is one tiny download and does nothing if the sheet has not changed, so every minute is safe for the Pi. A change shows on the screen within about this long.">
               <Choices ariaLabel="How often to look at the sheet" value={String(file.sheet.everyMin)} onChange={(v) => run(() => api('PUT', '/sheet', { url: file.sheet.url, everyMin: Number(v) }), 'Saved')} options={[{ value: '1', label: '1 minute' }, { value: '2', label: '2 minutes' }, { value: '5', label: '5 minutes' }, { value: '10', label: '10 minutes' }]} />
             </Field>

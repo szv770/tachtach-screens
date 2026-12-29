@@ -152,7 +152,9 @@ test('saving moves the alarm: a new place, other units, a new feed; anything els
 
 test('half an answer is not a success: old Hebrew date, no study or an error page for tomorrow is tried again, and good times stay', async () => {
   const old = new Date(Date.now() - 864e5).toISOString(); const yesterday = { hebrewDate: { hebrew: 'YESTERDAY', fetchedAt: old }, limudim: { chumash: 'YESTERDAY', tanya: 'YESTERDAY', fetchedAt: old }, zmanim: { today: { sunset: 'GOOD 4:43 PM' }, tomorrow: { sunset: 'GOOD 4:45 PM' }, fetchedAt: old } };
-  const make = (host) => cloud.addSchool({ host, docs: { 'settings.json': settings(), 'cache.json': yesterday } });
+  // A quarter of an hour passes below, and a planned time in it (every three hours) would ask for the zmanim again, rightly. So this school lies where it is ten in the morning now.
+  const east = (10 - new Date().getUTCHours() + 36) % 24 - 12; const timezone = `Etc/GMT${east > 0 ? '-' : '+'}${Math.abs(east)}`;
+  const make = (host) => cloud.addSchool({ host, docs: { 'settings.json': settings({ location: { zip: '10101', locationId: '77', timezone } }), 'cache.json': yesterday } });
   try {
     page.add('tomorrow'); down.add('www.hebcal.com');
     const s = await make('half.test'); let a = await rung(s);

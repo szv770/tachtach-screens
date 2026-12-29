@@ -91,6 +91,8 @@ export const sweep = () => (cloudEnabled() ? serial(() => sync([...EAGER, ...LAZ
 
 /** Documents near the size limit, for the Health page: only the Cloudflare Worker version has one (cloud/native swaps this file). */
 export const largeDocuments = () => [];
+export const storageUsed = () => null;
+export const timedWork = async () => null;
 
 /** Forget one deleted file at once: only the Cloudflare Worker version needs it (the container's sweep does it). */
 export const forgetDocument = async () => {};

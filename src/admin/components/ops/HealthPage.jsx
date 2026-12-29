@@ -18,6 +18,7 @@ import LiveLinkCard from './LiveLinkCard.jsx';
 import DataPackCard from './DataPackCard.jsx';
 import ThisServerCard from './ThisServerCard.jsx';
 import { hasLine } from '../../../shared/liveLine.js';
+import { sectionInfo } from '../../nav.js';
 import { ATTRIBUTION } from '../../../shared/packUi.js';
 
 const card = { background: colors.card, borderRadius: 'var(--r-lg)', boxShadow: 'var(--e1)', border: `1px solid ${colors.line}` };
@@ -70,7 +71,7 @@ export default function HealthPage({ me, onGo }) {
         {c.fix && (allowed ? (
           <div><button type="button" data-testid={`fix-${c.id}`} disabled={busy === c.id} onClick={() => fix(c)} style={{ ...btn, opacity: busy === c.id ? 0.55 : 1 }}>{busy === c.id ? 'Working...' : c.fix.label}</button></div>
         ) : c.status !== 'ok' && <div style={{ fontSize: '12px', color: colors.muted }}>Ask someone with access to run: {c.fix.label.toLowerCase()}.</div>)}
-        {c.go && <div><button type="button" onClick={() => onGo?.(c.go)} style={btn}>Open My account</button></div>}
+        {c.go && <div><button type="button" onClick={() => onGo?.(c.go)} style={btn}>{c.go === 'account' ? 'Open My account' : `Open ${sectionInfo(c.go)?.en || 'it'}`}</button></div>}
       </div>
     );
   };

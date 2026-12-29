@@ -91,10 +91,17 @@ async function buildApp(entry) {
 }
 
 /** Tells the page that it comes from the cloud version: it then uses the live line, not SSE and polling (src/shared/liveLine.js). */
-function asCloudPage(html, build) {
-  const out = html.replace(/<html /, `<html data-live="line" data-build="${build}" `);
-  if (out === html) throw new Error('no <html ...> in a page shell');
+function asCloudPage(html, build, clock) {
+  const out = html.replace(/<html /, `<html data-live="line" data-build="${build}" data-zone="" `).replace('<meta charset="UTF-8">', `$&\n  <script src="${clock}"></script>`); // data-zone: copy.mjs. The clock runs before every other script.
+  if (!out.includes('data-zone=""') || out.indexOf(clock) !== out.indexOf('<script src="') + 13) throw new Error('a page shell without <html ...> or <meta charset>');
   return out;
+}
+/** page/clock.js, a public file with a hash in its name. */
+async function buildClock(files) {
+  const js = (await build({ entryPoints: [at('page/clock.js')], bundle: true, write: false, format: 'iife', target: 'es2019', minify: true, logLevel: 'error' })).outputFiles[0].text;
+  const f = `assets/clock-${createHash('sha256').update(js).digest('hex').slice(0, 10)}.js`;
+  fs.writeFileSync(path.join(OUT, f.replace('assets/', 'assets/assets/')), js); files.push(f);
+  return `/${f}`;
 }
 
 function listFiles(dir, base = '') {
@@ -123,14 +130,17 @@ export async function buildAll({ test = false } = {}) {
 
   const files = listFiles(DIST).filter((f) => !f.startsWith('src/'));
   for (const f of files) { fs.mkdirSync(path.dirname(path.join(OUT, 'assets', f)), { recursive: true }); fs.copyFileSync(path.join(DIST, f), path.join(OUT, 'assets', f)); }
+  const sw = path.join(OUT, 'assets/sw.js'); const words = fs.readFileSync(sw, 'utf8');
+  if (!words.includes('const CLOUD = false;')) throw new Error('public/sw.js has no CLOUD switch');
+  fs.writeFileSync(sw, words.replace('const CLOUD = false;', 'const CLOUD = true;'));
   const pages = Object.fromEntries(['src/admin/index.html', 'src/screen/index.html'].map((f) => [f, fs.readFileSync(path.join(DIST, f), 'utf8')]));
 
-  const tvPage = await buildTvPage(files);
+  const tvPage = await buildTvPage(files); const clock = await buildClock(files);
   const app = await buildApp(at('app/entry.mjs'));
   fs.writeFileSync(path.join(OUT, 'app.mjs'), app.code);
   const hash = (text) => createHash('sha256').update(text).digest('hex').slice(0, 16);
-  const version = hash(app.code); const buildId = hash(app.code + JSON.stringify(pages)); // a page that is older than the school's build loads itself again (useSSE.js)
-  const shells = Object.fromEntries(Object.entries(pages).map(([f, html]) => [f, asCloudPage(html, buildId)]));
+  const version = hash(app.code); const buildId = hash(app.code + JSON.stringify(pages) + clock); // a page that is older than the school's build loads itself again (useSSE.js)
+  const shells = Object.fromEntries(Object.entries(pages).map(([f, html]) => [f, asCloudPage(html, buildId, clock)]));
   const constants = { VERSION: version, NODE_MODULES: app.used, SHELLS: shells, BUILD: buildId, TV_PAGE: tvPage, FILES: files.map((f) => `/${f}`), HIDDEN };
   fs.writeFileSync(path.join(OUT, 'meta.mjs'), Object.entries(constants).map(([k, v]) => `export const ${k} = ${JSON.stringify(v)};\n`).join(''));
 

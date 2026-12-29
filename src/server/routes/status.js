@@ -4,13 +4,15 @@
  * exist and are gated there, so nothing here changes anything.
  */
 import { Router } from 'express';
-import { collectHealth, screenStatus } from '../health.js';
+import { collectHealth, screenStatus, cloudScreens } from '../health.js';
+import { cloudNative } from '../cloudNative.js';
 
 const router = Router();
 
-router.get('/screen/status', (_req, res) => {
+router.get('/screen/status', async (_req, res) => {
   res.set('Cache-Control', 'no-store');
-  res.json(screenStatus());
+  if (!cloudNative()) return res.json(screenStatus());
+  try { res.json({ ...screenStatus(), ...(await cloudScreens()) }); } catch (err) { console.error('[screens]', err.message); res.status(500).json({ error: 'Could not look at the TVs just now.' }); }
 });
 
 router.get('/health', async (req, res) => {

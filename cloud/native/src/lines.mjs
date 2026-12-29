@@ -100,8 +100,13 @@ export class Lines {
   tvKeys() { return [...new Set(this.#tvs().map((l) => l.grant.tv))]; }
   tvSince() { const all = this.#tvs(); return all.length ? Math.min(...all.map((l) => l.at)) : null; }
 
+  // ── Is a TV really painting? ──
+  // Its last note (every five minutes, src/shared/kioskAlive.js) stands on its own line: a nap keeps it, nothing is written to the database, and with the line it is gone.
+  tvNote(key, note) { for (const l of this.#open('tv')) if (l.grant.tv === key) { const { ws, ...kept } = l; ws.serializeAttachment({ ...kept, note }); } }
+  tvNotes() { const out = {}; for (const { grant, at, note } of this.#tvs()) { const id = idOf(grant.tv); const o = out[id]; out[id] = { since: Math.min(o?.since ?? at, at), note: (o?.note?.at ?? 0) > (note?.at ?? 0) ? o.note : note ?? null }; } return out; }
+
   // ── Sending ──
-  forApp() { return { tell: (...a) => this.tell(...a), count: (k) => this.count(k), tvSince: () => this.tvSince(), tvSeen: () => this.tvSeen(), tvKeys: () => this.tvKeys(), tvSeenAll: () => this.tvSeenAll() }; }
+  forApp() { return { tvNote: (key, note) => this.tvNote(key, note), tvNotes: () => this.tvNotes(), tell: (...a) => this.tell(...a), count: (k) => this.count(k), tvSince: () => this.tvSince(), tvSeen: () => this.tvSeen(), tvKeys: () => this.tvKeys(), tvSeenAll: () => this.tvSeenAll() }; }
   /** to: 'screens' (the TV; other pages only learn that something changed), 'all', 'previews' (never the TV): the three broadcasts of src/server/sse.js. */
   tell(to, type, data) { if (this.count()) { this.#queue.push({ to, type, data, json: JSON.stringify({ type, data }) }); this.#soon(); } }
   /** Something that a page shows was saved. */
@@ -120,11 +125,12 @@ export class Lines {
     if (!all.length) return;
     let good;
     try { good = await this.#o.stillGood(all.map((l) => l.grant)); } catch (e) { this.#news ||= news; this.#check = true; throw e; } // nothing is sent; asked again next time
-    all.forEach(({ ws, grant: { kind } }, i) => {
+    all.forEach(({ ws, grant: { kind, tv } }, i) => {
       if (good[i] !== true) return this.#close(ws, CLOSE.notAllowed);
       let changed = news;
       const say = (json) => { try { ws.send(json); } catch { /* closed meanwhile */ } };
       for (const { to, type, data, json } of queue) {
+        if (data?.only && kind === 'tv' && idOf(tv) !== data.only) continue; // meant for one TV
         const how = heard(kind, to, type, data);
         if (how === 'event' && json.length <= MAX_BYTES) say(json); else if (how) changed = true;
       }

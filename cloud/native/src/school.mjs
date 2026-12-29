@@ -149,7 +149,7 @@ export class School extends DurableObject {
     }
     const copy = await startCopy({
       dir: `/tmp/${crypto.randomUUID()}`, port: freePort(), timezone: this.#zoneOf(docs.get('settings.json')), docs, previewKey: JSON.parse(docs.get(KEYS)).previewKey,
-      store: { put: (n, j) => this.putDocument(n, j), remove: (n) => this.removeDocument(n), large: () => this.#large() },
+      store: { put: (n, j) => this.putDocument(n, j), remove: (n) => this.removeDocument(n), large: () => this.#large(), used: () => this.#used(), timedWork: () => this.#timedWork() },
       line: this.#lines.forApp(),
       files: schoolBucket(this.env.FILES, this.schoolId), videos: schoolVideos(this.env.FILES, this.schoolId, this.env.OWN_VIDEOS === '1'),
       lobby: { look: (code) => this.env.LOBBY.getByName(lobbyOf(code)).look(String(code)), claim: (code, { words, host, ticket }) => this.env.LOBBY.getByName(lobbyOf(code)).claim(String(code), { words: String(words), host: String(host), ticket: String(ticket) }) },
@@ -193,6 +193,8 @@ export class School extends DurableObject {
     })());
   }
   #large() { return [...this.#sizes].filter(([, bytes]) => bytes > WARN_BYTES).map(([name, bytes]) => ({ name, bytes, limitBytes: LIMIT_BYTES })); }
+  #used() { const all = [...this.#sizes].filter(([n]) => n !== KEYS).sort((a, b) => b[1] - a[1]); return { bytes: all.reduce((n, [, b]) => n + b, 0), limitBytes: LIMIT_BYTES, biggest: all[0] ? { name: all[0][0], bytes: all[0][1] } : null }; }
+  async #timedWork() { return Object.entries(await this.marks()).map(([id, { ok = null, fails = 0 }]) => ({ id, ok, fails })); }
   /** Only the "[part]" label of a log line leaves the school: the rest can hold names. */
   log(level, args) {
     if (level === 'log') return;

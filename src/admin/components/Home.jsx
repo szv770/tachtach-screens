@@ -18,6 +18,8 @@ import { RoleChip } from './AdminLayout.jsx';
 import FreezeControl from './FreezeControl.jsx';
 import HomeJobs from './HomeJobs.jsx';
 import ScreenRestartCard from './ScreenRestartCard.jsx';
+import CloudTvCard, { GoneTvs } from './CloudTvCard.jsx';
+import { tvsHeadline } from '../../shared/cloudHealth.js';
 import ChazanTodayCard from './chazan/ChazanTodayCard.jsx';
 import useIsMobile from '../hooks/useIsMobile.js';
 import { saveLastKnown } from '../lastKnown.js';
@@ -158,12 +160,13 @@ export default function Home({ state, me, siteName, onGo, onQuick, onMazelTov, o
         </div>
       )}
 
-      {hasLine() && st && !st.online && !st.lastSeenAt && canOpenSection(role, 'screens') && (
+      {hasLine() && st && !st.screens?.length && canOpenSection(role, 'screens') && (
         <button type="button" data-testid="home-connect" onClick={() => onGo('screens')} style={{ ...card, border: 'none', background: colors.accent, color: colors.accentInk, padding: '18px 16px', textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit' }}>
           <span style={{ display: 'block', fontSize: '18px', fontWeight: 800 }}>Connect your first screen</span>
           <span style={{ display: 'block', fontSize: '14px', marginTop: '2px' }}>Takes a minute, with your phone and any TV</span>
         </button>
       )}
+      {hasLine() && !screen.error && <GoneTvs st={st} onOpen={canOpenSection(role, 'screens') ? () => onGo('screens') : null} />}
       {/* Two columns on a wide screen, one on a phone. */}
       <div style={{ display: 'grid', gap: '16px', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))', alignItems: 'start', minWidth: 0 }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: '16px', minWidth: 0 }}>
@@ -177,7 +180,7 @@ export default function Home({ state, me, siteName, onGo, onQuick, onMazelTov, o
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px', gap: '8px', flexWrap: 'wrap' }}>
               <h2 style={{ fontFamily: 'var(--f-display)', fontWeight: 600, fontSize: '20px', margin: 0 }}>On the screen now</h2>
               {st && (online
-                ? (st.alive?.status === 'frozen' ? <StatusChip tone="warn" label="Connected but frozen" /> : <StatusChip tone="live" label="Screen connected" />)
+                ? (st.alive?.status === 'frozen' ? <StatusChip tone="warn" label={hasLine() ? 'A picture stands still' : 'Connected but frozen'} /> : <StatusChip tone="live" label={st.screens?.length > 1 ? tvsHeadline(st.screens) : 'Screen connected'} />)
                 : <StatusChip tone="off" label={lastSeen != null ? `Offline · seen ${ago(lastSeen)}` : 'Offline'} />)}
             </div>
             <div style={{ marginBottom: '4px' }}><TvStatusLine state={state} compact /></div>
@@ -201,11 +204,11 @@ export default function Home({ state, me, siteName, onGo, onQuick, onMazelTov, o
             <Row icon="screen" label="Slideshow" text={`${info.on.slice(0, 4).map(slideLabel).join(' · ') || 'No slides on'}${info.on.length > 4 ? ` +${info.on.length - 4} more` : ''}${totalSec ? ` · about ${Math.round(totalSec / 60)} min per round` : ''}`} onClick={() => onGo('slides')} last />
           </section>
 
-          {canControl && st && (
-            <ScreenRestartCard st={st} onDone={screen.reload}
+          {canControl && st && (() => { const TvCard = hasLine() ? CloudTvCard : ScreenRestartCard; return (
+            <TvCard st={st} onDone={screen.reload}
               paused={!!st.paused} onPause={() => { onCommand?.(st.paused ? 'resume' : 'pause'); setTimeout(screen.reload, 600); }}
               onRefreshData={onRefreshData} />
-          )}
+          ); })()}
 
           <section data-testid="next-schedule" style={{ ...card, padding: '16px' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>

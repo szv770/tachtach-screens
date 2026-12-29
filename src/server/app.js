@@ -76,7 +76,7 @@ import { startVitals } from './vitals.js';
 import { fetchAll, fetchZmanimOnly } from '../fetchers/index.js';
 import { readJSON } from './storage.js';
 import { dataPath } from './dataDir.js';
-import { broadcastToPreview, broadcast, getKioskClientCount } from './sse.js';
+import { broadcastToPreview, broadcast, getKioskClientCount, noteScreen } from './sse.js';
 import { getScreenState, setScreenState, setAlive, getAlive, getWatchdogStatus, getScreenDisplay, followPayload } from './screenState.js';
 import { initGooglePhotosSync, isUnsafeAlbumPath } from './google-photos.js';
 import { initCountdowns, scheduleMidnightReset, getActiveCountdown } from './countdown.js';
@@ -454,7 +454,7 @@ export function createApp() {
         // Video layout: only WHETHER a video link is saved and what kind it is. The address itself is never in here.
         videoLink: await videoLinkStore.status().then(({ set, kind }) => ({ set, kind })).catch(() => ({ set: false, kind: null })),
       };
-      if (cloudNative()) res.set('x-tt-now', String(Date.now())); // a TV can have a wrong clock (src/shared/serverClock.js); on the Pi it is the same clock
+      if (cloudNative()) res.set({ 'x-tt-now': String(Date.now()), 'x-tt-zone': process.env.TZ }); // a TV can have a wrong clock or another zone (src/shared/serverClock.js); on the Pi it is the same machine
       res.json(req.liveViewer ? viewerState(body) : body); // live viewers get the allow-listed copy (src/server/live.js)
     } catch (err) {
       res.status(500).json({ error: 'Failed to read state' });
@@ -519,10 +519,11 @@ export function createApp() {
   });
 
   // The page's "I am painting" note (src/shared/kioskAlive.js): the freeze watchdog reads it. Same localhost-only gate as the report.
-  app.post('/api/screen/alive', tvOr(localhostOnly), oneSpeaks, (req, res) => {
+  // Cloud version: every TV is listened to, and its note outlives a nap (cloud/native/src/lines.mjs tvNote).
+  app.post('/api/screen/alive', tvOr(localhostOnly), (req, res) => {
     const note = sanitizeAlive(req.body);
     if (!note) return res.status(400).json({ error: 'Not an alive note.' });
-    setAlive(note);
+    if (req.tv) noteScreen(req.tv, { at: Date.now(), frameAgeMs: note.frameAgeMs, visible: note.visible }); else setAlive(note);
     res.json({ success: true });
   });
 

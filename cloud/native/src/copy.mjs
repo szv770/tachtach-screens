@@ -76,12 +76,12 @@ const makeGlobal = (own) => new Proxy(own, {
 /**
  * `line` = the app's side of src/lines.mjs. What it says while it starts goes nowhere: a wake is not news.
  * @param {{ dir: string, port: number, timezone: string, docs: Iterable<[string, string]>, previewKey: string,
- *   store: { put(name: string, json: string): Promise<void>, remove(name: string): Promise<void>, large(): object[] }, line: { tell: Function, count: Function, tvSince: Function, tvSeen: Function, tvKeys: Function, tvSeenAll: Function }, files: object, videos: object, lobby: { look: Function, claim: Function }, log: Function }} o
+ *   store: { put(name: string, json: string): Promise<void>, remove(name: string): Promise<void>, large(): object[], used(): object, timedWork(): Promise<object[]> }, line: { tell: Function, count: Function, tvSince: Function, tvSeen: Function, tvKeys: Function, tvSeenAll: Function }, files: object, videos: object, lobby: { look: Function, claim: Function }, log: Function }} o
  */
 export async function startCopy({ dir, port, timezone, docs, previewKey, store, line, files, videos, lobby, log }) {
   const root = `${dir}/app`; // where the app believes it is installed: only the two page shells are really there
   const data = `${dir}/data`;
-  for (const [file, html] of Object.entries(SHELLS)) { fs.mkdirSync(`${root}/dist/${file.slice(0, file.lastIndexOf('/'))}`, { recursive: true }); fs.writeFileSync(`${root}/dist/${file}`, html); }
+  for (const [file, html] of Object.entries(SHELLS)) { fs.mkdirSync(`${root}/dist/${file.slice(0, file.lastIndexOf('/'))}`, { recursive: true }); fs.writeFileSync(`${root}/dist/${file}`, html.replace('data-zone=""', `data-zone="${timezone}"`)); } // the page knows the school's zone before it paints anything (page/clock.js)
   fs.mkdirSync(data, { recursive: true });
   for (const [name, json] of docs) {
     if (name.includes('/')) fs.mkdirSync(`${data}/${name.slice(0, name.lastIndexOf('/'))}`, { recursive: true });
@@ -96,7 +96,7 @@ export async function startCopy({ dir, port, timezone, docs, previewKey, store, 
   const whileOpen = (o) => Object.fromEntries(Object.entries(o).map(([k, f]) => [k, async (...a) => { open(); return f(...a); }]));
   const host = {
     previewKey,
-    store: { put: async (n, j) => { open(); return store.put(n, j); }, remove: async (n) => { open(); return store.remove(n); }, large: store.large },
+    store: { put: async (n, j) => { open(); return store.put(n, j); }, remove: async (n) => { open(); return store.remove(n); }, large: store.large, used: store.used, timedWork: async () => { open(); return store.timedWork(); } },
     line: { ...line, tell: (...a) => { if (!closed && !timers.state.starting) line.tell(...a); } },
     lobby: { look: async (code) => { open(); return lobby.look(code); }, claim: async (code, o) => { open(); return lobby.claim(code, o); } },
     files: whileOpen(files), videos: { ...whileOpen(videos), ready: videos.ready },

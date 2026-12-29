@@ -22,7 +22,7 @@ async function planCommand(ctx, { action }) {
   const st = await apiOk(ctx, 'GET', '/api/screen/status');
   const out = { ok: true, errors: [], warnings: [], sentence: `${WORDS[action]}.` };
   if (!st.online) out.warnings.push('The TV is not connected right now, so nothing will visibly change until it is.');
-  if (action === 'reload_page' && st.alive?.status === 'frozen') out.warnings.push('The TV looks frozen. If a reload does not fix it in a minute, the admin has a "Restart the screen" button (that one is not available to AI).');
+  if (action === 'reload_page' && st.alive?.status === 'frozen') out.warnings.push('The TV looks frozen. If a reload does not fix it in a minute, ' + (st.screens ? 'somebody should unplug the stick for ten seconds.' : 'the admin has a "Restart the screen" button (that one is not available to AI).'));
   if (action === 'blank') out.warnings.push('"blank" is a toggle: if the screen is already black this turns it back on. For a timed blank use freeze_screen.');
   return out;
 }

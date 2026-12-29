@@ -3,11 +3,10 @@ import { colors, adminFonts } from '../styles/admin-tokens.js';
 import { opsApi } from '../api/ops.js';
 import { notify } from '../hooks/useAdminState.js';
 import { ConfirmDialog } from './ui.jsx';
-import { hasLine } from '../../shared/liveLine.js';
 import { durationLabel, ago } from '../../shared/health.js';
 
 /**
- * Home: is the TV really painting, and two ways to fix it without SSH.
+ * Home of a school with its own box (in the cloud: CloudTvCard.jsx): is the TV really painting, and two ways to fix it without SSH.
  *  - "Reload the page": the TV's page starts over (works while its JavaScript still runs).
  *  - "Restart the screen": the TV's browser restarts (works even when the page is frozen; needs the one-time update on the box).
  * `st` is /api/screen/status: alive (painting?), watchdog (what the server did by itself), restart (is the button set up).
@@ -31,9 +30,9 @@ export default function ScreenRestartCard({ st, onDone, paused = false, onPause,
   };
 
   let headline = 'The screen is working';
-  let detail = alive?.aliveAt ? `The TV reported a fresh picture ${ago(Date.now() - Date.parse(alive.aliveAt))}.` : hasLine() ? 'It checks in every few minutes.' : 'It checks in every 20 seconds.';
+  let detail = alive?.aliveAt ? `The TV reported a fresh picture ${ago(Date.now() - Date.parse(alive.aliveAt))}.` : 'It checks in every 20 seconds.';
   let tone = colors.success;
-  if (!st?.online) { headline = 'No screen is connected'; detail = hasLine() ? 'Check that the TV has power and Wi-Fi. A new TV is connected under Look & Settings > Screens.' : 'Check the TV and the screen box are on. Restarting needs a connected screen.'; tone = colors.danger; }
+  if (!st?.online) { headline = 'No screen is connected'; detail = 'Check the TV and the screen box are on. Restarting needs a connected screen.'; tone = colors.danger; }
   else if (dog?.needsPerson) { headline = 'The screen keeps freezing'; detail = `It restarted itself ${dog.restartsLastHour} times in the last hour and stopped. Someone needs to look at it.`; tone = colors.danger; }
   else if (frozen) { headline = 'The TV looks frozen'; detail = alive.reason === 'not-painting' ? `Its picture stopped ${alive.frameAgeMs != null ? `${durationLabel(alive.frameAgeMs)} ago` : 'a while ago'}. It will restart itself, or you can do it now.` : 'Its page stopped answering. It will restart itself, or you can do it now.'; tone = colors.warn; }
   else if (alive?.status === 'unknown') { headline = 'The screen is starting up'; detail = 'Waiting for its first check-in.'; tone = colors.dim; }
@@ -52,10 +51,10 @@ export default function ScreenRestartCard({ st, onDone, paused = false, onPause,
       <div style={{ display: 'grid', gap: '8px', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 150px), 1fr))', marginTop: '12px' }}>
         {onPause && <button type="button" disabled={!st?.online} data-testid="home-pause" style={btn} onClick={onPause}>{paused ? 'Resume the slides' : 'Pause the slides'}</button>}
         <button type="button" disabled={busy || !st?.online} data-testid="reload-page" style={btn} onClick={() => run('page', 'The page is reloading.')}>Reload the TV page</button>
-        {!hasLine() && <button type="button" disabled={busy} data-testid="restart-screen" style={btn} onClick={() => setConfirm(true)}>Restart the screen</button>}
+        <button type="button" disabled={busy} data-testid="restart-screen" style={btn} onClick={() => setConfirm(true)}>Restart the screen</button>
         {onRefreshData && <button type="button" data-testid="home-refresh" style={btn} onClick={onRefreshData}>Refresh zmanim &amp; data</button>}
       </div>
-      {!hasLine() && st && st.restart && !st.restart.installed && (
+      {st && st.restart && !st.restart.installed && (
         <p style={{ margin: '8px 0 0', fontSize: '12px', color: colors.dim, lineHeight: 1.45 }}>“Restart the screen” needs a one-time update of the screen box (bash ~/tachtach-screens/deploy/update.sh). “Reload the TV page” works now.</p>
       )}
       {confirm && (

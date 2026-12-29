@@ -3,6 +3,8 @@ import { SCREEN_COMMAND_DONE } from '../../shared/screenCommands.js';
 import { deepMerge } from '../../shared/settingsMerge.js';
 import { csrfFromCookies } from '../../shared/csrfCookie.js';
 import { openPost } from '../components/announcements/postOpen.js';
+import { learnServerTime } from '../../shared/serverClock.js';
+import { hasLine } from '../../shared/liveLine.js';
 
 const getCsrfToken = () => csrfFromCookies(document.cookie);
 
@@ -29,6 +31,7 @@ function parseErrorMessage(err) {
 
 /** Plain-English text for "the server behind the tunnel did not answer". */
 export function friendlyGatewayError(status) {
+  if (hasLine()) return `The website is not answering right now (error ${status}). Wait a minute and try again. The TVs go on with what they have.`;
   return `The screen's server is not answering right now (error ${status}). If it was just updated or restarted, wait a minute and try again. If it keeps happening, check the Pi is on and run: sudo systemctl status tachtach-server`;
 }
 
@@ -44,6 +47,7 @@ export async function apiFetch(path, options = {}, _retried = false) {
   } catch (networkErr) {
     throw new Error('Cannot reach the server. Check your connection.');
   }
+  learnServerTime(res); // cloud version: the school's clock and zone come with /api/state
   // The server refreshes the _csrf cookie on every response, including a 403
   // CSRF failure — so a single retry with the fresh cookie always recovers
   // (e.g. cookie was missing/stale after a long-idle tab). Retry once only.

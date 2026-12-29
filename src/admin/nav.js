@@ -2,6 +2,9 @@
 // Pure data (no React) so the shell, Home, search and tests share it.
 import { canOpenSection } from '../shared/permissions.js';
 import { SIMPLE_LABEL } from '../shared/simpleMode.js';
+import { hasLine } from '../shared/liveLine.js';
+
+const cloud = hasLine(); // the cloud version has no box: no storage to clean
 
 /** Every section that has its own URL. `area` null = reached from the header (account, help, home). */
 export const navItems = [
@@ -32,9 +35,9 @@ export const navItems = [
   { key: 'schedule-display', en: 'Schedule display', desc: 'How the timetable looks; two tracks', area: 'look', group: 'setup' },
   { key: 'screens', en: 'Screens', desc: 'Your TVs: connect one, see which are on', area: 'look', group: 'system' },
   { key: 'security', en: 'Security', desc: 'Trusted devices', area: 'look', group: 'system' },
-  { key: 'this-screen', en: 'Name & storage', desc: 'The name of your school, and clean-up', area: 'look', group: 'system' },
+  { key: 'this-screen', en: cloud ? 'Name' : 'Name & storage', desc: cloud ? 'The name of your school' : 'The name of your school, and clean-up', area: 'look', group: 'system' },
   { key: 'history', en: 'Recent changes', desc: 'Who changed what, and Undo', area: 'look', group: 'system' },
-  { key: 'health', en: 'System health', desc: 'Is the screen online, is the data fresh, is there room left', area: 'look', group: 'system' },
+  { key: 'health', en: 'System health', desc: cloud ? 'Are the TVs on, is the data fresh' : 'Is the screen online, is the data fresh, is there room left', area: 'look', group: 'system' },
   { key: 'ai', en: 'Connect an AI', desc: 'Let Claude or another AI look at and change the screen (you tap Allow)', area: 'look', group: 'system' },
   { key: 'team', en: 'Team', desc: 'People who can sign in', area: 'look', group: 'system' },
   { key: 'account', en: 'My account', desc: 'Your name, password & 2-step', area: 'look', group: 'system' },
