@@ -153,3 +153,13 @@ test('two feeds with one id (a file edited by hand) do not keep a school awake',
   const from = Date.UTC(2027, 0, 4, 15); const { wakes } = live({ zone, from, to: from + 24 * HOUR, docs });
   assert.ok(wakes.length <= 44, `${wakes.length} wakes`);
 });
+
+test('photo albums: new or asked for = at once, a part done goes on at the next alarm, off = no job, otherwise a few times a day', () => {
+  const zone = 'America/New_York'; const D = makeSchoolDate(zone); const now = Date.parse('2027-01-13T15:10:00Z'); const url = 'https://photos.google.com/share/made-up';
+  const plan = (album, marks = {}) => planJobs({ docs: { settings: {}, albums: [{ id: 'a', url, enabled: true, ...album }] }, marks, now, D }); const due = (p) => p.due.some((j) => j.id === 'album:a');
+  const { keys } = plan({}); const key = keys['album:a']; const ok = { 'album:a': { ok: now - MIN, key } };
+  assert.ok(due(plan({}))); assert.ok(!due(plan({}, ok))); assert.ok(due(plan({ syncAsked: 'x' }, ok))); assert.ok(due(plan({ maxPhotos: 5 }, ok))); assert.equal(plan({ enabled: false }).keys['album:a'], undefined);
+  assert.ok(due(plan({}, { 'album:a': { key, more: true } }))); assert.ok(!due(plan({}, { 'album:a': { key, more: true, tried: now - MIN, triedKey: key, fails: 1 } })), 'after a crash it waits its turn');
+  const day = Date.parse('2027-01-13T05:30:00Z'); const runs = (refreshInterval) => live({ zone, from: day, to: day + 24 * HOUR, docs: { settings: {}, albums: [{ id: 'a', url, refreshInterval }] } }).runs.filter((r) => r.id === 'album:a').length;
+  assert.deepEqual([runs(15), runs(30), runs(undefined), runs(360), runs(1440)].map((x) => x - 1), [8, 8, 8, 4, 1], 'and once at the start');
+});

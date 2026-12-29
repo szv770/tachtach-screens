@@ -137,7 +137,7 @@ test('a photo Google refuses is left out and said; more than the wanted number i
 test('off or removed: the files go, also when it happens while photos are coming; on again brings them back', async () => {
   const s = await school(); const token = 'OFFALBUM00000001'; const id = await add(s, make(token, 30)); await until(s, id, ready(30));
   assert.equal((await s.admin.put(`/api/google-album/${id}`, { enabled: false })).status, 200); assert.deepEqual(await s.keys(), []); assert.equal(await s.photos(id), 404);
-  await tick(1500); assert.equal(await mark(s, id), undefined);
+  await tick(1500); assert.equal((await s.photos(id)), 404); assert.deepEqual(await s.keys(), []);
   assert.equal((await s.admin.put(`/api/google-album/${id}`, { enabled: true })).status, 200); await until(s, id, ready(30)); assert.equal((await s.keys()).length, 60);
   assert.equal((await s.admin.del(`/api/google-album/${id}`)).status, 200); assert.deepEqual(await s.keys(), []);
   slow = 150; asked.length = 0;
