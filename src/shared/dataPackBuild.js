@@ -10,8 +10,11 @@ import {
   PACK_FORMAT, PACK_SECTIONS_DAY, PACK_SECTIONS_PERPETUAL, PACK_SECTIONS_WEEKLY, PACK_CREDIT, PACK_LICENCE_NOTE,
   validateDaysFile, validatePerpetual, validateWeekly, hayomYomLookup, perpetualKey, shabbosOnOrAfter,
 } from './dataPack.js';
+import { tehillimForDay } from './tehillimCycle.js';
 import { hebrewDateOf, addDaysISO, monthsInYear, daysInMonth, hebrewFromFixed, fixedFromISO, monthNameEn } from './hebrewCalendar.js';
 
+/** The 25th and 26th of a Hebrew month: the calculator knows every other day (src/shared/localData.js localTehillim). */
+const isPsalm119 = (iso) => tehillimForDay(hebrewDateOf(iso).hebrewDay) === null;
 const sha = (s) => createHash('sha256').update(s).digest('hex');
 
 export function dateRange(from, to) {
@@ -92,11 +95,11 @@ export function buildPack({ from, to, perpetual = {}, weekly = {}, days = {}, so
   // coverage report (what a reader of the plan wants to know before shipping)
   const report = { civilDays: range.length, sections: {}, hayomYom: null, notes: [] };
   for (const sec of PACK_SECTIONS_DAY) {
-    const have = range.filter((iso) => days[iso]?.[sec]).length;
     if (present.has(sec)) {
-      const missingDays = range.filter((iso) => !days[iso]?.[sec]);
       // Psalm 119 days are the only days Tehillim comes from the pack, and a day with a pooled quote is covered
-      report.sections[sec] = { have, of: range.length, missing: range.length - have, missingRanges: compressRanges(missingDays).slice(0, 40) };
+      const need = sec === 'tehillim' ? range.filter(isPsalm119) : range;
+      const missingDays = need.filter((iso) => !days[iso]?.[sec]);
+      report.sections[sec] = { have: need.length - missingDays.length, of: need.length, missing: missingDays.length, missingRanges: compressRanges(missingDays).slice(0, 40) };
       if (sec === 'dailyQuote' && perp.quotePool?.length) report.sections[sec].pooled = missingDays.length;
     }
   }

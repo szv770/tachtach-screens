@@ -98,7 +98,7 @@ export async function runFetch({
   const tasks = planTasks({ from, to, sections, state, today });
   const c = { getPage: fetchPage, ...ctx };
   const out = { status: 'done', total: tasks.length, ok: 0, empty: 0, failed: 0 };
-  let streak = 0, n = 0;
+  let streak = 0, n = 0; // failures in a row of Chabad.org: Rambam comes from another site, and its answers say nothing about Chabad.org
   state.failed = {};
   const report = (task) => onProgress({ phase: 'fetching', done: n, total: tasks.length, ok: out.ok, empty: out.empty, failed: out.failed, current: task?.id || null });
   report(null);
@@ -113,9 +113,9 @@ export async function runFetch({
       applyResult(state, task, value);
       state.done[task.id] = 1;
       if (value === null || value === undefined) out.empty++; else out.ok++;
-      streak = 0;
+      if (task.section !== 'rambam') streak = 0;
     } else if (!signal.aborted) {
-      out.failed++; streak++;
+      out.failed++; if (task.section !== 'rambam') streak++;
       state.failed[task.id] = String(lastErr?.message || lastErr).slice(0, 200);
     }
     n++;

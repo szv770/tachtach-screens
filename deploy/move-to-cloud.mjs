@@ -60,7 +60,9 @@ export async function run([what = 'move', which], io) {
   if (s.state !== 'moved') {
     if (s.error || !s.result) { say(`\nStopped: ${s.error ?? 'no answer.'}\nNothing was switched.`); return false; }
     say('\n2. Compare. Left: this Pi. Right: the cloud.');
-    for (const r of s.result.docs.filter((d) => d.here || !d.same)) say(`  ${r.same ? 'same ' : 'WRONG'}  ${r.label}: ${n(r.here)} / ${n(r.there)}`);
+    const study = s.result.docs.filter((d) => d.label === 'Daily study texts' && d.same); // one line instead of one for every month
+    if (study.length) say(`  same   Daily study texts: ${study.length} files`);
+    for (const r of s.result.docs.filter((d) => (d.here || !d.same) && !study.includes(d))) say(`  ${r.same ? 'same ' : 'WRONG'}  ${r.label}: ${n(r.here)} / ${n(r.there)}`);
     for (const a of s.result.areas.filter((x) => x.here || !x.same)) say(`  ${a.same ? 'same ' : 'WRONG'}  ${a.label}: ${n(a.here)} / ${n(a.there)}`);
     for (const l of s.result.left) say(`  left out: ${l.what}. ${l.why}`);
     if (!s.result.ok) { say('\nThe two sides are not the same. Nothing was switched. Run this again.'); return false; }
@@ -70,7 +72,11 @@ export async function run([what = 'move', which], io) {
     await io.server('stop');
     try { s = await work('finish'); } finally { await io.server('start'); }
     if (s.state !== 'moved') { say(`\nStopped: ${s.error ?? 'no answer.'}\nRun this again with the same link.`); return false; }
-  } else { await io.server('stop'); await io.server('start'); } // the running server has to read that it moved
+  } else { // the cloud says this link was used up before, so nothing was copied now
+    say(`\n${s.host} is the school already, from an earlier move with this link. What was changed on this Pi since then is NOT there.`);
+    if (!open && !(await yes('Use the cloud as it is?'))) { await mover.undo(); say('Nothing was switched. The Pi is still the school. For a fresh copy, ask the developer for a new link.'); return false; }
+    await io.server('stop'); await io.server('start'); // the running server has to read that it moved
+  }
   say(`\nDone: the school is live at https://${s.host}/admin`);
   await io.tv(s.host); toCloud(s.host);
   return true;

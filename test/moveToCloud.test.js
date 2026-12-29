@@ -8,11 +8,11 @@ import { execFileSync } from 'node:child_process';
 import { run, writeScreenUrl } from '../deploy/move-to-cloud.mjs';
 
 const good = { docs: [{ label: 'Slides', here: 9, there: 9, same: true }], areas: [{ label: 'Pictures', here: 3, there: 3, same: true }], left: [], ok: true, complete: true };
-function stage({ answer = 'yes', result = good, copyError = null, finish = 'moved', state = null } = {}) {
+function stage({ answer = 'yes', result = good, copyError = null, finish = 'moved', state = null, used = false } = {}) {
   const did = []; const said = []; let st = state; let error = null; let res = null;
   const mover = {
     movedTo: async () => (st === 'moved' ? { host: 'school.test' } : null), finishing: async () => (st === 'finishing' ? { host: 'school.test' } : null),
-    copy: async () => { did.push('copy'); error = copyError; res = copyError ? null : result; },
+    copy: async () => { did.push('copy'); if (used) st = 'moved'; error = copyError; res = copyError ? null : result; },
     finish: async () => { did.push('finish'); if (finish === 'throw') throw new Error('x'); if (finish === 'moved') st = 'moved'; else { st = finish; error = 'no answer yet'; } },
     undo: async () => { did.push('undo'); st = null; },
     status: async () => ({ state: st ?? (res ? 'copied' : 'new'), host: 'school.test', job: null, result: res, error }),
@@ -32,6 +32,10 @@ test('no yes, a failed copy or two different sides: nothing is stopped or switch
 test('the server always comes back, and the TV stays with the Pi when it is not clear', async () => {
   let s = stage({ finish: 'finishing' }); assert.equal(await run([], s.io), false); assert.deepEqual(s.did.slice(-2), ['finish', 'start']);
   s = stage({ finish: 'throw' }); await assert.rejects(run([], s.io)); assert.deepEqual(s.did.slice(-2), ['finish', 'start']);
+});
+test('a link that was used before: nothing is copied, so it asks, and "no" leaves the Pi as the school', async () => {
+  let s = stage({ used: true, answer: 'no' }); assert.equal(await run([], s.io), false); assert.deepEqual(s.did, ['allowed', 'copy', 'undo']);
+  s = stage({ used: true }); assert.equal(await run([], s.io), true); assert.deepEqual(s.did, ['allowed', 'copy', 'stop', 'start', 'tv:school.test']);
 });
 test('the way back, and only the TV', async () => {
   let s = stage({ state: 'moved' }); assert.equal(await run(['back'], s.io), true); assert.deepEqual(s.did, ['allowed', 'stop', 'undo', 'start', 'tv:null']);
