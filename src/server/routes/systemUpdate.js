@@ -13,12 +13,7 @@ import realActivity from '../activity.js';
 import * as realSvc from '../systemUpdate.js';
 import { UPDATE_ACTIONS } from '../../shared/systemUpdate.js';
 import { updateNotInstalledMessage } from '../platform.js';
-import { checkPassword, BUSY_TEXT } from '../passwordCheck.js';
-
-const GUESS_LIMIT = { max: 6, lockMs: 15 * 60 * 1000 };
-// Same counters as "change my password" / "turn off 2-step", so the guesses add up across both.
-const guessKey = (req, what) => `user:${req.user.username}|${what}`;
-const TOO_MANY = { error: 'Too many wrong tries. Please wait a few minutes.' };
+import { adminHere, freshLogin } from '../freshLogin.js';
 
 /** The router, with its collaborators injectable so the rules can be tested without a real Pi. */
 export function createSystemUpdateRouter({ users = realUsers, activity = realActivity, svc = realSvc } = {}) {
@@ -46,35 +41,21 @@ router.get('/system/update/status', (_req, res) => {
 
 router.post('/system/update', async (req, res) => {
   try {
-    const { action, password, code } = req.body || {};
+    const { action } = req.body || {};
     if (typeof action !== 'string' || !UPDATE_ACTIONS.includes(action)) return res.status(400).json({ error: 'Unknown action.' });
     if (!installedInfo()) {
       return res.status(409).json({ error: updateNotInstalledMessage(), code: 'not_installed' });
     }
-    const me = await users.getUser(req.user.id);
-    if (!me || me.role !== 'admin') return res.status(403).json({ error: 'Your role can’t do that. Ask an admin.' });
+    const { me, no } = await adminHere(req, users);
+    if (no) return res.status(no.status).json(no.body);
 
     // Check the cheap, no-guess rules first so a busy Pi does not eat password attempts.
     const gate = checkRequestAllowed();
     if (!gate.ok) return res.status(429).json({ error: gate.reason, code: 'rate_limited', waitMs: gate.waitMs });
 
-    // Fresh password.
-    if (!me.passwordHash) return res.status(400).json({ error: 'Set a password under My account first.' });
-    const { status } = await checkPassword({ key: guessKey(req, 'password'), limit: GUESS_LIMIT, username: me.username, password: typeof password === 'string' ? password : '', store: users });
-    if (status === 'locked') return res.status(429).json(TOO_MANY);
-    if (status === 'busy') return res.status(429).json({ error: BUSY_TEXT });
-    if (status !== 'ok') {
-      return res.status(400).json({ error: 'That password isn’t right.', code: 'bad_password' });
-    }
-    // Fresh 2-step code when this admin has 2-step.
-    if (me.totpEnabled) {
-      if (!(await users.takeTry(guessKey(req, '2fa'), GUESS_LIMIT))) return res.status(429).json(TOO_MANY);
-      if (typeof code !== 'string' || !(await users.verifyTotp(me.id, code))) {
-        return res.status(400).json({ error: 'That 6-digit code isn’t right. Use a fresh one from your authenticator app.', code: 'bad_code' });
-      }
-    }
-    await users.clearFailures(guessKey(req, 'password'));
-    await users.clearFailures(guessKey(req, '2fa'));
+    // Fresh password, and a 2-step code when this admin has 2-step.
+    const refused = await freshLogin(req, me, users);
+    if (refused) return res.status(refused.status).json(refused.body);
 
     // A second tab could have got here first while we were checking.
     const again = checkRequestAllowed();

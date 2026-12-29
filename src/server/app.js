@@ -86,6 +86,9 @@ import { ensureBuiltinSlides } from './builtin-slides.js';
 import { isWindowsReservedName } from './platform.js';
 import { lineGate, orTv, orTvLine, screenDoor, joinAsTv, speaks } from './lineGate.js';
 import screensRouter from './routes/screens.js';
+import moveRouter from './routes/move.js';
+import backupRouter from './routes/backup.js';
+import { mover } from './move.js';
 import { cloudNative, hostCookies, cloudLater, explainRefusals } from './cloudNative.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -665,6 +668,7 @@ export function createApp() {
   const parseBigBodies = (req, res, next) => (/^\/api\/announcements(\/|$)/.test(req.baseUrl + req.path) ? bigJson(req, res, next) : next());
   app.use('/api', requireAuth, csrfProtection, apiMutationLimiter, parseBigBodies, enforceRole, aiLimiter, readBudget(), logActivity); // readBudget: per-person limit on the expensive GETs listed in READ_ROUTES
   if (cloudNative()) app.use(cloudLater);
+  app.use('/api', mover.gate); // a school that moved to the cloud refuses changes here; its copy there refuses them until the move is finished (move.js)
 
   // ── 9. API routes ────────────────────────────────────────────────────
   // Announcements first: it also answers the legacy /messages, /pinned and
@@ -675,6 +679,8 @@ export function createApp() {
   app.use('/api', teamRouter);
   app.use('/api', screensRouter); // the TVs of this school: connect, rename, disconnect (cloud version)
   app.use('/api', aiRouter); // AI connections: a person's own keys + the admin's overview (never reachable with an AI key)
+  app.use('/api', moveRouter); // admin-only: move this school to the cloud (+ /move-note: the line everybody may read)
+  app.use('/api', backupRouter); // admin-only, cloud version: last nightly copy, download everything as one locked file
   app.use('/api', systemUpdateRouter); // admin-only software update (writes one request file; a root unit does the work)
   app.use('/api', pushRouter);
   app.use('/api', statusRouter); // /screen/status + /health (read-only)

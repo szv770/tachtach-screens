@@ -352,6 +352,9 @@ export const READ_ROUTES = Object.freeze([
   readRule('/api/system/live', ['system.update']),
   readRule('/api/system/update', ['system.update'], 'medium'),
   readRule('/api/system/update/status', ['system.update']),
+  readRule('/api/system/move', ['system.update']),
+  readRule('/api/system/backup', ['system.update']),
+  readRule('/api/move-note', 'open'), // 'this school has moved to ...' / 'a move is going on': one line, for everybody who edits
   readRule('/api/system/data-pack', ['system.update']),
   readRule('/api/system/data-pack/download', ['system.update'], 'medium'),
 ]);
@@ -423,7 +426,7 @@ function writesTakeover(m, path, body) {
 export const AI_BLOCKED_CAPS = Object.freeze(['screens.manage', 'team.manage', 'system.update', 'roster.edit', 'chazan.edit', 'ai.connect', 'ai.manage']);
 export const AI_MODES = Object.freeze(['read', 'change']);
 /** Areas an AI key may not even READ (names, people, security, software, its own keys, the account itself). */
-const AI_BLOCKED_PATH = /^\/api\/(team|activity|system|security|roster|chazan|account|push|ai|users|screens|video-link|videos|screen\/(video-link|videos))(\/|$)/;
+const AI_BLOCKED_PATH = /^\/api\/(team|activity|system|security|roster|chazan|account|push|ai|users|screens|move-note|video-link|videos|screen\/(video-link|videos))(\/|$)/;
 const AI_AVERAGES_PATH = /^\/api\/averages(\/|$)/;
 const AI_UNDO_PATH = /^\/api\/history\/[^/]+\/undo$/;
 /** Settings the AI may never write: its own switch and limits. */
