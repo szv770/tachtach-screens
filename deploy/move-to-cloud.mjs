@@ -94,6 +94,7 @@ export function writeScreenUrl(host, file = path.join(os.homedir(), '.config', '
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { mover } = await import('../src/server/move.js');
+  mover.albumsFromLink = !process.argv.includes('--album-photos'); // copying them can take an hour; the cloud pulls the albums itself
   const line = async (q, hide) => {
     let quiet = false; const out = new Writable({ write(c, _e, done) { if (!quiet) process.stdout.write(c); done(); } });
     const rl = readline.createInterface({ input: process.stdin, output: out, terminal: true, historySize: 0 });
@@ -114,5 +115,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   // Ctrl+C during the switch would leave the server stopped.
   process.on('SIGINT', () => console.log('\nPlease wait, it is in the middle of something.'));
   process.on('SIGHUP', () => {}); process.stdout.on('error', () => {}); process.stderr.on('error', () => {}); // the connection is gone: finish the work all the same
-  run(process.argv.slice(2), io).then((ok) => process.exit(ok ? 0 : 1), (e) => { console.error(e.message); process.exit(1); });
+  run(process.argv.slice(2).filter((a) => !a.startsWith('--')), io).then((ok) => process.exit(ok ? 0 : 1), (e) => { console.error(e.message); process.exit(1); });
 }

@@ -224,6 +224,19 @@ test('undo on the Pi: needs the password, then it can be changed again', async (
   assert.ok((await admin.call('POST', '/api/custom-days', { date: '2027-02-02', title: 'x' })).status < 300);
 });
 
+test('stopped while album photos were going, then again without them: the half copy is gone, the album itself is there', async () => {
+  const to = await tool(B, 'new-move', 'b.test'); const inB = async (p) => (await bucket.list({ prefix: `${B}/${p}` })).objects.length;
+  await mover.copy(to, 'x'); assert.equal((await mover.status()).error, null); assert.ok(await inB('google-photos/') > 0, 'the photos went the first time');
+  mover.albumsFromLink = true;
+  try {
+    await mover.copy(to, 'x'); let s = await mover.status(); assert.equal(s.error, null); assert.equal(s.result.ok, true); assert.equal(s.result.areas.find((a) => a.area === 'google-photos').here, 0); assert.equal(s.result.areas.find((a) => a.area === 'google-photos').there, 0); // (one svg among the uploads is refused, as in the tests above)
+    assert.equal(await inB('google-photos/'), 0); assert.ok(await inB('uploads/') > 0); assert.ok(s.result.left.some((l) => /album links/.test(l.why)));
+    await mover.finish(undefined, 'x'); s = await mover.status(); assert.equal(s.state, 'moved', s.error);
+    assert.equal(s.result.docs.find((d) => d.name === 'google-albums.json').there, 1); assert.ok(!s.result.docs.some((d) => d.name.startsWith('google-photos/')));
+    const state = await cloud.mf.dispatchFetch('https://b.test/login', { headers: { 'cf-connecting-ip': '198.51.100.7' } }); assert.equal(state.status, 200);
+  } finally { mover.albumsFromLink = false; await mover.undo(); }
+});
+
 test('no name, code or password in any log of the school', async () => {
   const logs = JSON.stringify(await cloud.probe(A, 'logs'));
   assert.doesNotMatch(logs, /mv_[A-Za-z0-9_-]{20}|Made Up|Made-up slide/);

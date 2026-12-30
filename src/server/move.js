@@ -39,7 +39,7 @@ const overHttps = async (url, { headers, body }) => {
 };
 
 export function createMover({ send = overHttps, wait = (ms) => new Promise((r) => { setTimeout(r, ms); }), readState = () => readJSON(FILE), writeState = (d) => writeJSON(FILE, d) } = {}) {
-  const self = { send, wait }; // the tests put their own way of sending here
+  const self = { send, wait, albumsFromLink: false }; // the tests put their own way of sending here. albumsFromLink: thousands of album photos are not copied, the cloud syncs the albums anew
   let kept; // what move.json says: { state: 'moved' | 'finishing', host, at }, or null; undefined = not looked yet
   let held = false; // editing is held for the last copy
   let target = null; // { host, code }, in memory only
@@ -91,17 +91,18 @@ export function createMover({ send = overHttps, wait = (ms) => new Promise((r) =
     for (const area of areas) {
       for (const e of await readdir(dataPath(area), { withFileTypes: true })) {
         if (area === 'google-photos') {
-          if (!e.isDirectory()) continue; // the lists of photos go as documents
+          if (!e.isDirectory() || self.albumsFromLink) continue; // the lists of photos go as documents
           const photos = (await readdir(dataPath(area, e.name))).map((f) => `${e.name}/${f}`);
           if (used.has(e.name)) files.push(...photos.map((name) => ({ area, name }))); else old += photos.length;
         } else if (e.isFile()) files.push({ area, name: e.name });
       }
     }
+    if (self.albumsFromLink && used.size) left.push({ what: 'Photos of Google albums', why: 'The cloud takes them from the album links by itself after the move' });
     if (old) left.push({ what: `${old} photos`, why: 'Of albums that are not in the list any more' });
     const junk = files.filter((f) => /(^|\/)\.|\.tmp$/.test(f.name));
     const pack = (await readdir(dataPath('pack')).catch(() => [])).map((n) => `pack/${n}`).filter(isPackDoc).sort();
     if (!pack.includes('pack/perpetual.json')) left.push({ what: 'Hayom Yom', why: 'The cloud can not fetch it itself. Press "Build" under Offline data on this page, wait until it is done, then press Copy again.' });
-    return { docs: [...Object.keys(MOVE_DOCS), ...pack, ...[...used].map((id) => `google-photos/${id}.json`)], files: files.filter((f) => !junk.includes(f)), left };
+    return { docs: [...Object.keys(MOVE_DOCS), ...pack, ...(self.albumsFromLink ? [] : [...used].map((id) => `google-photos/${id}.json`))], files: files.filter((f) => !junk.includes(f)), left };
   }
 
   /** { doc, text }: the text only when it must arrive exactly as it is. */

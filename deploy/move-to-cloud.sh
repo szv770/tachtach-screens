@@ -3,6 +3,7 @@
 #   bash ~/tachtach-screens/deploy/move-to-cloud.sh          copy, compare, ask, switch over, show the cloud on this Pi's TV
 #   bash ~/tachtach-screens/deploy/move-to-cloud.sh back     this Pi is the school again, and its TV shows the Pi's own screen
 #   bash ~/tachtach-screens/deploy/move-to-cloud.sh screen   only the TV: "screen cloud" or "screen pi"
+#   ... --album-photos        also copy the photos of Google albums (can take an hour); without it the cloud pulls the albums from their links
 # The work is in move-to-cloud.mjs.
 set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
