@@ -15,7 +15,7 @@ import { pathToFileURL } from 'node:url';
 const n = (x) => Number(x).toLocaleString('en-US');
 
 /** `io`: say(text), ask(question), secret(question), mover, server(start|stop), tv(address or null), allowed(). Resolves to true when it did what was asked. */
-export async function run([what = 'move', which], io) {
+export async function run([what = 'move', which, at], io) {
   const { say, ask, mover } = io;
   const yes = async (q) => (await ask(`${q} Type yes to go on: `)).trim().toLowerCase() === 'yes';
   const moved = await mover.movedTo(); const open = await mover.finishing();
@@ -24,7 +24,10 @@ export async function run([what = 'move', which], io) {
     if (which === 'pi') { await io.allowed(); await io.tv(null); say("This Pi's TV shows the Pi's own screen."); return true; }
     if (which !== 'cloud') { say('Say "screen cloud" or "screen pi".'); return false; }
     if (!moved) { say('This school has not moved to the cloud yet.'); return false; }
-    await io.allowed(); await io.tv(moved.host); toCloud(moved.host); return true;
+    // The pass of a TV belongs to one address. `at`: the school's own address, when it got one after the move.
+    if (at !== undefined && !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(at)) { say('Write only the address, for example: screen cloud screens.myschool.org'); return false; }
+    const host = at ?? io.tvNow?.() ?? moved.host;
+    await io.allowed(); await io.tv(host); toCloud(host); return true;
   }
   if (what === 'back') {
     if (!moved && !open) { say('This school has not moved, so there is nothing to undo.'); return false; }
@@ -39,9 +42,9 @@ export async function run([what = 'move', which], io) {
   if (what !== 'move') { say('Say nothing, "back", "screen cloud" or "screen pi".'); return false; }
 
   function toCloud(host) {
-    say(`\nThe TV on this Pi now opens https://${host}/tv and shows a QR code.\nScan it with your phone and connect it, like the stick. When the stick is in, just unplug the Pi.\nSomething wrong? The way back:  bash deploy/move-to-cloud.sh back`);
+    say(`\nThe TV on this Pi now opens https://${host}/tv and shows the screen, or a QR code when it was not connected at this address yet.\nThen scan it with your phone and connect it, like the stick. When the stick is in, just unplug the Pi.\nSomething wrong? The way back:  bash deploy/move-to-cloud.sh back`);
   }
-  if (moved) { say(`This school has moved to ${moved.host} already. Only the TV is switched now.`); await io.allowed(); await io.tv(moved.host); toCloud(moved.host); return true; }
+  if (moved) { say(`This school has moved to ${moved.host} already. Only the TV is switched now.`); const host = io.tvNow?.() ?? moved.host; await io.allowed(); await io.tv(host); toCloud(host); return true; }
 
   const link = (await io.secret('Paste the move link (you will not see it) and press Enter: ')).trim();
   if (!link) { say('No link. Nothing was changed.'); return false; }
@@ -86,6 +89,10 @@ export async function run([what = 'move', which], io) {
   return true;
 }
 
+/** The cloud address the TV opens now, or null. */
+export function readScreenHost(file = path.join(os.homedir(), '.config', 'tachtach', 'screen-url')) {
+  try { return /^https:\/\/([a-z0-9.-]+)\/tv$/.exec(fs.readFileSync(file, 'utf8').trim())?.[1] ?? null; } catch { return null; }
+}
 /** What kiosk-launch.sh reads. */
 export function writeScreenUrl(host, file = path.join(os.homedir(), '.config', 'tachtach', 'screen-url')) {
   if (!host) { fs.rmSync(file, { force: true }); return; }
@@ -113,6 +120,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       sudo('systemctl', doing, 'tachtach-server');
       if (doing === 'start') off = false;
     },
+    tvNow: () => readScreenHost(),
     tv: (host) => { writeScreenUrl(host); sudo('systemctl', 'restart', 'tachtach-kiosk'); },
   };
   // Ctrl+C stops it, except in the seconds of the switch: that would leave the server stopped.

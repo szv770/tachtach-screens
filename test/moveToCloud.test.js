@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { run, writeScreenUrl } from '../deploy/move-to-cloud.mjs';
+import { run, writeScreenUrl, readScreenHost } from '../deploy/move-to-cloud.mjs';
 
 const good = { docs: [{ label: 'Slides', here: 9, there: 9, same: true }], areas: [{ label: 'Pictures', here: 3, there: 3, same: true }], left: [], ok: true, complete: true };
 function stage({ answer = 'yes', result = good, copyError = null, finish = 'moved', state = null, used = false } = {}) {
@@ -44,14 +44,20 @@ test('the way back, and only the TV', async () => {
   s = stage(); assert.equal(await run(['screen', 'cloud'], s.io), false); assert.deepEqual(s.did, []);
   s = stage({ state: 'moved' }); assert.equal(await run([], s.io), true); assert.deepEqual(s.did, ['allowed', 'tv:school.test']);
 });
+test('the TV keeps the address where it was connected: its pass is good only there', async () => {
+  let s = stage({ state: 'moved' }); s.io.tvNow = () => 'own.test'; assert.equal(await run(['screen', 'cloud'], s.io), true); assert.deepEqual(s.did, ['allowed', 'tv:own.test']);
+  s = stage({ state: 'moved' }); s.io.tvNow = () => 'own.test'; assert.equal(await run([], s.io), true); assert.deepEqual(s.did, ['allowed', 'tv:own.test']);
+  s = stage({ state: 'moved' }); s.io.tvNow = () => 'own.test'; assert.equal(await run(['screen', 'cloud', 'new.test'], s.io), true); assert.deepEqual(s.did, ['allowed', 'tv:new.test']);
+  s = stage({ state: 'moved' }); assert.equal(await run(['screen', 'cloud', 'https://new.test/'], s.io), false); assert.deepEqual(s.did, []);
+});
 test('the launcher of the TV takes the address from the file, and only a good one', { skip: process.platform === 'win32' }, () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'tt-kiosk-')); const file = path.join(home, '.config/tachtach/screen-url');
   const src = fs.readFileSync(new URL('../deploy/kiosk-launch.sh', import.meta.url), 'utf8'); const head = `${src.slice(src.indexOf('SCREEN_URL='), src.indexOf('EXTRA_FLAGS='))}echo "$SCREEN_URL"`;
   const url = () => execFileSync('bash', ['-c', `set -u\n${head}`], { env: { HOME: home, PATH: process.env.PATH }, encoding: 'utf8' }).trim();
   try {
     assert.equal(url(), 'http://127.0.0.1:3000/screen');
-    writeScreenUrl('school.test', file); assert.equal(url(), 'https://school.test/tv');
-    fs.writeFileSync(file, 'https://x.test/tv --bad\n'); assert.equal(url(), 'http://127.0.0.1:3000/screen');
+    writeScreenUrl('school.test', file); assert.equal(url(), 'https://school.test/tv'); assert.equal(readScreenHost(file), 'school.test');
+    fs.writeFileSync(file, 'https://x.test/tv --bad\n'); assert.equal(readScreenHost(file), null); assert.equal(url(), 'http://127.0.0.1:3000/screen');
     writeScreenUrl(null, file); assert.equal(url(), 'http://127.0.0.1:3000/screen');
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });
