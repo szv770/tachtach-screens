@@ -95,6 +95,7 @@ export function writeScreenUrl(host, file = path.join(os.homedir(), '.config', '
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { mover } = await import('../src/server/move.js');
   mover.albumsFromLink = !process.argv.includes('--album-photos'); // copying them can take an hour; the cloud pulls the albums itself
+  let off = false; // the server is stopped
   const line = async (q, hide) => {
     let quiet = false; const out = new Writable({ write(c, _e, done) { if (!quiet) process.stdout.write(c); done(); } });
     const rl = readline.createInterface({ input: process.stdin, output: out, terminal: true, historySize: 0 });
@@ -106,14 +107,16 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     mover, say: (t) => console.log(t), ask: (q) => line(q, false), secret: (q) => line(q, true),
     allowed: () => sudo('-v'), // before anything is stopped
     server: (doing) => {
+      if (doing === 'stop') off = true;
       // If this terminal or its connection dies in between, the Pi starts its server again by itself after 15 minutes.
       if (doing === 'stop') sudo('systemd-run', '--quiet', '--collect', '--on-active=15min', '/usr/bin/systemctl', 'start', 'tachtach-server');
       sudo('systemctl', doing, 'tachtach-server');
+      if (doing === 'start') off = false;
     },
     tv: (host) => { writeScreenUrl(host); sudo('systemctl', 'restart', 'tachtach-kiosk'); },
   };
-  // Ctrl+C during the switch would leave the server stopped.
-  process.on('SIGINT', () => console.log('\nPlease wait, it is in the middle of something.'));
+  // Ctrl+C stops it, except in the seconds of the switch: that would leave the server stopped.
+  process.on('SIGINT', () => { if (off) { console.log('\nPlease wait a moment: it is switching over.'); return; } console.log('\nStopped. Nothing was switched, and this computer is still the school. Run it again to go on.'); process.exit(130); });
   process.on('SIGHUP', () => {}); process.stdout.on('error', () => {}); process.stderr.on('error', () => {}); // the connection is gone: finish the work all the same
   run(process.argv.slice(2).filter((a) => !a.startsWith('--')), io).then((ok) => process.exit(ok ? 0 : 1), (e) => { console.error(e.message); process.exit(1); });
 }
